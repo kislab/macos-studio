@@ -684,3 +684,4 @@
 "Bei der gewünschten Erweiterung auf **Ordner anlegen** klicken. Den Ordner danach nicht löschen oder verschieben – Chrome lädt die Erweiterung von dort." = "Click **Create Folder** on the extension you want. Don’t delete or move the folder afterwards – Chrome loads the extension from there.";
 "Über das Puzzle-Symbol rechts neben der Adresszeile die Erweiterung **anheften**. Für jede weitere Erweiterung die Schritte 1 und 4 wiederholen." = "**Pin** the extension via the puzzle icon next to the address bar. For each further extension, repeat steps 1 and 4.";
 "Nach dem Aktualisieren in Chrome unter chrome://extensions beim Eintrag auf ↻ (Neu laden) klicken. Gespeicherte Einstellungen bleiben erhalten." = "After updating, click ↻ (Reload) on the entry in chrome://extensions. Saved settings are kept.";
+"Wiederherstellung oder DFU" = "Recovery or DFU";

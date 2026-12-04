@@ -14,6 +14,10 @@ func XCTUnwrap<T>(_ value: T?) throws -> T {
     return value
 }
 
+extension DeviceModeMatch.USBEntry {
+    var withoutLocation: Self { .init(mode: mode, ecid: ecid, locationID: nil) }
+}
+
 final class CoreTests {
     func testIPSWFlash() throws {
         let restore: [String: Any] = ["ProductVersion": "18.1", "ProductBuildVersion": "22B83",
@@ -110,6 +114,41 @@ final class CoreTests {
         XCTAssertEqual(VDM.key(fromBoardName: Array("J416".utf8)), 0x4A343136)
         XCTAssertEqual(VDM.keyBytes(fromBoardName: Array("J416".utf8)), [0x36, 0x31, 0x34, 0x4A])
     }
+    func testDeviceModeMatch() {
+        typealias E = DeviceModeMatch.USBEntry
+        let dfuPad = FlashDevice(ecid: "0x1A2B3C4D5E6F", productType: "iPad13,4", name: "", udid: nil, locationID: 0x100000)
+        let recPhone = FlashDevice(ecid: "0xAABBCCDD0011", productType: "iPhone17,1", name: "", udid: nil, locationID: 0x200000)
+        let dfuUSB = E(mode: .dfu, ecid: "00001A2B3C4D5E6F", locationID: 0x100000)
+        let recUSB = E(mode: .recovery, ecid: "0000AABBCCDD0011", locationID: 0x200000)
+        // By ECID, regardless of order or location
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: dfuPad, among: [recUSB, dfuUSB]) == .dfu)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: recPhone, among: [dfuUSB, recUSB]) == .recovery)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: dfuPad, among: [E(mode: .dfu, ecid: "1A2B3C4D5E6F", locationID: 0x999)]) == .dfu)
+        // Decimal ECID from cfgutil
+        let decimal = FlashDevice(ecid: String(UInt64(0x1A2B3C4D5E6F)), productType: "iPad13,4", name: "", udid: nil)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: decimal, among: [recUSB, dfuUSB]) == .dfu)
+        // Serial unreadable: location decides
+        let noSerialDFU = E(mode: .dfu, ecid: nil, locationID: 0x100000), noSerialRec = E(mode: .recovery, ecid: nil, locationID: 0x200000)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: dfuPad, among: [noSerialRec, noSerialDFU]) == .dfu)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: recPhone, among: [noSerialDFU, noSerialRec]) == .recovery)
+        // A USB device with another ECID at the same location is not this device
+        XCTAssertNil(DeviceModeMatch.usbMode(for: dfuPad, among: [E(mode: .recovery, ecid: "0000AABBCCDD0011", locationID: 0x100000)], others: [recPhone]))
+        // Neither ECID nor location: a single DFU/recovery device on USB is this one
+        let bare = FlashDevice(ecid: "0x1A2B3C4D5E6F", productType: "iPad13,4", name: "", udid: nil)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: bare, among: [E(mode: .dfu, ecid: nil, locationID: nil), E(mode: .normal, ecid: nil, locationID: nil)]) == .dfu)
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: bare, among: [E(mode: .recovery, ecid: nil, locationID: nil)]) == .recovery)
+        // Two candidates: no guessing
+        XCTAssertNil(DeviceModeMatch.usbMode(for: bare, among: [E(mode: .dfu, ecid: nil, locationID: nil), E(mode: .recovery, ecid: nil, locationID: nil)]))
+        // …unless the other one is claimed by the second listed device
+        XCTAssertTrue(DeviceModeMatch.usbMode(for: bare, among: [dfuUSB.withoutLocation, recUSB.withoutLocation], others: [bare, recPhone]) == .dfu)
+        // Normal-mode device (has UDID) is never guessed into DFU
+        let normal = FlashDevice(ecid: "0x77", productType: "iPhone17,1", name: "", udid: "00008140-000000000077")
+        XCTAssertNil(DeviceModeMatch.usbMode(for: normal, among: [E(mode: .dfu, ecid: nil, locationID: nil)]))
+        // USB product IDs
+        XCTAssertTrue(DFUGuide.usbMode(productID: 0x1227) == .dfu)
+        XCTAssertTrue(DFUGuide.usbMode(productID: 0x1281) == .recovery)
+    }
+
     func testDFUGuide() {
         XCTAssertTrue(DFUGuide.method(for: "iPhone17,1") == .faceIDiPhone)
         XCTAssertTrue(DFUGuide.method(for: "iPhone10,1") == .faceIDiPhone)   // iPhone 8 uses the new sequence
@@ -841,6 +880,7 @@ final class LockedFlag: @unchecked Sendable {
         try tests.testDeviceDiscovery()
         try tests.testDevicePhotos()
         tests.testDFUGuide()
+        tests.testDeviceModeMatch()
         tests.testVDM()
         tests.testFileVerify()
         try tests.testIPSWFlash()
@@ -989,6 +1029,6 @@ final class LockedFlag: @unchecked Sendable {
         let stopped = try await cancelled.run("/bin/sleep", ["10"], timeout: 30)
         XCTAssertTrue(stopped.cancelled)
         XCTAssertFalse(stopped.timedOut)
-        print("26 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation")
+        print("27 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation")
     }
 }

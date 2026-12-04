@@ -74,21 +74,17 @@ struct DeviceView: View {
 
     // MARK: Devices
 
-    private enum Mode { case recovery, dfu, normal, restoring }
-    private func usb(for device: FlashDevice) -> DeviceMonitor.USBDevice? {
-        monitor.usbDevices.first { $0.locationID != nil && $0.locationID == device.locationID }
-            ?? monitor.usbDevices.first { $0.ecid.map { CfgUtil.sameECID(cfgutil: device.ecid, usbHex: $0) } ?? false }
-    }
+    /// `recoveryOrDFU`: cfgutil lists the device without UDID, but no USB device could be assigned to it.
+    private enum Mode { case recovery, dfu, normal, restoring, recoveryOrDFU }
     private func mode(of device: FlashDevice) -> Mode {
-        if let usb = usb(for: device) {
-            switch usb.mode {
-            case .dfu: return .dfu
-            case .recovery: return .recovery
-            // Normal USB ID but no UDID: the restore system is running (or a failed restore got stuck there).
-            case .normal: return device.udid == nil ? .restoring : .normal
-            }
+        let entries = monitor.usbDevices.map { DeviceModeMatch.USBEntry(mode: $0.mode, ecid: $0.ecid, locationID: $0.locationID) }
+        switch DeviceModeMatch.usbMode(for: device, among: entries, others: store.devices) {
+        case .dfu: return .dfu
+        case .recovery: return .recovery
+        // Normal USB ID but no UDID: the restore system is running (or a failed restore got stuck there).
+        case .normal: return device.udid == nil ? .restoring : .normal
+        case nil: return device.udid == nil ? .recoveryOrDFU : .normal   // cfgutil has no UDID for recovery/DFU devices
         }
-        return device.udid == nil ? .recovery : .normal   // cfgutil has no UDID for recovery/DFU devices
     }
     /// Newest firmware Apple signs for this model (the catalog keeps only current versions, newest first).
     private func newest(for device: FlashDevice) -> Firmware? {
@@ -96,10 +92,18 @@ struct DeviceView: View {
     }
     /// Devices in DFU/recovery on USB that cfgutil has not listed yet.
     private var pendingUSB: Int {
-        let waiting = monitor.usbDevices.filter { usb in
-            usb.mode != .normal && !store.devices.contains { device in usb.ecid.map { CfgUtil.sameECID(cfgutil: device.ecid, usbHex: $0) } ?? false }
-        }
-        return waiting.count
+        let onUSB = monitor.usbDevices.filter { $0.mode != .normal }
+        let known = onUSB.filter { usb in usb.ecid != nil }
+        let waiting = known.filter { usb in !store.devices.contains { device in usb.ecid.map { CfgUtil.sameECID(cfgutil: device.ecid, usbHex: $0) } ?? false } }
+        // Without a readable ECID: compare counts with the devices cfgutil lists without UDID.
+        let unknown = onUSB.count - known.count
+        let unlisted = max(0, unknown - store.devices.filter { $0.udid == nil }.count)
+        return waiting.count + unlisted
+    }
+    /// The USB device belonging to `device` (for the hub warning).
+    private func usb(for device: FlashDevice) -> DeviceMonitor.USBDevice? {
+        monitor.usbDevices.first { $0.ecid.map { CfgUtil.sameECID(cfgutil: device.ecid, usbHex: $0) } ?? false }
+            ?? monitor.usbDevices.first { $0.ecid == nil && $0.locationID != nil && $0.locationID == device.locationID }
     }
 
     private var devicesCard: some View {
@@ -229,6 +233,7 @@ struct DeviceView: View {
         case .dfu: ("DFU", .purple)
         case .normal: (String(localized: "Normal"), .green)
         case .restoring: (String(localized: "Restore-System"), .red)
+        case .recoveryOrDFU: (String(localized: "Wiederherstellung oder DFU"), .secondary)
         }
         return Text(text).font(.caption2.weight(.semibold)).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 2).background(color.opacity(0.15), in: Capsule())

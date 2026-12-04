@@ -1,3 +1,9 @@
+Version 1.8.11
+
+• iPhone & iPad › Gerät: DFU- und Wiederherstellungsmodus werden jetzt zuverlässig unterschieden. Bisher konnte ein Gerät im DFU-Modus als „Wiederherstellung“ erscheinen, wenn die USB-Seriennummer nicht lesbar war; OS Studio liest sie jetzt auch unter dem Namen neuerer macOS-Versionen und ordnet das Gerät über ECID, USB-Anschluss oder als einziges Gerät zu.
+
+• Lässt sich ein Gerät ausnahmsweise nicht zuordnen, steht dort „Wiederherstellung oder DFU“ statt eines falschen Modus.
+
 Version 1.8.10
 
 • Chrome-Erweiterung „GSX Termine → Kalender“ 1.2.1: Jeder Termin wird im Kalender eine Stunde lang eingetragen, z. B. 15:00–16:00 Uhr. Unter Extras › Chrome auf „Ordner aktualisieren“ klicken und die Erweiterung in Chrome neu laden.

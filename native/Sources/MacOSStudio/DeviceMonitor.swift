@@ -256,7 +256,10 @@ import StudioCore
             defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
             let product = (IORegistryEntryCreateCFProperty(service, "idProduct" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue ?? 0
             guard let mode = DFUGuide.usbMode(productID: product) else { continue }
-            let serial = IORegistryEntryCreateCFProperty(service, "USB Serial Number" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String ?? ""
+            // Newer macOS versions publish the serial only as "kUSBSerialNumberString" – read both.
+            let serial = ["USB Serial Number", "kUSBSerialNumberString"].lazy.compactMap { key in
+                IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
+            }.first { !$0.isEmpty } ?? ""
             var entryID: UInt64 = 0
             IORegistryEntryGetRegistryEntryID(service, &entryID)
             let location = (IORegistryEntryCreateCFProperty(service, "locationID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue
