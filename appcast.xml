@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.9.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.9.1 — Reparieren ohne Datenverlust</h3>
-<ul><li><b>Reparieren – Daten bleiben erhalten:</b> Steckt ein iPhone oder iPad im Wiederherstellungs- oder DFU-Modus, steht unter *iPhone &amp; iPad › Gerät* jetzt groß und grün ganz oben <b>Reparieren</b>. Wie „Revive“ im Apple Configurator wird das System neu installiert; Fotos, Apps und Daten bleiben auf dem Gerät.</li><li>Immer zuerst reparieren – <b>Flashen</b> löscht dagegen alles und kommt erst danach.</li><li>Sicherheitstest: Reparieren nutzt nachweislich nie einen löschenden Befehl.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 66.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.9.1 — Repair without data loss</h3>
-<ul><li><b>Repair – data is kept:</b> When an iPhone or iPad is in recovery or DFU mode, *iPhone &amp; iPad › Device* now shows a large green <b>Repair</b> at the top. Like “Revive” in Apple Configurator, it reinstalls the system; photos, apps and data stay on the device.</li><li>Always repair first – <b>Flash</b> erases everything and comes after.</li><li>Safety test: Repair is verified never to use an erasing command.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 66.</p>]]></description>
-      <sparkle:version>66</sparkle:version>
-      <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
+      <title>OS Studio 1.10.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.10.0 — Alle Bereiche im neuen Design</h3>
+<ul><li><b>Mac:</b> *Installer lokal* mit Kacheln und Speicheranzeige, *Mac suchen* mit großer Suche, Filter-Chips und grüner macOS-Zeitleiste pro Modell, *USB erstellen* in drei Spalten mit Fortschrittsring.</li><li><b>iPhone &amp; iPad:</b> *Gerät* mit großem Gerätebild und Modusanzeige, *Firmware laden* als Kachelraster mit Download-Spalte, *Flasher* mit Drag &amp; Drop für IPSW-Dateien.</li><li><b>DFU &amp; Wiederherstellung:</b> gezeichnetes Gerät, dessen zu haltende Tasten aufleuchten, mit Countdown-Ring und nummerierten Schritten.</li><li><b>Werkzeuge:</b> MacTweaks mit großen Kacheln und „Zuletzt …“, Chrome-Erweiterungen als Karten mit Schritt-Zeitleiste, Einstellungen in zwei Spalten.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 67.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.10.0 — Every section redesigned</h3>
+<ul><li><b>Mac:</b> *Local installers* as tiles with a storage bar, *Find Mac* with a large search, filter chips and a green macOS timeline per model, *Create USB* in three columns with a progress ring.</li><li><b>iPhone &amp; iPad:</b> *Device* with a large device picture and mode indicator, *Download firmware* as a tile grid with a downloads column, *Flasher* with drag &amp; drop for IPSW files.</li><li><b>DFU &amp; Recovery:</b> a drawn device whose buttons to hold light up, with a countdown ring and numbered steps.</li><li><b>Tools:</b> MacTweaks with large tiles and “Last run …”, Chrome extensions as cards with a step timeline, Settings in two columns.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 67.</p>]]></description>
+      <sparkle:version>67</sparkle:version>
+      <sparkle:shortVersionString>1.10.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.9.1/OS-Studio-1.9.1-Universal.zip" sparkle:edSignature="RcLGhSmRahLnERWPUCHyHhy4bLMaIEto55g+qpmSbMPIM3dhP5DS0rEmiVrBmGZRVx6QzknGxKWSzK3aBisRDw==" length="6899615" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.10.0/OS-Studio-1.10.0-Universal.zip" sparkle:edSignature="rc0dyrvZIP5QLaYzDGm1seeFcbAZ5Y8Ffgfm/Z+He0sOGDm2QppP+Qa58/PqSdv5V66NjXvK2J3KAAuEmzNjBA==" length="7231965" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: MozHGBN8+q1S3Fni6bx2o7lgQeLwgi6BSTXofDjYwxIuNA8Xwpaq0tKsGPDl8oIRh8jfNpgcwpp05G/iRJ2QCg==
-length: 2525
+edSignature: EXZJbc81HMhuOqa9kJfShDt2ogWnDTPi+CZZORxLmdalhXgghDpnM/nyYLIwrS3Sg5iLepd4k6W6/Q85eVPZBQ==
+length: 2973
 -->
