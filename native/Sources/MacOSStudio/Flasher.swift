@@ -304,23 +304,21 @@ struct FlasherView: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var monitor = DeviceMonitor.shared
 
+    @State private var dropping = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("Alle Daten auf dem Gerät werden gelöscht. Vorher ein Backup anlegen. Apple muss die gewählte Version noch signieren – sonst lehnt das Gerät sie ab.", systemImage: "exclamationmark.triangle.fill")
-                .font(.callout).foregroundStyle(.orange)
             if store.tool == nil { configuratorMissing } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        AutoRecoveryPanel(monitor: monitor, disabled: store.running)
-                        deviceCard
-                        ipswCard
-                        if store.running || store.result != nil { progressCard }
-                        HStack {
-                            Spacer()
-                            Button("Flashen …", systemImage: "bolt.fill") { store.confirm = true }
-                                .buttonStyle(.borderedProminent).controlSize(.large)
-                                .disabled(!store.canFlash || studio.busy || studio.loading)
+                        dropZone
+                        HStack(alignment: .top, spacing: 14) {
+                            ipswCard
+                            deviceCard
                         }
+                        if store.running || store.result != nil { progressCard }
+                        actionBar
+                        AutoRecoveryPanel(monitor: monitor, disabled: store.running)
                     }
                 }
             }
@@ -364,10 +362,47 @@ struct FlasherView: View {
             .card()
     }
 
+    /// Big target for dragging an .ipsw file from the Finder; a click opens the file dialog.
+    private var dropZone: some View {
+        VStack(spacing: 10) {
+            IconTile(symbol: "doc.zipper", size: 60)
+            Text("IPSW-Datei hierher ziehen").font(.title3.bold())
+            HStack(spacing: 4) {
+                Text("oder").foregroundStyle(.secondary)
+                Button("Datei auswählen …") { store.chooseIPSW(startingIn: firmware.folder) }.buttonStyle(.link).disabled(store.running)
+            }.font(.callout)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 26)
+        .background(Color.accentColor.opacity(dropping ? 0.16 : 0.06), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor.opacity(dropping ? 0.9 : 0.45), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            guard !store.running, let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, url.pathExtension.lowercased() == "ipsw" else { return }
+                Task { @MainActor in await store.select(url) }
+            }
+            return true
+        }
+    }
+
+    /// Warning and the one destructive button, kept apart from the file and device cards.
+    private var actionBar: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text("Flashen löscht das Gerät vollständig. Daten behalten? Zuerst unter Gerät › Reparieren. Apple muss die gewählte Version noch signieren.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Löschen und flashen …", systemImage: "bolt.fill") { store.confirm = true }
+                .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                .disabled(!store.canFlash || studio.busy || studio.loading)
+        }
+        .padding(16).card()
+    }
+
     private var deviceCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("1. Gerät").font(.headline)
+                CardTitle(String(localized: "Ziel"), symbol: "iphone")
                 Spacer()
                 if store.scanning { ProgressView().controlSize(.small) }
                 Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
@@ -384,8 +419,17 @@ struct FlasherView: View {
                             .compactMap { $0 }.joined(separator: " · ")).tag(String?.some(device.ecid))
                     }
                 }.labelsHidden().disabled(store.running)
+                if let device = store.device {
+                    HStack(spacing: 8) {
+                        IconTile(symbol: device.productType.hasPrefix("iPad") ? "ipad" : "iphone", color: device.udid == nil ? .purple : .green)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(device.modelName).font(.callout.weight(.semibold))
+                            Text(device.udid == nil ? String(localized: "Wiederherstellung oder DFU") : String(localized: "Normal")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
-        }.padding(16).card()
+        }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card()
     }
 
     private var matchingDownloads: [Firmware] {
@@ -396,10 +440,8 @@ struct FlasherView: View {
     private var ipswCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("2. Firmware (IPSW)").font(.headline)
+                CardTitle(String(localized: "Datei"), symbol: "doc.zipper")
                 Spacer()
-                Button("IPSW wählen …", systemImage: "doc.badge.plus") { store.chooseIPSW(startingIn: firmware.folder) }
-                    .disabled(store.running)
             }
             ForEach(matchingDownloads) { item in
                 if let file = firmware.existing(item), store.ipsw != file {
@@ -426,11 +468,11 @@ struct FlasherView: View {
                     }
                 }
             } else {
-                Text("Eine IPSW-Datei wählen oder unter „Firmware laden“ zuerst herunterladen.").font(.callout).foregroundStyle(.secondary)
+                Text("Noch keine Datei – oben hineinziehen, auswählen oder unter „Firmware laden“ herunterladen.").font(.callout).foregroundStyle(.secondary)
             }
-        }.padding(16).card()
+        }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card()
     }
-    private var progressCard: some View { FlashProgressCard(store: store, title: "3. Flashen") }
+    private var progressCard: some View { FlashProgressCard(store: store, title: String(localized: "Flashen")) }
 }
 
 /// Where the IPSW lies on this Mac – full path, selectable, with a Finder button.

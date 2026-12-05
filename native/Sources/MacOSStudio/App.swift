@@ -493,66 +493,70 @@ struct StudioView: View {
     }
     private var localLibrary: some View {
         VStack(alignment: .leading, spacing: 16) {
-            heading(String(localized: "Deine Installer auf dem Mac."), String(localized: "Vorhandene Installations-Apps öffnen, für USB verwenden oder entfernen."))
-            HStack {
-                Label("\(model.localItems.count) lokale Installer", systemImage: "internaldrive").font(.headline)
+            HStack(alignment: .top) {
+                heading(String(localized: "Installer lokal"), String(localized: "Deine macOS-Installer auf diesem Mac – öffnen, für USB verwenden oder entfernen."))
                 Spacer()
                 Button("Suchordner merken …") { model.chooseSearchFolder() }
-                    Button("Installer auswählen …") { model.chooseInstaller() }.disabled(model.busy || model.localScanning)
                 Button("Aktualisieren", systemImage: "arrow.clockwise") { Task { await model.scanLocal() } }
                     .disabled(model.localScanning || model.busy)
             }
-            Text("Suche in Programme und deinen gemerkten Ordnern. Downloads oder Schreibtisch kannst du einmalig über „Suchordner merken“ freigeben.")
-                .font(.caption).foregroundStyle(.secondary)
+            StorageBar(installerBytes: model.localItems.compactMap(\.bytes).reduce(0, +))
             if model.localScanning { ProgressView("Installer und Größen werden ermittelt …") }
             ScrollView {
-                LazyVStack(spacing: 12) {
-                    ForEach(model.localItems) { item in
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 16) {
-                                InstallerArtwork(title: item.name).frame(width: 58, height: 58)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(item.name).font(.headline)
-                                    Text(item.bytes.map { String(format: "%.2f GB", Double($0) / 1e9) } ?? String(localized: "Größe nicht vollständig lesbar")).foregroundStyle(.secondary)
-                                    if let issue = item.preparationIssue {
-                                        Label("Unvollständig · nicht für USB verwendbar", systemImage: "exclamationmark.triangle.fill")
-                                            .font(.caption).foregroundStyle(.orange).help(issue)
-                                    } else {
-                                        Text("Installationsdaten vorhanden").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Text(item.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                                }
-                                Spacer()
-                            }
-                            HStack {
-                                Button("Im Finder", systemImage: "folder") { NSWorkspace.shared.selectFile(item.path, inFileViewerRootedAtPath: "") }
-                                Button("Prüfen", systemImage: "checkmark.seal") { Task { await model.verifyLocal(item) } }
-                                    .disabled(model.busy || model.verifyingLocal || model.localScanning)
-                                    .help("Prüft, ob die Installationsdaten vollständig sind.")
-                                Button("Für USB verwenden", systemImage: "externaldrive") {
-                                    model.selectedInstaller = item.path; model.section = "usb"
-                                }.disabled(model.busy || item.preparationIssue != nil)
-                                Spacer()
-                                Button("Löschen …", systemImage: "trash", role: .destructive) {
-                                    ui.trashTarget = item; ui.confirmTrash = true
-                                }.disabled(model.busy || model.localScanning)
-                            }
-                        }.padding(18).card()
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
+                    ForEach(model.localItems) { item in localCard(item) }
+                    Button { model.chooseInstaller() } label: {
+                        VStack(spacing: 10) {
+                            IconTile(symbol: "plus", color: .secondary, size: 46)
+                            Text("Installer hinzufügen").font(.headline)
+                            Text("Eine vorhandene Installer-App auswählen").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 250)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                        .contentShape(RoundedRectangle(cornerRadius: 14))
                     }
-                    if !model.localScanning && model.localItems.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "internaldrive").font(.system(size: 38)).foregroundStyle(.secondary)
-                            Text("Keine lokalen Installer gefunden").font(.headline)
-                            Text("Lade einen Installer von Apple oder wähle eine vorhandene Installer-App aus.").foregroundStyle(.secondary)
-                            Button("Installer laden") { model.section = "download" }
-                        }.padding(40).frame(maxWidth: .infinity)
-                    }
+                    .buttonStyle(.plain).disabled(model.busy || model.localScanning)
                 }
             }
             if !model.localNotice.isEmpty { Text(model.localNotice).font(.callout).foregroundStyle(.secondary) }
-            Text("Löschen verschiebt nur die ausgewählte Installer-App in den Papierkorb. Während eines laufenden Vorgangs ist Löschen gesperrt.")
+            Text("Suche in Programme und deinen gemerkten Ordnern. Löschen verschiebt nur die Installer-App in den Papierkorb und ist während eines Vorgangs gesperrt.")
                 .font(.caption).foregroundStyle(.secondary)
         }.task { await model.scanLocal() }
+    }
+    /// Gallery card: large artwork, ready/incomplete status, size, folder and the actions.
+    private func localCard(_ item: LocalInstaller) -> some View {
+        let folder = (URL(fileURLWithPath: item.path).deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        return VStack(alignment: .leading, spacing: 0) {
+            InstallerArtwork(title: item.name).frame(width: 84, height: 84)
+                .frame(maxWidth: .infinity).frame(height: 118)
+                .background(LinearGradient(colors: [Color.accentColor.opacity(0.22), Color.purple.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack(alignment: .leading, spacing: 6) {
+                if let issue = item.preparationIssue {
+                    StatusBadge(text: String(localized: "Unvollständig"), color: .orange).help(issue)
+                } else {
+                    StatusBadge(text: String(localized: "Bereit für USB"), color: .green)
+                }
+                Text(item.name.replacingOccurrences(of: "Install ", with: "").replacingOccurrences(of: ".app", with: ""))
+                    .font(.headline).lineLimit(1).help(item.name)
+                Text(item.bytes.map { String(format: "%.1f GB", Double($0) / 1e9) } ?? String(localized: "Größe nicht vollständig lesbar"))
+                    .font(.callout).foregroundStyle(.secondary)
+                Label(folder, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(item.path)
+                HStack(spacing: 6) {
+                    Button("Für USB", systemImage: "externaldrive") { model.selectedInstaller = item.path; model.section = "usb" }
+                        .buttonStyle(.borderedProminent).disabled(model.busy || item.preparationIssue != nil)
+                    Button("Prüfen") { Task { await model.verifyLocal(item) } }
+                        .disabled(model.busy || model.verifyingLocal || model.localScanning)
+                        .help("Prüft, ob die Installationsdaten vollständig sind.")
+                    Spacer(minLength: 0)
+                    Button { NSWorkspace.shared.selectFile(item.path, inFileViewerRootedAtPath: "") } label: { Image(systemName: "folder") }
+                        .help("Im Finder zeigen")
+                    Button(role: .destructive) { ui.trashTarget = item; ui.confirmTrash = true } label: { Image(systemName: "trash") }
+                        .disabled(model.busy || model.localScanning).help("In den Papierkorb …")
+                }.padding(.top, 4)
+            }.padding(14)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .card()
     }
     @ViewBuilder private var serialInfo: some View {
         switch model.serialState {
@@ -583,62 +587,60 @@ struct StudioView: View {
             (ui.macYear == 0 || $0.year == ui.macYear)
         }.sorted { $0.year > $1.year }
     }
+    private var macCategories: [String] { Array(Set(model.models.map(\.category))).sorted() }
     private var compatibility: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            heading(String(localized: "Mac suchen"), String(localized: "Mac auswählen und passende macOS-Installer finden."))
-            HStack(spacing: 16) {
-                Image(systemName: "laptopcomputer.and.arrow.down").font(.system(size: 30)).foregroundStyle(.blue)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Du sitzt gerade an diesem Mac?").font(.headline)
-                    Text("Wir lesen die Modellkennung automatisch aus.").font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            heading(String(localized: "Mac suchen"), String(localized: "Welches macOS passt auf welchen Mac?"))
+            VStack(alignment: .leading, spacing: 12) {
+                SearchField(prompt: String(localized: "Seriennummer, Modellnummer (z. B. A2337) oder Name …"), text: $model.modelQuery)
+                    .task(id: model.modelQuery) {
+                        model.resetSerialStateIfStale()
+                        do { try await Task.sleep(nanoseconds: 600_000_000) }
+                        catch { return }
+                        if model.serialSearchAvailable {
+                            ui.macCategory = "Alle"; ui.macYear = 0
+                            await model.searchSerial()
+                        } else { model.serialState = .idle }
+                    }
+                    .onSubmit {
+                        if model.serialSearchAvailable {
+                            ui.macCategory = "Alle"; ui.macYear = 0
+                            Task { await model.searchSerial() }
+                        }
+                    }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    FilterChips(options: [String(localized: "Alle")] + macCategories,
+                                selection: Binding(get: { (macCategories.firstIndex(of: ui.macCategory) ?? -1) + 1 },
+                                                   set: { ui.macCategory = $0 == 0 ? "Alle" : macCategories[$0 - 1] }))
                 }
-                Spacer()
-                if model.detectingMac { ProgressView().controlSize(.small) }
-                Button("Meinen Mac erkennen") {
-                    ui.macCategory = "Alle"; ui.macYear = 0
-                    Task { await model.detectMac() }
-                }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.detectingMac)
-            }.padding(18).card(tint: .accentColor)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Oder einen anderen Mac auswählen").font(.headline)
-                HStack {
-                    TextField("Modell, Modellnummer oder Seriennummer suchen", text: $model.modelQuery)
-                        .textFieldStyle(.roundedBorder)
-                        .task(id: model.modelQuery) {
-                            model.resetSerialStateIfStale()
-                            do { try await Task.sleep(nanoseconds: 600_000_000) }
-                            catch { return }
-                            if model.serialSearchAvailable {
-                                ui.macCategory = "Alle"; ui.macYear = 0
-                                await model.searchSerial()
-                            } else { model.serialState = .idle }
-                        }
-                        .onSubmit {
-                            if model.serialSearchAvailable {
-                                ui.macCategory = "Alle"; ui.macYear = 0
-                                Task { await model.searchSerial() }
-                            }
-                        }
-                    Picker("Modell", selection: $ui.macCategory) {
-                        Text("Alle Modelle").tag("Alle")
-                        ForEach(Array(Set(model.models.map(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
-                    }.frame(width: 210)
+                HStack(spacing: 10) {
                     Picker("Baujahr", selection: $ui.macYear) {
                         Text("Alle").tag(0)
                         ForEach(Array(Set(model.models.map(\.year))).sorted(by: >), id: \.self) { Text(String($0)).tag($0) }
-                    }.frame(width: 135)
+                    }.fixedSize()
+                    Spacer()
+                    if model.detectingMac { ProgressView().controlSize(.small) }
+                    Button("Diesen Mac erkennen", systemImage: "laptopcomputer") {
+                        ui.macCategory = "Alle"; ui.macYear = 0
+                        Task { await model.detectMac() }
+                    }.buttonStyle(.borderedProminent).disabled(model.detectingMac)
                 }
                 serialInfo
-                HStack {
-                    Text("\(visibleMacs.count) Modelle").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    if !model.modelQuery.isEmpty || ui.macCategory != "Alle" || ui.macYear != 0 {
-                        Button("Filter zurücksetzen") { model.modelQuery = ""; ui.macCategory = "Alle"; ui.macYear = 0 }.font(.caption)
-                    }
+            }
+            .padding(18)
+            .background(RadialGradient(colors: [Color.accentColor.opacity(0.16), .clear], center: .topTrailing, startRadius: 0, endRadius: 420),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .card()
+            HStack {
+                Text("\(visibleMacs.count) Modelle").font(.caption.weight(.bold)).foregroundStyle(.secondary).textCase(.uppercase)
+                if !model.modelQuery.isEmpty || ui.macCategory != "Alle" || ui.macYear != 0 {
+                    Button("Filter zurücksetzen") { model.modelQuery = ""; ui.macCategory = "Alle"; ui.macYear = 0 }.font(.caption).buttonStyle(.link)
                 }
+                Spacer()
+                Text("Grün = unterstützte macOS-Versionen").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 10) {
                     ForEach(visibleMacs) { mac in
                         MacModelCard(mac: mac, detected: model.detectedMacID == mac.id) {
                             model.selectedMac = mac.id; model.query = ""; model.section = "download"
@@ -658,45 +660,98 @@ struct StudioView: View {
         }
     }
     private var usb: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            heading(String(localized: "Ein Stick. Ein neuer Start."), String(localized: "Erstelle ein bootfähiges Installationsmedium mit Apples createinstallmedia."))
-            VStack(alignment: .leading, spacing: 14) {
-                    StepTitle(number: 1, title: String(localized: "Installer auswählen"), done: !model.selectedInstaller.isEmpty)
+        let installerDone = !model.selectedInstaller.isEmpty
+        let diskDone = model.disk != nil
+        let installerBytes = model.localItems.first { $0.path == model.selectedInstaller }?.bytes.map(Double.init)
+        return VStack(alignment: .leading, spacing: 18) {
+            heading(String(localized: "USB erstellen"), String(localized: "Installer wählen, Stick wählen, fertig."))
+            HStack(alignment: .top, spacing: 10) {
+                // 1 Installer
+                VStack(alignment: .leading, spacing: 12) {
+                    stepBadge(1, String(localized: "Installer"), done: installerDone, active: !installerDone)
+                    Group {
+                        if installerDone { InstallerArtwork(title: URL(fileURLWithPath: model.selectedInstaller).lastPathComponent).frame(width: 76, height: 76) }
+                        else { Image(systemName: "macwindow").font(.system(size: 40, weight: .light)).foregroundStyle(.secondary) }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 104)
+                    .background(LinearGradient(colors: [Color.orange.opacity(0.22), Color.pink.opacity(0.16), Color.purple.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 12))
                     Picker("Installer", selection: $model.selectedInstaller) {
                         Text("Bitte auswählen").tag("")
                         ForEach(model.localInstallers, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag($0) }
-                    }
-                    Button("Andere Installer-App auswählen …") { model.chooseInstaller() }
-                    Text(model.selectedInstaller.isEmpty ? String(localized: "Lade zuerst einen macOS-Installer herunter.") : model.selectedInstaller)
-                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).card().disabled(model.busy)
-            VStack(alignment: .leading, spacing: 14) {
+                    }.labelsHidden()
+                    Text(installerDone ? ((model.selectedInstaller as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath + (installerBytes.map { String(format: " · %.1f GB", $0 / 1e9) } ?? "")
+                                       : String(localized: "Lade zuerst einen macOS-Installer herunter."))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Button("Andere Installer-App …") { model.chooseInstaller() }
+                    Spacer(minLength: 0)
+                }
+                .padding(16).frame(maxWidth: .infinity, minHeight: 340, alignment: .topLeading)
+                .card(tint: installerDone ? .green : .accentColor).disabled(model.busy)
+                stepArrow
+                // 2 Stick
+                VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        StepTitle(number: 2, title: String(localized: "USB-Ziel auswählen"), done: model.disk != nil)
+                        stepBadge(2, String(localized: "Stick"), done: diskDone, active: installerDone && !diskDone)
                         Spacer()
-                        Button("Aktualisieren") { Task { await model.scanDisks() } }.disabled(model.scanning || model.busy)
+                        if model.scanning { ProgressView().controlSize(.small) }
+                        Button { Task { await model.scanDisks() } } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(.borderless).help("USB-Laufwerke neu suchen").disabled(model.scanning || model.busy)
                     }
-                    if model.scanning { ProgressView("USB-Laufwerke suchen …") }
+                    Image(systemName: "externaldrive.fill").font(.system(size: 40)).foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: .infinity).frame(height: 104)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     Picker("USB-Laufwerk", selection: $model.selectedDisk) {
                         Text("Bitte auswählen").tag("")
-                        ForEach(model.disks) { Text("\($0.name) · \(String(format: "%.1f", $0.bytes / 1e9)) GB · \($0.identifier)").tag($0.id) }
-                    }.disabled(model.busy)
-                    Label("Das ausgewählte Volume wird gelöscht. Interne Laufwerke sind ausgeschlossen.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange).font(.subheadline)
-            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).card()
-            HStack(alignment: .center, spacing: 16) {
-                StepTitle(number: 3, title: String(localized: "Erstellen"))
-                Spacer()
-                Button("USB-Installer erstellen", systemImage: "externaldrive.badge.plus") { ui.confirmErase = true }
-                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(!model.canFlash)
-            }.padding(18).card(tint: model.canFlash ? .accentColor : nil)
-            HStack(alignment: .top, spacing: 12) {
-                IconTile(symbol: "power", color: .secondary)
-                Text("Apple Silicon: Beim Einschalten die Ein-/Aus-Taste gedrückt halten.\nIntel: Beim Einschalten die Wahltaste (⌥) gedrückt halten.")
-                    .font(.subheadline).foregroundStyle(.secondary).lineSpacing(6)
+                        ForEach(model.disks) { Text("\($0.name) · \(String(format: "%.1f", $0.bytes / 1e9)) GB").tag($0.id) }
+                    }.labelsHidden().disabled(model.busy)
+                    if let disk = model.disk {
+                        let need = installerBytes ?? 0
+                        ProgressView(value: min(need, disk.bytes), total: max(disk.bytes, 1)).tint(need > disk.bytes ? .red : .accentColor)
+                        Text(need > 0 ? (need <= disk.bytes ? String(localized: "Installer braucht \(String(format: "%.0f", need / 1e9)) GB · passt") : String(localized: "Stick zu klein für diesen Installer"))
+                             : "\(disk.identifier) · \(String(format: "%.1f", disk.bytes / 1e9)) GB")
+                            .font(.caption).foregroundStyle(need > disk.bytes ? .red : .secondary)
+                    }
+                    Label("Der Stick wird vollständig gelöscht. Interne Laufwerke sind ausgeschlossen.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                }
+                .padding(16).frame(maxWidth: .infinity, minHeight: 340, alignment: .topLeading)
+                .card(tint: diskDone ? .green : installerDone ? .accentColor : nil)
+                stepArrow
+                // 3 Erstellen
+                VStack(spacing: 12) {
+                    stepBadge(3, String(localized: "Erstellen"), done: false, active: model.canFlash).frame(maxWidth: .infinity, alignment: .leading)
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 10)
+                        Circle().trim(from: 0, to: model.flashing ? (model.progress ?? 0) : 0)
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Text(model.flashing ? (model.progress.map { "\(Int(($0 * 100).rounded())) %" } ?? "…") : "0 %").font(.title2.bold()).monospacedDigit()
+                    }
+                    .frame(width: 104, height: 104)
+                    Button("Stick erstellen", systemImage: "externaldrive.badge.plus") { ui.confirmErase = true }
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!model.canFlash)
+                    Text("Dauert etwa 15 Minuten. Im Terminal das Mac-Passwort eingeben.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Spacer(minLength: 0)
+                }
+                .padding(16).frame(maxWidth: .infinity, minHeight: 340, alignment: .top)
+                .card()
             }
+            HStack(alignment: .center, spacing: 12) {
+                IconTile(symbol: "power", color: .secondary)
+                Text("Vom Stick starten: **Apple Silicon** – Ein/Aus-Taste beim Einschalten gedrückt halten · **Intel** – Wahltaste (⌥) beim Einschalten gedrückt halten.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
             Spacer(minLength: 0)
         }.task { await model.scanDisks() }
+    }
+    private var stepArrow: some View {
+        Image(systemName: "chevron.right").font(.title3.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 160)
+    }
+    private func stepBadge(_ number: Int, _ title: String, done: Bool, active: Bool) -> some View {
+        StatusBadge(text: done ? "\(number) · " + String(localized: "Erledigt") : "\(number) · \(title)", color: done ? .green : active ? .blue : .secondary)
     }
     private var activity: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -770,51 +825,80 @@ struct MacModelCard: View {
     let mac: MacModel
     let detected: Bool
     let select: () -> Void
+    @State private var details = false
+    /// macOS releases in order, with the number shown on the timeline.
+    static let releases: [(number: String, name: String)] = [
+        ("10.10", "Yosemite"), ("10.11", "El Capitan"), ("10.12", "Sierra"), ("10.13", "High Sierra"), ("10.14", "Mojave"),
+        ("10.15", "Catalina"), ("11", "Big Sur"), ("12", "Monterey"), ("13", "Ventura"), ("14", "Sonoma"), ("15", "Sequoia"),
+        ("26", "Tahoe"), ("27", "Golden Gate"),
+    ]
     private var hardwareImage: NSImage? {
         guard let url = Bundle.module.url(forResource: mac.hw_icon, withExtension: nil, subdirectory: "Hardware") else { return nil }
         return NSImage(contentsOf: url)
     }
+    private var newest: String {
+        guard let name = mac.supported_versions.first else { return mac.max_macos }
+        let number = Self.releases.first { $0.name == name }?.number
+        return "macOS " + [number, name].compactMap { $0 }.joined(separator: " ")
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 16) {
-                Group {
-                    if let image = hardwareImage {
-                        Image(nsImage: image).resizable().scaledToFit()
-                    } else {
-                        Image(systemName: mac.category.contains("Book") ? "laptopcomputer" : "desktopcomputer").resizable().scaledToFit().padding(12)
-                    }
-                }.frame(width: 76, height: 64).accessibilityLabel(mac.category)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(mac.category).font(.title3.bold())
-                        Text(String(mac.year)).font(.subheadline.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(.secondary.opacity(0.12), in: Capsule())
-                        if detected { Label("Dieser Mac", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
-                    }
-                    Text(mac.name.replacingOccurrences(of: mac.category + " ", with: "")).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(mac.arch).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        HStack(spacing: 16) {
+            Group {
+                if let image = hardwareImage {
+                    Image(nsImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: mac.category.contains("Book") ? "laptopcomputer" : "desktopcomputer").resizable().scaledToFit().padding(10)
+                        .foregroundStyle(Color.accentColor)
                 }
-                Spacer(minLength: 8)
             }
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("NEUESTE VERSION IN DER DATENBANK").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                    Text(mac.supported_versions.first.map { "macOS " + $0 } ?? mac.max_macos).font(.headline).foregroundStyle(.blue)
+            .frame(width: 64, height: 52).accessibilityLabel(mac.category)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(mac.category).font(.headline)
+                    Text(String(mac.year)).font(.caption.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(.secondary.opacity(0.14), in: Capsule())
+                    if detected { StatusBadge(text: String(localized: "Dieser Mac"), color: .green) }
                 }
-                Spacer()
-                Button("Passende Installer", systemImage: "arrow.right") { select() }.buttonStyle(.bordered)
+                Text(mac.name.replacingOccurrences(of: mac.category + " ", with: "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help(mac.name)
+                Text(mac.arch).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
             }
-            DisclosureGroup("Weitere Versionen & Modelldetails") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(String(localized: "Unterstützt: ") + mac.supported_versions.joined(separator: ", "))
-                    Text("Prozessor: " + mac.cpu)
-                    Text("Modellkennung: " + mac.identifiers.joined(separator: ", ")).textSelection(.enabled)
-                    if let numbers = mac.model_numbers, !numbers.isEmpty {
-                        Text("Modellnummer: " + numbers.joined(separator: ", ")).textSelection(.enabled)
+            .frame(width: 200, alignment: .leading)
+            HStack(spacing: 3) {
+                ForEach(Self.releases, id: \.name) { release in
+                    let on = mac.supported_versions.contains(release.name)
+                    VStack(spacing: 3) {
+                        Capsule().fill(on ? Color.green : Color.secondary.opacity(0.2)).frame(height: 7)
+                        Text(release.number).font(.system(size: 9, weight: on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
-                }.font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-            }.font(.caption).foregroundStyle(.secondary)
-        }.padding(18).card()
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(detected ? Color.accentColor.opacity(0.5) : .clear, lineWidth: 1))
+                    .help("macOS \(release.name)")
+                }
+            }
+            .frame(minWidth: 150, maxWidth: .infinity)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Neuestes").font(.caption2).foregroundStyle(.secondary)
+                Text(newest).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(width: 130, alignment: .trailing)
+            Button { details.toggle() } label: { Image(systemName: "info.circle") }.buttonStyle(.borderless)
+                .help("Modelldetails")
+                .popover(isPresented: $details, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(mac.name).font(.headline)
+                        Text(String(localized: "Unterstützt: ") + mac.supported_versions.joined(separator: ", "))
+                        Text("Prozessor: " + mac.cpu)
+                        Text("Modellkennung: " + mac.identifiers.joined(separator: ", ")).textSelection(.enabled)
+                        if let numbers = mac.model_numbers, !numbers.isEmpty {
+                            Text("Modellnummer: " + numbers.joined(separator: ", ")).textSelection(.enabled)
+                        }
+                    }.font(.callout).padding(16).frame(width: 360, alignment: .leading)
+                }
+            Button("Installer", systemImage: "chevron.right") { select() }
+                .help("Passende Installer für diesen Mac zeigen")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .card()
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(detected ? Color.green.opacity(0.6) : .clear, lineWidth: 1.5))
     }
 }

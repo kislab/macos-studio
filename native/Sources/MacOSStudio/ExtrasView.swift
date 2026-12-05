@@ -48,10 +48,7 @@ struct ExtrasView: View {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: title, subtitle: subtitle)
             if tab <= 1 {
-                Picker("Bereich", selection: $tab) {
-                    Label("iPhone & iPad", systemImage: "iphone").tag(0)
-                    Label("Mac (USB-C)", systemImage: "laptopcomputer").tag(1)
-                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+                FilterChips(options: [String(localized: "iPhone & iPad"), String(localized: "Mac (USB-C)")], selection: $tab)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -64,8 +61,10 @@ struct ExtrasView: View {
                     } else {
                         AutoRecoveryPanel(monitor: monitor, disabled: monitor.working)
                         connectedCard
-                        dfuCard
-                        restartCard
+                        HStack(alignment: .top, spacing: 16) {
+                            dfuCard
+                            buttonCards
+                        }
                     }
                 }
             }
@@ -109,7 +108,7 @@ struct ExtrasView: View {
                     ProgressView().controlSize(.small)
                     Text("Kein Gerät angeschlossen – iPhone oder iPad per USB-Kabel verbinden.").foregroundStyle(.secondary)
                 }
-                Text("Angesteckt, aber nichts erscheint? Ein länger gesperrtes Gerät gibt per USB keine Daten frei. Entsperren – oder per Tasten in den Wiederherstellungsmodus (unten).")
+                Text("Angesteckt, aber nichts erscheint? Ein länger gesperrtes Gerät gibt per USB keine Daten frei. Entsperren – oder per Tasten in den Wiederherstellungsmodus (rechts).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if monitor.restoringCount > 0 {
@@ -145,7 +144,7 @@ struct ExtrasView: View {
             }
             ForEach(inDFU) { device in
                 deviceRow(photo: nil, symbol: "bolt.horizontal.circle", title: String(localized: "Gerät im DFU-Modus"),
-                          detail: device.cpid.map { "CPID \($0)" } ?? "", badge: ("DFU", .purple), note: String(localized: "Zum Verlassen per Tasten neu starten (unten)")) {
+                          detail: device.cpid.map { "CPID \($0)" } ?? "", badge: ("DFU", .purple), note: String(localized: "Zum Verlassen per Tasten neu starten (rechts)")) {
                     Button("Flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
                     Button("Verlassen", systemImage: "hand.point.down") { state.showRestart = true }
                 }
@@ -179,39 +178,42 @@ struct ExtrasView: View {
         .padding(10).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: Restart by buttons (collapsed)
+    // MARK: Restart / recovery by buttons
 
-    private var restartCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            DisclosureGroup(isExpanded: $state.showRestart) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Funktioniert immer – auch gesperrt, ohne „Vertrauen“ und im DFU-Modus. Gerät: \(state.method.title)").font(.callout).foregroundStyle(.secondary)
-                    Text("Normal neu starten").font(.headline)
-                    Text(DFUGuide.forceRestart(for: state.method))
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                    Text("In den Wiederherstellungsmodus").font(.headline)
-                    Text(DFUGuide.recoveryButtons(for: state.method))
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                }.padding(.top, 8)
-            } label: {
-                CardTitle(String(localized: "Per Tasten: neu starten oder Wiederherstellungsmodus"), symbol: "power")
-            }
+    private var buttonCards: some View {
+        VStack(spacing: 16) {
+            buttonCard(String(localized: "Wiederherstellungsmodus"), "arrow.uturn.down.circle", .orange, DFUGuide.recoveryButtons(for: state.method))
+            buttonCard(String(localized: "Heraus & neu starten"), "power", .green, DFUGuide.forceRestart(for: state.method))
+            Text("Per Tasten geht es immer – auch gesperrt, ohne „Vertrauen“ und im DFU-Modus.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .frame(width: 300)
+    }
+    private func buttonCard(_ title: String, _ symbol: String, _ color: Color, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle(title, symbol: symbol, color: color)
+            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .card(tint: state.showRestart ? color : nil)
     }
 
     // MARK: DFU
 
     private var dfuCard: some View {
-        card(String(localized: "DFU-Modus (geführt)"), "bolt.horizontal.circle") {
+        let steps = DFUGuide.steps(for: state.method)
+        let current = state.guiding ? state.stepIndex : nil
+        let total = current.flatMap { steps.indices.contains($0) ? steps[$0].seconds : nil } ?? 10
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                CardTitle(String(localized: "DFU-Modus (geführt)"), symbol: "bolt.horizontal.circle", color: .purple)
+                Spacer()
+                Picker("Gerät", selection: $state.method) {
+                    ForEach(DFUGuide.Method.allCases) { Text($0.title).tag($0) }
+                }.labelsHidden().frame(maxWidth: 280).disabled(state.guiding)
+            }
             Text("DFU geht nur über die Tasten. Die App zählt die Schritte herunter und meldet, sobald es geklappt hat (Bildschirm bleibt schwarz).")
                 .font(.callout).foregroundStyle(.secondary)
-            Picker("Gerät", selection: $state.method) {
-                ForEach(DFUGuide.Method.allCases) { Text($0.title).tag($0) }
-            }.disabled(state.guiding)
             if !inDFU.isEmpty || state.dfuReached {
                 HStack {
                     Label(String(localized: "Gerät ist im DFU-Modus") + (inDFU.first?.cpid.map { " · CPID \($0)" } ?? "") + ". Tasten loslassen.",
@@ -220,33 +222,48 @@ struct ExtrasView: View {
                     Spacer()
                     Button("Jetzt flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
                 }
+                .padding(12).card(radius: 10, tint: .green)
             }
-            if state.guiding {
-                let steps = DFUGuide.steps(for: state.method)
-                VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 24) {
+                DFUIllustration(method: state.method, step: current,
+                                progress: current == nil ? 0 : Double(state.remaining) / Double(max(total, state.remaining, 1)),
+                                remaining: state.remaining)
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: index < state.stepIndex ? "checkmark.circle.fill" : (index == state.stepIndex ? "hand.point.right.fill" : "circle"))
-                                .foregroundStyle(index == state.stepIndex ? .blue : .secondary)
-                            Text(step.text).fontWeight(index == state.stepIndex ? .semibold : .regular)
-                                .foregroundStyle(index == state.stepIndex ? .primary : .secondary)
-                            Spacer()
-                            if index == state.stepIndex {
-                                Text("\(state.remaining) s").font(.system(.title2, design: .rounded).monospacedDigit().bold()).foregroundStyle(.blue)
-                            }
-                        }
+                        stepRow(index, step, current: current)
                     }
                 }
-                .padding(12).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                Button("Abbrechen", role: .cancel) { stopGuide() }
-            } else {
-                HStack {
-                    Button("Anleitung starten", systemImage: "play.fill") { startGuide() }.buttonStyle(.borderedProminent)
+            }
+            HStack(spacing: 12) {
+                if state.guiding {
+                    Button("Abbrechen", role: .cancel) { stopGuide() }.controlSize(.large)
+                } else {
+                    Button("Anleitung starten", systemImage: "play.fill") { startGuide() }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
                     Text("Gerät vorher per Kabel anschließen.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Text("Apple-Logo? Zu lange gehalten – neu versuchen. Laptop und Kabel? Das ist der Wiederherstellungsmodus.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func stepRow(_ index: Int, _ step: DFUGuide.Step, current: Int?) -> some View {
+        let done = current.map { index < $0 } ?? false, active = current == index
+        return HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Circle().fill(done ? Color.green : active ? Color.accentColor : Color.secondary.opacity(0.15))
+                if done { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                else { Text(verbatim: "\(index + 1)").font(.system(size: 12, weight: .bold)).foregroundStyle(active ? .white : .secondary) }
+            }.frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.text).fontWeight(active ? .semibold : .regular)
+                    .foregroundStyle(active || current == nil ? .primary : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "\(step.seconds) s").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
     }
 

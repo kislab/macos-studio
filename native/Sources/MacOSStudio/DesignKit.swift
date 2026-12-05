@@ -82,3 +82,84 @@ struct LicenseMark: View {
             .accessibilityLabel(Text(verbatim: "Licensed by kislab"))
     }
 }
+
+/// Row of pill buttons for a quick filter ("Alle", "iPhone", …); the selected one is filled.
+struct FilterChips: View {
+    let options: [String]
+    @Binding var selection: Int
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options.indices, id: \.self) { index in
+                let on = selection == index
+                Button { selection = index } label: {
+                    Text(options[index]).font(.callout.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.background), in: Capsule())
+                        .overlay(Capsule().stroke(on ? Color.clear : Color(nsColor: .separatorColor).opacity(0.6)))
+                        .contentShape(Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Large search field used at the top of list pages.
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $text).textFieldStyle(.plain).font(.title3)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .card(radius: 10)
+    }
+}
+
+/// Disk usage of the start volume with the share taken by macOS installers.
+struct StorageBar: View {
+    let installerBytes: Int64
+    private var volume: (total: Double, free: Double)? {
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        guard let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: keys),
+              let total = values.volumeTotalCapacity, let free = values.volumeAvailableCapacityForImportantUsage, total > 0 else { return nil }
+        return (Double(total), Double(free))
+    }
+    var body: some View {
+        if let volume {
+            let installers = min(Double(installerBytes), volume.total)
+            let used = max(0, volume.total - volume.free - installers)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Speicher").font(.headline)
+                    Spacer()
+                    Text(String(localized: "\(String(format: "%.1f", installers / 1e9)) GB Installer · \(String(format: "%.0f", volume.free / 1e9)) GB frei von \(String(format: "%.0f", volume.total / 1e9)) GB"))
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Color.indigo).frame(width: geo.size.width * used / volume.total)
+                        Rectangle().fill(LinearGradient(colors: [.orange, .pink], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(installers > 0 ? 3 : 0, geo.size.width * installers / volume.total))
+                        Spacer(minLength: 0)
+                    }
+                    .background(Color.secondary.opacity(0.18)).clipShape(Capsule())
+                }.frame(height: 10)
+                HStack(spacing: 14) {
+                    legend(.indigo, String(localized: "System & Daten"))
+                    legend(.orange, String(localized: "Installer"))
+                    legend(.secondary.opacity(0.4), String(localized: "Frei"))
+                }.font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(16).card()
+        }
+    }
+    private func legend(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 5) { Circle().fill(color).frame(width: 8, height: 8); Text(text) }
+    }
+}

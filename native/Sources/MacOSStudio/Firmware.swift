@@ -279,7 +279,7 @@ struct FirmwareView: View {
     private var title: String {
         switch store.section {
         case .download: String(localized: "Firmware laden")
-        case .device: String(localized: "iPhone & iPad")
+        case .device: String(localized: "Gerät")
         case .flasher: String(localized: "Flasher (IPSW)")
         }
     }
@@ -287,72 +287,174 @@ struct FirmwareView: View {
     private var subtitle: String {
         switch store.section {
         case .download: String(localized: "Aktuelle Firmware (IPSW) direkt von Apple laden. Es wird nur heruntergeladen – kein Gerät wird verändert.")
-        case .device: String(localized: "Angestecktes iPhone oder iPad erkennen – auch im DFU- oder Wiederherstellungsmodus – und mit der passenden neuesten Firmware direkt flashen oder reparieren.")
-        case .flasher: String(localized: "IPSW-Firmware auf ein per USB verbundenes iPhone oder iPad flashen (Wiederherstellen über Apple Configurator).")
+        case .device: String(localized: "Angeschlossenes iPhone oder iPad – reparieren (Daten bleiben) oder neu flashen.")
+        case .flasher: String(localized: "Eine eigene IPSW-Datei auf ein angeschlossenes iPhone oder iPad bringen.")
         }
     }
 
+    /// 0 Alle, 1 iPhone, 2 iPad, 3 Nur geladene
+    @State private var filter = 0
+    private var shown: [Firmware] {
+        store.visible.filter {
+            switch filter {
+            case 1: $0.family == .iPhone
+            case 2: $0.family == .iPad
+            case 3: store.existing($0) != nil
+            default: true
+            }
+        }
+    }
+    private var downloaded: [Firmware] { store.items.filter { store.existing($0) != nil } }
+
     @ViewBuilder private var downloadList: some View {
-            HStack(spacing: 10) {
+        HStack(spacing: 10) {
+            SearchField(prompt: String(localized: "Gerät, Modell oder Version …"), text: $store.query)
+            FilterChips(options: [String(localized: "Alle"), "iPhone", "iPad", String(localized: "Nur geladene")], selection: $filter)
+            Button { Task { await store.load() } } label: { Image(systemName: "arrow.clockwise") }
+                .help("Apple-Liste neu laden").disabled(store.loading || store.downloading)
+        }
+        HStack(alignment: .top, spacing: 16) {
+            ScrollView {
+                if store.loading { ProgressView(store.status).padding() }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                    ForEach(shown) { item in tile(item) }
+                }
+                if !store.loading && shown.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").font(.largeTitle)
+                        Text("Keine passende Firmware").font(.headline)
+                        Text("Apple listet pro Gerät nur die aktuelle Version.").foregroundStyle(.secondary)
+                    }.padding(32).frame(maxWidth: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            downloadsPanel.frame(width: 270)
+        }
+        Text(store.status + String(localized: " · Ältere Versionen führt Apple nicht mehr auf und signiert sie meist nicht mehr."))
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// One device family entry: Apple photo, name, version and the one action that fits (Laden / Fortsetzen / Prüfen).
+    private func tile(_ item: Firmware) -> some View {
+        let file = store.existing(item)
+        let isActive = store.active?.id == item.id && store.finished == nil
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                FirmwareArtwork(item: item, photo: photos.image(for: item.devices.last ?? ""))
+                    .frame(width: 84, height: 58).id(photos.revision)
+                Spacer(minLength: 4)
+                if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
+                else if isActive, let value = store.progress { StatusBadge(text: "\(Int(value)) %", color: .blue) }
+            }
+            Text(item.deviceNames.first ?? item.fileName).font(.headline).lineLimit(1)
+                .help(item.deviceNames.joined(separator: "\n"))
+            Text(item.deviceNames.count > 1 ? "\(item.platform) \(item.version) · +\(item.deviceNames.count - 1) " + String(localized: "weitere") : "\(item.platform) \(item.version) · \(item.build)")
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            if isActive {
+                if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                if let file {
+                    verifyBadge(item)
+                    Spacer(minLength: 0)
+                    if store.verifying == item.fileName { ProgressView().controlSize(.small) }
+                    else {
+                        Button { Task { await store.verify(item) } } label: { Image(systemName: "checkmark.seal") }
+                            .disabled(store.verifying != nil)
+                            .help(item.sha1 == nil ? String(localized: "Für dieses Gerät veröffentlicht Apple keine Prüfsumme.") : String(localized: "Vergleicht die Datei mit Apples SHA-1-Prüfsumme."))
+                    }
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([file]) } label: { Image(systemName: "folder") }.help("Im Finder zeigen")
+                } else if store.canResume(item) {
+                    Spacer(minLength: 0)
+                    Button("Fortsetzen", systemImage: "play.fill") { Task { await store.start(item, studio: studio) } }
+                        .buttonStyle(.borderedProminent).disabled(store.downloading || studio.busy || studio.loading)
+                        .help("Setzt den abgebrochenen Download fort.")
+                } else if !isActive {
+                    Spacer(minLength: 0)
+                    Button("Laden", systemImage: "arrow.down") { Task { await store.start(item, studio: studio) } }
+                        .buttonStyle(.borderedProminent).disabled(store.downloading || studio.busy || studio.loading)
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+        .card()
+    }
+
+    /// Right column: running download, finished files, folder and cleanup.
+    private var downloadsPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Downloads").font(.caption.weight(.bold)).foregroundStyle(.secondary).textCase(.uppercase)
+            if let item = store.active {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(item.deviceNames.first ?? item.fileName).font(.callout.weight(.semibold)).lineLimit(1)
+                        Spacer()
+                        if let value = store.progress { Text("\(Int(value)) %").font(.callout).monospacedDigit().foregroundStyle(.secondary) }
+                    }
+                    if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
+                    Text(store.expected > 0 ? String(format: "%.2f von %.2f GB", store.written / 1e9, store.expected / 1e9) + (store.mbits.map { String(format: " · %.0f Mbit/s", $0) } ?? "") : store.phase)
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    HStack {
+                        if store.finished != nil {
+                            Button("Im Finder") { if let file = store.finished { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
+                            Button("Schließen") { store.dismiss() }
+                        } else {
+                            Button("Abbrechen", role: .cancel) { store.cancel() }
+                        }
+                    }.controlSize(.small)
+                }
+            }
+            if downloaded.isEmpty && store.active == nil {
+                Text("Noch nichts geladen. Laden startet nur den Download – am Gerät ändert sich nichts.").font(.caption).foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(downloaded) { item in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.deviceNames.first ?? item.fileName).font(.callout.weight(.semibold)).lineLimit(1)
+                                Text("\(item.platform) \(item.version)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            verifyBadge(item).labelStyle(.iconOnly)
+                            if let file = store.existing(item) {
+                                Button { NSWorkspace.shared.activateFileViewerSelecting([file]) } label: { Image(systemName: "folder") }
+                                    .buttonStyle(.borderless).help("Im Finder zeigen")
+                            }
+                        }
+                    }
+                }
+            }
+            if photos.loading && photos.total > 0 {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Gerätefotos \(photos.loaded)/\(photos.total)") }
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            cleanupBar
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
                 Label {
                     Text("Speicherort: ").foregroundColor(.secondary) + Text(store.usesDownloads ? "Downloads" : store.folder.path)
                 } icon: { Image(systemName: "folder") }
-                .lineLimit(1).truncationMode(.middle)
-                .help(store.folder.path)
-                Spacer()
-                Button("Ändern …") { store.chooseFolder() }.disabled(store.downloading)
-                if !store.usesDownloads {
-                    Button("Downloads verwenden") { store.resetFolder() }.disabled(store.downloading)
-                }
-            }.font(.callout)
-            HStack {
-                TextField("Gerät, Modellkennung oder Version suchen (z. B. iPhone 15, iPad Air, iPhone16,1)", text: $store.query)
-                    .textFieldStyle(.roundedBorder)
-                Button { Task { await store.load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Apple-Liste neu laden").disabled(store.loading || store.downloading)
+                .font(.caption).lineLimit(1).truncationMode(.middle).help(store.folder.path)
+                HStack {
+                    Button("Ändern …") { store.chooseFolder() }.disabled(store.downloading)
+                    if !store.usesDownloads { Button("Downloads verwenden") { store.resetFolder() }.disabled(store.downloading) }
+                }.controlSize(.small)
             }
-            if let item = store.active { progressCard(item) }
-            if store.loading { ProgressView(store.status).padding() }
-            if photos.loading && photos.total > 0 {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Gerätefotos von Apple werden geladen … \(photos.loaded)/\(photos.total)")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(DeviceNames.Family.allCases, id: \.self) { family in
-                        let group = store.visible.filter { $0.family == family }
-                        if !group.isEmpty {
-                            Text("\(family.title) · \(group.count)").font(.title3.bold())
-                                .padding(.top, family == .iPhone ? 0 : 14)
-                            ForEach(group) { item in row(item) }
-                        }
-                    }
-                    if !store.loading && store.visible.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "magnifyingglass").font(.largeTitle)
-                            Text("Keine passende Firmware").font(.headline)
-                            Text("Apple listet pro Gerät nur die aktuelle Version.").foregroundStyle(.secondary)
-                        }.padding(32).frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            cleanupBar
-            Text(store.status + String(localized: " · Ältere Versionen führt Apple nicht mehr auf und signiert sie meist nicht mehr."))
-                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(16).frame(maxHeight: .infinity, alignment: .top)
+        .card()
     }
 
     @ViewBuilder private var cleanupBar: some View {
         let candidates = store.cleanupCandidates()
         if !candidates.isEmpty {
             let total = candidates.reduce(Int64(0)) { $0 + $1.bytes }
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Label("\(candidates.count) ältere IPSW-Datei(en) im Ordner · \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))", systemImage: "trash")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Aufräumen …") { store.confirmCleanup = true }
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Aufräumen …") { store.confirmCleanup = true }.controlSize(.small)
             }
             .confirmationDialog("Ältere Firmware-Dateien in den Papierkorb legen?", isPresented: $store.confirmCleanup, titleVisibility: .visible) {
                 Button("\(candidates.count) Datei(en) in den Papierkorb", role: .destructive) { store.trash(candidates.map(\.url)) }
@@ -363,39 +465,6 @@ struct FirmwareView: View {
         }
     }
 
-    private func row(_ item: Firmware) -> some View {
-        HStack(spacing: 16) {
-            FirmwareArtwork(item: item, photo: photos.image(for: item.devices.last ?? ""))
-                .frame(width: 112, height: 76).id(photos.revision)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.deviceNames.joined(separator: ", ")).font(.headline).lineLimit(2)
-                Text("\(item.platform) \(item.version)  ·  Build \(item.build)").font(.subheadline).foregroundStyle(.secondary)
-                Text(item.devices.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            if let file = store.existing(item) {
-                verifyBadge(item)
-                if store.verifying == item.fileName {
-                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Prüfe …").font(.caption) }
-                } else {
-                    Button("Prüfen", systemImage: "checkmark.seal") { Task { await store.verify(item) } }
-                        .disabled(store.verifying != nil)
-                        .help(item.sha1 == nil ? String(localized: "Für dieses Gerät veröffentlicht Apple keine Prüfsumme.") : String(localized: "Vergleicht die Datei mit Apples SHA-1-Prüfsumme."))
-                }
-                Button("Im Finder zeigen", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-            } else if store.canResume(item) {
-                Button("Fortsetzen", systemImage: "play.fill") { Task { await store.start(item, studio: studio) } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(store.downloading || studio.busy || studio.loading)
-                    .help("Setzt den abgebrochenen Download fort.")
-            } else {
-                Button("Laden", systemImage: "arrow.down") { Task { await store.start(item, studio: studio) } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(store.downloading || studio.busy || studio.loading)
-            }
-        }.padding(16).card()
-    }
-
     @ViewBuilder private func verifyBadge(_ item: Firmware) -> some View {
         switch store.verifyResults[item.id] {
         case .ok: Label("Geprüft", systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green)
@@ -404,33 +473,6 @@ struct FirmwareView: View {
         case .noReference: Label("Keine Prüfsumme", systemImage: "questionmark.circle").font(.caption).foregroundStyle(.secondary)
         case .missing, .none: EmptyView()
         }
-    }
-
-    private func progressCard(_ item: Firmware) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("\(item.deviceNames.first ?? item.fileName) · \(item.platform) \(item.version)").font(.headline)
-                Spacer()
-                if store.finished != nil {
-                    Button("Im Finder zeigen", systemImage: "folder") {
-                        if let file = store.finished { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-                    }
-                    Button("Schließen") { store.dismiss() }
-                } else {
-                    Button("Abbrechen", role: .cancel) { store.cancel() }
-                }
-            }
-            if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
-            HStack {
-                Text(store.phase)
-                Spacer()
-                if store.expected > 0 {
-                    Text(String(format: "%.2f von %.2f GB", store.written / 1e9, store.expected / 1e9))
-                }
-                if let rate = store.mbits { Text(String(format: "%.0f Mbit/s", rate)) }
-            }.font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(16).card(tint: .accentColor)
     }
 }
 

@@ -18,7 +18,8 @@ struct DeviceView: View {
             if store.tool == nil { configuratorMissing } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        devicesCard
+                        if store.devices.isEmpty || pendingUSB > 0 { devicesCard }
+                        ForEach(store.devices) { device in row(device) }
                         if firmware.downloading, store.pendingFlash != nil { downloadCard }
                         if store.running || (store.result != nil && store.lastWasRepair) {
                             FlashProgressCard(store: store, title: String(localized: "Fortschritt"))
@@ -126,7 +127,6 @@ struct DeviceView: View {
                 Label("Gerät im DFU- oder Wiederherstellungsmodus erkannt – Modell wird gelesen …", systemImage: "hourglass")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            ForEach(store.devices) { device in row(device) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -137,77 +137,11 @@ struct DeviceView: View {
         let item = newest(for: device)
         let downloaded = item.flatMap { firmware.existing($0) } != nil
         let idle = !store.running && store.pendingFlash == nil && !firmware.downloading && !studio.busy && !studio.loading
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Group {
-                    if let photo = photos.image(for: device.productType) {
-                        Image(nsImage: photo).resizable().interpolation(.high).scaledToFit().padding(4)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 10))
-                    } else {
-                        Image(systemName: device.productType.hasPrefix("iPad") ? "ipad" : "iphone").font(.system(size: 30)).foregroundStyle(.blue)
-                    }
-                }.frame(width: 84, height: 60)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(device.name.isEmpty ? device.modelName : device.name).font(.headline)
-                        badge(mode)
-                        if store.activeECID == device.ecid || store.pendingFlash == device.ecid { ProgressView().controlSize(.small) }
-                    }
-                    Text([device.name.isEmpty ? nil : device.modelName, device.productType.isEmpty ? nil : device.productType, "ECID \(device.ecid)"]
-                        .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            if mode != .normal { repairPanel(device, idle: idle) }
-            // Firmware for exactly this model
-            HStack(spacing: 10) {
-                Image(systemName: "shippingbox").foregroundStyle(.secondary)
-                if let item {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Neueste Firmware: \(item.platform) \(item.version) (\(item.build))").font(.callout.weight(.medium))
-                        Label(downloaded ? String(localized: "Geladen und bereit – zum Flashen auf „Flashen …“ drücken") : String(localized: "Noch nicht geladen – zuerst „Firmware laden“ drücken"),
-                              systemImage: downloaded ? "checkmark.circle.fill" : "arrow.down.circle")
-                            .font(.caption).foregroundStyle(downloaded ? .green : .secondary)
-                        if let file = firmware.existing(item) {
-                            IPSWLocation(file: file)
-                        } else {
-                            Text("Wird gespeichert in: \(firmware.folder.path)").font(.caption).foregroundStyle(.secondary)
-                                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        }
-                    }
-                } else if firmware.loading {
-                    ProgressView().controlSize(.small); Text("Apple-Firmwareliste wird geladen …").font(.callout).foregroundStyle(.secondary)
-                } else if firmware.items.isEmpty {
-                    Text("Apple-Firmwareliste nicht geladen.").font(.callout).foregroundStyle(.secondary)
-                    Button("Erneut laden") { Task { await firmware.load() } }
-                } else {
-                    Text(device.productType.isEmpty ? String(localized: "Modell unbekannt – Gerät kurz ab- und wieder anstecken.") : String(localized: "Keine aktuelle Firmware für \(device.productType) bei Apple gefunden."))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(10).background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-            HStack(spacing: 10) {
-                if downloaded {
-                    Button("Flashen …", systemImage: "bolt.fill") {
-                        if let item { store.confirmFlash = (device, item) }
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(!idle)
-                    .help("Löscht das Gerät und installiert die geladene Firmware – nach Rückfrage")
-                } else {
-                    Button("Firmware laden", systemImage: "arrow.down.circle") {
-                        if let item { Task { await store.download(for: device, item, firmware: firmware, studio: studio) } }
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(item == nil || !idle)
-                    .help("Lädt nur die Firmware und prüft sie – am Gerät wird nichts verändert")
-                }
-                Spacer()
-                Button("Andere Version …") {
-                    store.selected = device.ecid
-                    firmware.section = .flasher
-                }
-                .buttonStyle(.link).disabled(!idle)
-                .help("Eine bestimmte IPSW-Datei im Flasher wählen")
+        return VStack(alignment: .leading, spacing: 14) {
+            deviceHero(device, mode: mode)
+            HStack(alignment: .top, spacing: 14) {
+                repairCard(device, mode: mode, idle: idle)
+                flashCard(device, item: item, downloaded: downloaded, idle: idle)
             }
             if usb(for: device)?.viaHub == true {
                 Label("Über Hub/Dock angeschlossen. Flashen klappt, kann aber länger dauern: Die App wartet länger auf das Gerät und versucht es bei Verbindungsabbruch automatisch bis zu dreimal. Klappt es dann nicht, direkt am Mac anschließen.", systemImage: "info.circle")
@@ -217,33 +151,124 @@ struct DeviceView: View {
                 Label("Steckt im Wiederherstellungs-System fest (z. B. nach einem Abbruch). Gerät in den DFU-Modus bringen (Extras) – am besten direkt am Mac – und erneut flashen.", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            if mode == .normal {
-                Label("Läuft normal: Flashen geht nur, wenn das Gerät entsperrt ist und diesem Mac vertraut. „Reparieren – Daten bleiben erhalten“ erscheint, sobald das Gerät im Wiederherstellungsmodus ist (unten „Aktivieren“).", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
-        .padding(14).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    /// Apple Configurator's "Revive": reinstalls the system and keeps photos, apps and data. Shown first for a device
-    /// in recovery or DFU mode, so it is tried before anything that erases.
-    private func repairPanel(_ device: FlashDevice, idle: Bool) -> some View {
-        HStack(spacing: 12) {
-            IconTile(symbol: "wrench.and.screwdriver", color: .green, size: 38)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text("Reparieren").font(.headline)
-                    StatusBadge(text: String(localized: "Daten bleiben erhalten"), color: .green)
+    /// Big device card: photo, name, mode badge and a three-part bar Normal · Wiederherstellung · DFU.
+    private func deviceHero(_ device: FlashDevice, mode: Mode) -> some View {
+        let tint: Color = switch mode {
+        case .dfu: .purple
+        case .recovery, .recoveryOrDFU: .orange
+        case .restoring: .red
+        case .normal: .green
+        }
+        return HStack(spacing: 24) {
+            Group {
+                if let photo = photos.image(for: device.productType) {
+                    Image(nsImage: photo).resizable().interpolation(.high).scaledToFit().padding(8)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                } else {
+                    Image(systemName: device.productType.hasPrefix("iPad") ? "ipad" : "iphone").font(.system(size: 54, weight: .light))
+                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
                 }
-                Text("Wie „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Immer zuerst versuchen – Flashen löscht dagegen alles.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.frame(width: 110, height: 140)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Text(device.name.isEmpty ? device.modelName : device.name).font(.title2.bold())
+                    badge(mode)
+                    if store.activeECID == device.ecid || store.pendingFlash == device.ecid { ProgressView().controlSize(.small) }
+                }
+                Text([device.name.isEmpty ? nil : device.modelName, device.productType.isEmpty ? nil : device.productType, "ECID \(device.ecid)",
+                      usb(for: device)?.viaHub == true ? String(localized: "über Hub") : nil]
+                    .compactMap { $0 }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack(spacing: 4) {
+                    modeSegment(String(localized: "Normal"), .green, on: mode == .normal)
+                    modeSegment(String(localized: "Wiederherstellung"), .orange, on: mode == .recovery || mode == .recoveryOrDFU || mode == .restoring)
+                    modeSegment("DFU", .purple, on: mode == .dfu || mode == .recoveryOrDFU)
+                }.padding(.top, 6)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(RadialGradient(colors: [tint.opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 380),
+                    in: RoundedRectangle(cornerRadius: 14))
+        .card()
+    }
+
+    private func modeSegment(_ title: String, _ color: Color, on: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Capsule().fill(color.opacity(on ? 1 : 0.28)).frame(height: 6)
+            Text(on ? "\(title) ●" : title).font(.caption.weight(on ? .bold : .regular)).foregroundStyle(on ? color : .secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Apple Configurator's "Revive": reinstalls the system and keeps photos, apps and data. Only possible in
+    /// recovery or DFU mode; in normal mode the card says how to get there.
+    private func repairCard(_ device: FlashDevice, mode: Mode, idle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconTile(symbol: "wrench.and.screwdriver", color: .green, size: 40)
+                Text("Reparieren").font(.headline)
+                StatusBadge(text: String(localized: "Daten bleiben erhalten"), color: .green)
+            }
+            Text("Wie „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Immer zuerst versuchen – Flashen löscht dagegen alles.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if mode == .normal {
+                Label("Geht im Wiederherstellungsmodus – unten „Aktivieren“ oder unter DFU & Wiederherstellung.", systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Button("Reparieren", systemImage: "wrench.and.screwdriver") { store.confirmRevive = device }
-                .buttonStyle(.borderedProminent).tint(.green).controlSize(.large).disabled(!idle)
+                .buttonStyle(.borderedProminent).tint(.green).controlSize(.large).disabled(mode == .normal || !idle)
                 .help("System neu installieren, Daten bleiben erhalten (Apple: „Revive“)")
         }
-        .padding(12).card(radius: 12, tint: .green)
+        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(tint: mode == .normal ? nil : .green)
+    }
+
+    /// Erase and install the newest signed firmware: first "Firmware laden", then "Löschen und flashen …".
+    private func flashCard(_ device: FlashDevice, item: Firmware?, downloaded: Bool, idle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconTile(symbol: "bolt.fill", color: .red, size: 40)
+                Text("Neu flashen").font(.headline)
+                StatusBadge(text: String(localized: "löscht alles"), color: .red)
+            }
+            if let item {
+                Text("\(item.platform) \(item.version) (\(item.build))").font(.callout.weight(.medium))
+                Label(downloaded ? String(localized: "Geladen und bereit") : String(localized: "Noch nicht geladen – zuerst „Firmware laden“"),
+                      systemImage: downloaded ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .font(.caption).foregroundStyle(downloaded ? .green : .secondary)
+                if let file = firmware.existing(item) { IPSWLocation(file: file) }
+            } else if firmware.loading {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Apple-Firmwareliste wird geladen …") }.font(.callout).foregroundStyle(.secondary)
+            } else if firmware.items.isEmpty {
+                HStack { Text("Apple-Firmwareliste nicht geladen.").foregroundStyle(.secondary); Button("Erneut laden") { Task { await firmware.load() } } }.font(.callout)
+            } else {
+                Text(device.productType.isEmpty ? String(localized: "Modell unbekannt – Gerät kurz ab- und wieder anstecken.") : String(localized: "Keine aktuelle Firmware für \(device.productType) bei Apple gefunden."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                if downloaded {
+                    Button("Löschen und flashen …", systemImage: "bolt.fill") { if let item { store.confirmFlash = (device, item) } }
+                        .buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(!idle)
+                        .help("Löscht das Gerät und installiert die geladene Firmware – nach Rückfrage")
+                } else {
+                    Button("Firmware laden", systemImage: "arrow.down.circle") {
+                        if let item { Task { await store.download(for: device, item, firmware: firmware, studio: studio) } }
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(item == nil || !idle)
+                    .help("Lädt nur die Firmware und prüft sie – am Gerät wird nichts verändert")
+                }
+                Spacer(minLength: 4)
+                Button("Andere Version …") { store.selected = device.ecid; firmware.section = .flasher }
+                    .disabled(!idle).help("Eine bestimmte IPSW-Datei im Flasher wählen")
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card()
     }
 
     private func badge(_ mode: Mode) -> some View {

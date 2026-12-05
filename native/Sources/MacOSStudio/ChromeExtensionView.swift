@@ -88,14 +88,28 @@ import StudioCore
 
 struct ChromeExtensionView: View {
     @ObservedObject var store: ChromeExtensionStore
+    private let colors: [Color] = [.blue, .orange, .purple, .teal, .pink]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Text(store.extensions.count == 1 ? String(localized: "1 Erweiterung") : String(localized: "\(store.extensions.count) Erweiterungen"))
+                    .font(.headline)
+                Spacer()
+                if ChromeExtensionStore.chromeURL == nil {
+                    Text("Google Chrome ist nicht installiert.").font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Chrome öffnen", systemImage: "globe") { store.openChrome() }
+                    .buttonStyle(.borderedProminent).disabled(ChromeExtensionStore.chromeURL == nil)
+                    .help("Öffnet Chrome und kopiert chrome://extensions in die Zwischenablage.")
+            }
             if store.extensions.isEmpty {
                 Text("Keine Erweiterungen in dieser Version enthalten.").foregroundStyle(.secondary)
             }
-            ForEach(store.extensions, id: \.name) { ext in
-                extensionCard(ext)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 14)], spacing: 14) {
+                ForEach(Array(store.extensions.enumerated()), id: \.element.name) { index, ext in
+                    extensionCard(ext, color: colors[index % colors.count])
+                }
             }
             guide
         }
@@ -104,75 +118,87 @@ struct ChromeExtensionView: View {
         } message: { Text(store.message ?? "") }
     }
 
-    private func extensionCard(_ ext: ChromeExtension) -> some View {
+    private func extensionCard(_ ext: ChromeExtension, color: Color) -> some View {
         let installed = store.installedVersion(ext)
         let outdated = ext.isNewer(than: store.target(ext))
-        return card(ext.name, "puzzlepiece.extension") {
-            if !ext.summary.isEmpty { Text(ext.summary).font(.callout) }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(symbol: "puzzlepiece.extension.fill", color: color, size: 52)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ext.name).font(.title3.weight(.semibold))
+                    if !ext.summary.isEmpty { Text(ext.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 0)
+            }
             HStack(spacing: 8) {
-                badge(String(localized: "Version \(ext.version)"), .blue)
+                StatusBadge(text: "v\(ext.version)", color: .blue)
                 if outdated, let installed {
-                    badge(String(localized: "Im Ordner: \(installed) – bitte aktualisieren"), .orange)
+                    StatusBadge(text: String(localized: "Im Ordner: \(installed) – bitte aktualisieren"), color: .orange)
                 } else if installed != nil {
-                    badge(String(localized: "Im Ordner bereit"), .green)
+                    StatusBadge(text: String(localized: "Im Ordner bereit"), color: .green)
+                } else {
+                    StatusBadge(text: String(localized: "Noch nicht angelegt"), color: .secondary)
                 }
             }
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(.secondary)
                 Text(store.target(ext).path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
             }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            Spacer(minLength: 0)
             HStack {
                 Button(installed == nil ? "Ordner anlegen" : outdated ? "Ordner aktualisieren" : "Erneut kopieren",
                        systemImage: installed == nil ? "folder.badge.plus" : "arrow.triangle.2.circlepath") { store.install(ext) }
                     .buttonStyle(.borderedProminent)
-                Button("Anderen Ordner …") { store.chooseFolder(ext) }
-                if installed != nil { Button("Im Finder zeigen", systemImage: "magnifyingglass") { store.reveal(ext) } }
+                Menu {
+                    Button("Anderen Ordner …") { store.chooseFolder(ext) }
+                    if installed != nil { Button("Im Finder zeigen") { store.reveal(ext) } }
+                    Button("Als ZIP exportieren …") { store.exportZip(ext) }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help("Weitere Aktionen")
                 Spacer()
-                Button("Als ZIP exportieren …", systemImage: "square.and.arrow.up") { store.exportZip(ext) }
-                    .help("Speichert die Erweiterung als ZIP, z. B. zum Weitergeben oder für den Chrome Web Store.")
+                if installed != nil {
+                    Button { store.reveal(ext) } label: { Image(systemName: "folder") }.buttonStyle(.borderless).help("Im Finder zeigen")
+                }
             }
             if outdated {
                 Label("Nach dem Aktualisieren in Chrome unter chrome://extensions beim Eintrag auf ↻ (Neu laden) klicken. Gespeicherte Einstellungen bleiben erhalten.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(tint: outdated ? .orange : nil)
     }
 
     private var guide: some View {
-        card(String(localized: "So installierst du eine Erweiterung in Chrome"), "list.number") {
-            step(1, String(localized: "Bei der gewünschten Erweiterung auf **Ordner anlegen** klicken. Den Ordner danach nicht löschen oder verschieben – Chrome lädt die Erweiterung von dort."))
-            step(2, String(localized: "**Chrome öffnen** klicken. Die Adresse `chrome://extensions` ist schon kopiert: in die Adresszeile einfügen (⌘V) und Return drücken."))
-            step(3, String(localized: "Oben rechts den **Entwicklermodus** einschalten."))
-            step(4, String(localized: "**Entpackte Erweiterung laden** klicken und den Ordner aus Schritt 1 wählen (**Im Finder zeigen** verrät, wo er liegt)."))
-            step(5, String(localized: "Über das Puzzle-Symbol rechts neben der Adresszeile die Erweiterung **anheften**. Für jede weitere Erweiterung die Schritte 1 und 4 wiederholen."))
-            HStack {
-                Button("Chrome öffnen", systemImage: "globe") { store.openChrome() }
-                    .disabled(ChromeExtensionStore.chromeURL == nil)
-                if ChromeExtensionStore.chromeURL == nil {
-                    Text("Google Chrome ist nicht installiert.").font(.caption).foregroundStyle(.secondary)
+        let steps = [
+            String(localized: "Bei der gewünschten Erweiterung auf **Ordner anlegen** klicken. Den Ordner danach nicht löschen oder verschieben – Chrome lädt die Erweiterung von dort."),
+            String(localized: "**Chrome öffnen** klicken. Die Adresse `chrome://extensions` ist schon kopiert: in die Adresszeile einfügen (⌘V) und Return drücken."),
+            String(localized: "Oben rechts den **Entwicklermodus** einschalten."),
+            String(localized: "**Entpackte Erweiterung laden** klicken und den Ordner aus Schritt 1 wählen (**Im Finder zeigen** verrät, wo er liegt)."),
+            String(localized: "Über das Puzzle-Symbol rechts neben der Adresszeile die Erweiterung **anheften**. Für jede weitere Erweiterung die Schritte 1 und 4 wiederholen.")]
+        return VStack(alignment: .leading, spacing: 14) {
+            CardTitle(String(localized: "So installierst du eine Erweiterung in Chrome"), symbol: "list.number")
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(steps.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 0) {
+                            Text(verbatim: "\(index + 1)").font(.callout.bold()).foregroundStyle(.white)
+                                .frame(width: 28, height: 28).background(Color.accentColor, in: Circle())
+                            if index < steps.count - 1 {
+                                Rectangle().fill(Color.accentColor.opacity(0.3)).frame(height: 2)
+                            }
+                        }
+                        Text(.init(steps[index])).font(.callout).fixedSize(horizontal: false, vertical: true).padding(.trailing, 12)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
             Text("**Updates:** Bringt ein OS-Studio-Update eine neue Version mit, hier **Ordner aktualisieren** klicken und in `chrome://extensions` beim Eintrag auf ↻ klicken. Chrome kann beim Start auf Erweiterungen im Entwicklermodus hinweisen – das ist bei selbst geladenen Erweiterungen normal.")
                 .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number)").font(.caption.bold()).foregroundStyle(.white).frame(width: 20, height: 20).background(Color.blue, in: Circle())
-            Text(.init(text)).font(.callout).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func badge(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 3).background(color.opacity(0.15), in: Capsule())
-    }
-
-    private func card<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title, symbol: symbol)
-            content()
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .card()

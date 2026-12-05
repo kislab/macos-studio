@@ -136,6 +136,10 @@ import StudioCore
         }
     }
 
+    /// When the tool last finished successfully (shown as "Zuletzt …" on its tile).
+    func lastRun(_ tool: Tool) -> Date? { UserDefaults.standard.object(forKey: Self.lastRunKey(tool)) as? Date }
+    private static func lastRunKey(_ tool: Tool) -> String { tool == .repair ? "MacTweaksLastRunRepair" : "MacTweaksLastRunTimeMachine" }
+
     func cancel() {
         cancelRequested = true
         job?.requestCancel()
@@ -171,7 +175,11 @@ import StudioCore
             if output != shown { shown = output; log = USBProgress.clean(output); update(output) }
             if let code = job.exitStatus() {
                 log = USBProgress.clean(job.output()); update(job.output())
-                if code == 0 { progress = 1; return true }
+                if code == 0 {
+                    progress = 1
+                    UserDefaults.standard.set(Date(), forKey: Self.lastRunKey(tool))
+                    return true
+                }
                 status = ""
                 if code == TerminalJob.cancelledExit || cancelRequested { message = String(localized: "Abgebrochen.") }
                 else if !TimeMachineBackups.progress(in: log).noAccess {
@@ -222,34 +230,56 @@ struct MaintenanceView: View {
     }
 
     private var overview: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            tile(.repair, String(localized: "Spotlight & LaunchServices reparieren"), "magnifyingglass",
-                 String(localized: "Bei falschen „Öffnen mit“-Einträgen, fehlenden Symbolen oder wenn Spotlight nichts findet."))
-            tile(.timeMachine, String(localized: "Alte Time-Machine-Backups löschen"), "clock.arrow.circlepath",
-                 String(localized: "Alle Backups eines Rechners von einem Time-Machine-Laufwerk entfernen und Platz freigeben."))
+        VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
+                tile(.repair, String(localized: "Spotlight & LaunchServices reparieren"), "magnifyingglass", .blue,
+                     String(localized: "Bei falschen „Öffnen mit“-Einträgen, fehlenden Symbolen oder wenn Spotlight nichts findet."))
+                tile(.timeMachine, String(localized: "Alte Time-Machine-Backups löschen"), "clock.arrow.circlepath", .teal,
+                     String(localized: "Alle Backups eines Rechners von einem Time-Machine-Laufwerk entfernen und Platz freigeben."))
+            }
+            HStack(spacing: 12) {
+                IconTile(symbol: "terminal", color: .secondary)
+                Text("Jedes Werkzeug läuft sichtbar im Terminal und fragt dort nach dem Mac-Passwort. Als .sh exportiert läuft es auch ohne OS Studio.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         }
     }
 
-    private func tile(_ tool: MaintenanceStore.Tool, _ title: String, _ symbol: String, _ detail: String) -> some View {
-        HStack(spacing: 14) {
-            IconTile(symbol: symbol, size: 42)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(title).font(.headline)
-                    if store.running == tool {
-                        StatusBadge(text: String(localized: "Läuft"), color: .orange)
-                    }
+    private func tile(_ tool: MaintenanceStore.Tool, _ title: String, _ symbol: String, _ color: Color, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                IconTile(symbol: symbol, color: color, size: 52)
+                Spacer()
+                if store.running == tool {
+                    StatusBadge(text: String(localized: "Läuft"), color: .orange)
+                } else if let date = store.lastRun(tool) {
+                    StatusBadge(text: String(localized: "Zuletzt \(date.formatted(.relative(presentation: .named)))"), color: .green)
+                } else {
+                    StatusBadge(text: String(localized: "Noch nie ausgeführt"), color: .secondary)
                 }
-                Text(detail).font(.callout).foregroundStyle(.secondary)
             }
-            Spacer()
-            Button("Als .sh exportieren …", systemImage: "square.and.arrow.up") { store.export(tool) }
-                .help("Speichert dieses Werkzeug als eigenständiges Shell-Skript, das ohne OS Studio im Terminal läuft.")
-            Button("Öffnen", systemImage: "arrow.right.circle") { store.openTool = tool }.buttonStyle(.borderedProminent)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [color.opacity(0.16), color.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.title3.weight(.semibold))
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
+                HStack {
+                    Button("Öffnen", systemImage: "arrow.right.circle") { store.openTool = tool }.buttonStyle(.borderedProminent)
+                    Spacer()
+                    Button("Als .sh exportieren …", systemImage: "square.and.arrow.up") { store.export(tool) }
+                        .buttonStyle(.borderless)
+                        .help("Speichert dieses Werkzeug als eigenständiges Shell-Skript, das ohne OS Studio im Terminal läuft.")
+                }
+            }
+            .padding(18)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .card()
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
         .onTapGesture { store.openTool = tool }
     }
 

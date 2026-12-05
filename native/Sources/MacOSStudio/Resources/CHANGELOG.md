@@ -1,3 +1,13 @@
+Version 1.10.0
+
+• Alle Bereiche neu gestaltet: Installer lokal mit Kacheln und Speicheranzeige, Mac suchen mit großer Suche, Filtern und grüner macOS-Zeitleiste pro Modell, USB erstellen in drei Spalten mit Fortschrittsring.
+
+• iPhone & iPad: Gerät mit großem Gerätebild und Modusanzeige, Firmware laden als Kachelraster mit Download-Spalte, Flasher mit Drag & Drop für IPSW-Dateien.
+
+• DFU & Wiederherstellung: gezeichnetes Gerät, bei dem die zu haltenden Tasten aufleuchten, Countdown-Ring und nummerierte Schritte; daneben Wiederherstellungsmodus und Neustart per Tasten.
+
+• MacTweaks mit großen Kacheln und „Zuletzt …“-Anzeige, Chrome-Erweiterungen als Karten mit Versions- und Status-Etikett und einer Schritt-Zeitleiste, Einstellungen in zwei Spalten mit Kategorien links.
+
 Version 1.9.1
 
 • iPhone & iPad › Gerät: „Reparieren – Daten bleiben erhalten“ steht jetzt groß und grün ganz oben, sobald ein Gerät im Wiederherstellungs- oder DFU-Modus ist. Es entspricht „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Erst wenn das nicht hilft, flashen (löscht alles).
