@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.8.13</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.13 — Basel Begleitschein 1.5.0: alle compustore-Stores</h3>
-<ul><li><b>Alle Stores eingebaut:</b> Bonn, Dortmund, Erlangen, Hagen, Nürnberg, Potsdam, Regensburg, Reutlingen, Rosenheim und Ulm – mit Adresse und Telefonnummer, abgeglichen mit Google Maps.</li><li><b>Auswahl nach Ort:</b> Im Popup einfach den Ort wählen; die vollständige Adresse steht direkt darunter und kommt in Feld 1 des Basel-Dokuments.</li><li>Eigene Standorte lassen sich weiterhin zusätzlich anlegen. Zum Übernehmen unter Extras › Chrome auf <b>Ordner aktualisieren</b> klicken und in <code>chrome://extensions</code> auf ↻ klicken.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 63.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.13 — Basel Begleitschein 1.5.0: all compustore stores</h3>
-<ul><li><b>All stores built in:</b> Bonn, Dortmund, Erlangen, Hagen, Nürnberg, Potsdam, Regensburg, Reutlingen, Rosenheim and Ulm – with address and phone number, checked against Google Maps.</li><li><b>Pick by town:</b> In the popup just choose the town; the full address shows right below and goes into field 1 of the Basel document.</li><li>Your own locations can still be added. To apply, click <b>Update Folder</b> under Extras › Chrome and click ↻ in <code>chrome://extensions</code>.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 63.</p>]]></description>
-      <sparkle:version>63</sparkle:version>
-      <sparkle:shortVersionString>1.8.13</sparkle:shortVersionString>
+      <title>OS Studio 1.8.14</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.14 — Fehlerbehebungen</h3>
+<ul><li><b>Mac-Modelle:</b> Einträge, die AppleDB als einzelnen Text statt als Liste führt, werden jetzt erkannt; dadurch fehlten bisher einzelne Mac-Modelle in „Für: …“.</li><li><b>Terminal:</b> Bei einem Fehler steht wieder der richtige App-Name („OS Studio“).</li><li><b>GSX Termine → Kalender 1.2.2:</b> Termine werden auch mit englischer GSX-Oberfläche („11/26/26 3:20 PM“) und ISO-Datum erkannt.</li><li><b>Basel Begleitschein 1.5.1:</b> Formular bereinigt (doppelte Feld-Kennung bei der Empfangsstelle).</li><li>Erweiterungen übernehmen: Extras › Chrome › <b>Ordner aktualisieren</b>, dann in <code>chrome://extensions</code> auf ↻ klicken.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 64.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.14 — Bug fixes</h3>
+<ul><li><b>Mac models:</b> AppleDB entries that list a single string instead of a list are now recognised; some Mac models were missing from “For: …”.</li><li><b>Terminal:</b> Errors show the correct app name (“OS Studio”) again.</li><li><b>GSX Termine → Kalender 1.2.2:</b> Appointments are also read from the English GSX interface (“11/26/26 3:20 PM”) and ISO dates.</li><li><b>Basel Begleitschein 1.5.1:</b> Form cleaned up (duplicate field id in the receiving-facility section).</li><li>To update the extensions: Extras › Chrome › <b>Update Folder</b>, then click ↻ in <code>chrome://extensions</code>.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 64.</p>]]></description>
+      <sparkle:version>64</sparkle:version>
+      <sparkle:shortVersionString>1.8.14</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.8.13/OS-Studio-1.8.13-Universal.zip" sparkle:edSignature="9dcICFFrIhTZb5J8f+fNAM3MTj7c8iHKQ8Kqhoz1s3HJY4BD8AKYC58UekAT8WG7z7wxs5eT5Mi9D2bC+85MDg==" length="6566062" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.8.14/OS-Studio-1.8.14-Universal.zip" sparkle:edSignature="DV4zEHedr9WRNhqoxvsJNg/hgqoXdawAcfP0rSIjF1wWqbqBq/6LplC7FJyaFST2ws1SDAv9Zsorjp7+adWXCg==" length="6567610" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: vLpqEVY/OQIgJ1BK8fT9/RShwIKq6wy9eHmjah6Y9nY2p3FACs9FsUh3nmnpDUmKaj9Dz6qmD8PP7Cijiqk2Bw==
-length: 2684
+edSignature: lEydC84sAsFMoemWDW8Dh4kFyH9+O0OjrXNBRprQHxRcpdlhaEuUok6iDcPa/l50sTVXswHHDzgkl+IJo7g9BA==
+length: 2860
 -->
