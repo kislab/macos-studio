@@ -4,7 +4,9 @@ import StudioCore
 
 @MainActor final class StartupState: ObservableObject {
     @Published var starting = true
-    @Published var phase = "Lade Katalog …"
+    @Published var phase = String(localized: "Lade Katalog …")
+    /// 0 catalog, 1 update check, 2 ready – drives the steps on the start screen.
+    @Published var step = 0
     @Published var showChanges = false
     var started = false
 }
@@ -18,22 +20,13 @@ struct MacOSStudioApp: App {
         WindowGroup("OS Studio") {
             Group {
                 if startup.starting {
-                    VStack(spacing: 24) {
-                        Image(nsImage: NSApplication.shared.applicationIconImage)
-                            .resizable().scaledToFit().frame(width: 116, height: 116)
-                            .shadow(color: .black.opacity(0.15), radius: 20, y: 8)
-                        Text("OS Studio").font(.system(size: 38, weight: .bold))
-                        Text("Dein nächstes macOS wird vorbereitet.")
-                            .font(.title3).foregroundStyle(.secondary)
-                        ProgressView().controlSize(.large).padding(.top, 12)
-                        Text(startup.phase).font(.headline).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(LinearGradient(colors: [Color.blue.opacity(0.09), Color(nsColor: .windowBackgroundColor)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    SplashView(startup: startup).transition(.opacity)
                 } else {
-                    StudioView(updates: updates, model: model)
+                    StudioView(updates: updates, model: model).transition(.opacity)
                 }
             }
+            .animation(.easeInOut(duration: 0.45), value: startup.starting)
+            .overlay(alignment: .bottomTrailing) { LicenseMark() }
                 .frame(minWidth: 980, minHeight: 720)
                 .sheet(isPresented: $startup.showChanges) {
                     VStack(alignment: .leading, spacing: 18) {
@@ -52,6 +45,7 @@ struct MacOSStudioApp: App {
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
                     await model.loadCatalog()
                     Task { await model.refreshDevices() }        // new iPhones/iPads/Macs, at most once a day, in the background
+                    startup.step = 1
                     startup.phase = String(localized: "Prüfe auf Updates …")
                     await updates.checkOnLaunch()
                     let deadline = Date().addingTimeInterval(15)
@@ -59,6 +53,9 @@ struct MacOSStudioApp: App {
                         do { try await Task.sleep(nanoseconds: 100_000_000) }
                         catch { break }
                     }
+                    startup.step = 2
+                    startup.phase = String(localized: "Bereit")
+                    try? await Task.sleep(nanoseconds: 450_000_000)   // let the last step tick off
                     startup.starting = false
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
                     if UserDefaults.standard.string(forKey: "lastChangelogBuild") != build {
@@ -121,6 +118,8 @@ struct MacOSStudioApp: App {
     @Published var trashTarget: LocalInstaller?
     @Published var confirmTrash = false
     @Published var confirmCancelUSB = false
+    /// Extras area chosen in the sidebar: 0 iPhone & iPad, 1 Mac (USB-C), 2 MacTweaks, 3 Chrome.
+    @Published var extrasTab = 0
 }
 
 struct StudioView: View {
@@ -133,60 +132,9 @@ struct StudioView: View {
     @StateObject private var monitor = DeviceMonitor.shared
     var body: some View {
         NavigationSplitView {
-            VStack(alignment: .leading, spacing: 24) {
-                Label("OS Studio", systemImage: "square.stack.3d.up.fill")
-                    .font(.title3.bold()).padding(.top, 20)
-                Text("INSTALLER, BOOT MEDIA & FIRMWARE").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                VStack(spacing: 6) {
-                    navigation("download", String(localized: "Installer laden"), "arrow.down.circle")
-                    navigation("local", String(localized: "Installer lokal"), "internaldrive")
-                    navigation("compatibility", String(localized: "Mac suchen"), "laptopcomputer")
-                    navigation("usb", String(localized: "USB erstellen"), "externaldrive")
-                    navigation("firmware", String(localized: "iPhone & iPad"), "iphone")
-                    navigation("extras", "Extras", "wrench.and.screwdriver")
-                    navigation("settings", String(localized: "Einstellungen"), "gearshape")
-                }
-                Spacer()
-                if let version = updates.availableVersion {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Update verfügbar", systemImage: "arrow.down.circle.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.blue)
-                        Text("Version " + version).font(.caption).foregroundStyle(.secondary)
-                        Button("Update öffnen …") { updates.check() }
-                            .buttonStyle(.borderedProminent).controlSize(.small)
-                            .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                }
-                Button { Self.sendFeedback() } label: {
-                    Label("Feedback senden …", systemImage: "envelope.fill")
-                        .font(.body.weight(.medium)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered).controlSize(.large)
-                .help("Öffnet dein E-Mail-Programm mit einer Nachricht an Kevin")
-                Text("Von Apple geladen.\nFür deinen Mac vorbereitet.")
-                    .font(.caption).foregroundStyle(.secondary).lineSpacing(5)
-                Button("Programme im Finder", systemImage: "folder") {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications"))
-                }.buttonStyle(.plain).font(.caption)
-            }.padding(20)
-                .navigationSplitViewColumnWidth(220)
+            sidebar
         } detail: {
-            VStack(alignment: .leading, spacing: 20) {
-                if model.section == "download" { downloader }
-                else if model.section == "local" { localLibrary }
-                else if model.section == "compatibility" { compatibility }
-                else if model.section == "firmware" { FirmwareView(store: firmware, flasher: flasher, studio: model, photos: photos) }
-                else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
-                                                                   refreshDevices: { Task { await flasher.refresh() } }) }
-                else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }
-                else { usb }
-                if !model.activeTitle.isEmpty { activity }
-            }
-            .padding(28)
-            .background(Color(nsColor: .windowBackgroundColor))
+            detail
         }
         .tint(.blue)
         .task { await photos.refresh() }   // Apple's device photos, cached locally; loaded once at launch
@@ -250,18 +198,142 @@ struct StudioView: View {
         guard let url = mail.url else { return }
         NSWorkspace.shared.open(url)
     }
-    private func navigation(_ id: String, _ title: String, _ symbol: String) -> some View {
-        Button { model.section = id } label: {
-            Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading).padding(11)
-                .background(model.section == id ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                .foregroundStyle(model.section == id ? Color.accentColor : .primary)
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("OS Studio").font(.headline)
+                    Text("Installer, USB & Firmware").font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 12)
+            ScrollView { sidebarLinks }
+            if let version = updates.availableVersion {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Update verfügbar", systemImage: "arrow.down.circle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.blue)
+                    Text("Version " + version).font(.caption).foregroundStyle(.secondary)
+                    Button("Update öffnen …") { updates.check() }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.bottom, 6)
+            }
+            Divider().padding(.vertical, 6)
+            navigation(.settings, String(localized: "Einstellungen"), "gearshape")
+            Button { Self.sendFeedback() } label: {
+                Label("Feedback senden …", systemImage: "envelope")
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Öffnet dein E-Mail-Programm mit einer Nachricht an Kevin")
+        }.padding(.horizontal, 10).padding(.bottom, 12)
+            .navigationSplitViewColumnWidth(min: 250, ideal: 256)
+    }
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if model.section == "home" { HomeView(model: model, updates: updates, monitor: monitor, open: go) }
+            else if model.section == "download" { downloader }
+            else if model.section == "local" { localLibrary }
+            else if model.section == "compatibility" { compatibility }
+            else if model.section == "firmware" { FirmwareView(store: firmware, flasher: flasher, studio: model, photos: photos) }
+            else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
+                                                               refreshDevices: { Task { await flasher.refresh() } }, tab: $ui.extrasTab) }
+            else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }
+            else { usb }
+            if !model.activeTitle.isEmpty { activity }
+        }
+        .padding(28)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+    private var sidebarLinks: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            navigation(.home, String(localized: "Übersicht"), "house")
+            sidebarGroup("Mac")
+            navigation(.download, String(localized: "Installer laden"), "arrow.down.circle", count: model.installers.isEmpty ? nil : model.filteredInstallers.count)
+            navigation(.local, String(localized: "Installer lokal"), "internaldrive", count: model.localItems.isEmpty ? nil : model.localItems.count)
+            navigation(.findMac, String(localized: "Mac suchen"), "laptopcomputer")
+            navigation(.usb, String(localized: "USB erstellen"), "externaldrive")
+            sidebarGroup(String(localized: "iPhone & iPad"))
+            navigation(.device, String(localized: "Gerät"), "iphone", badge: deviceBadge)
+            navigation(.firmware, String(localized: "Firmware laden"), "arrow.down.app")
+            navigation(.flasher, String(localized: "Flasher (IPSW)"), "bolt")
+            sidebarGroup(String(localized: "Werkzeuge"))
+            navigation(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
+            navigation(.tweaks, "MacTweaks", "wrench.and.screwdriver")
+            navigation(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension")
+        }
+    }
+    /// Opens a page: from the sidebar, the home page or other buttons.
+    private func go(_ target: Destination) {
+        switch target {
+        case .home: model.section = "home"
+        case .download: model.section = "download"
+        case .local: model.section = "local"
+        case .findMac: model.section = "compatibility"
+        case .usb: model.section = "usb"
+        case .device: firmware.section = .device; model.section = "firmware"
+        case .firmware: firmware.section = .download; model.section = "firmware"
+        case .flasher: firmware.section = .flasher; model.section = "firmware"
+        case .modes: if ui.extrasTab > 1 { ui.extrasTab = 0 }; model.section = "extras"
+        case .tweaks: ui.extrasTab = 2; model.section = "extras"
+        case .chrome: ui.extrasTab = 3; model.section = "extras"
+        case .settings: model.section = "settings"
+        }
+    }
+    private func isActive(_ target: Destination) -> Bool {
+        switch target {
+        case .home: model.section == "home"
+        case .download: model.section == "download"
+        case .local: model.section == "local"
+        case .findMac: model.section == "compatibility"
+        case .usb: model.section == "usb"
+        case .device: model.section == "firmware" && firmware.section == .device
+        case .firmware: model.section == "firmware" && firmware.section == .download
+        case .flasher: model.section == "firmware" && firmware.section == .flasher
+        case .modes: model.section == "extras" && ui.extrasTab <= 1
+        case .tweaks: model.section == "extras" && ui.extrasTab == 2
+        case .chrome: model.section == "extras" && ui.extrasTab == 3
+        case .settings: model.section == "settings"
+        }
+    }
+    /// Mode of a plugged-in iPhone/iPad, shown next to "Gerät".
+    private var deviceBadge: (String, Color)? {
+        if monitor.usbDevices.contains(where: { $0.mode == .dfu }) { return ("DFU", .purple) }
+        if monitor.usbDevices.contains(where: { $0.mode == .recovery }) { return (String(localized: "Wiederh."), .orange) }
+        if !monitor.devices.isEmpty { return ("●", .green) }
+        return nil
+    }
+    private func sidebarGroup(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+    }
+    private func navigation(_ target: Destination, _ title: String, _ symbol: String, count: Int? = nil, badge: (String, Color)? = nil) -> some View {
+        let active = isActive(target)
+        return Button { go(target) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(width: 20)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 4)
+                if let badge { StatusBadge(text: badge.0, color: badge.1) }
+                else if let count {
+                    Text(verbatim: "\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 1).background(.quaternary, in: Capsule())
+                }
+            }
+            .fontWeight(active ? .semibold : .regular)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(active ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
     private func heading(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 32, weight: .bold, design: .rounded))
-            Text(subtitle).foregroundStyle(.secondary)
-        }
+        PageHeader(title: title, subtitle: subtitle)
     }
     private var downloader: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -272,15 +344,19 @@ struct StudioView: View {
                     .help("Apple-Katalog neu laden").disabled(model.loading || model.busy)
                 Button("Version eingeben") { ui.manual = true }.disabled(model.loading || model.busy)
             }
+            if model.query.isEmpty, model.selectedMac.isEmpty, let item = model.recommendedInstaller { recommendation(item) }
             HStack(spacing: 16) {
+                Picker("Anzeigen", selection: Binding(get: { !model.showOtherMacInstallers }, set: { model.showOtherMacInstallers = !$0 })) {
+                    Text("Für diesen Mac").tag(true)
+                    Text("Alle").tag(false)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("„Für diesen Mac“ blendet Builds aus, die Apple nur für andere Macs anbietet.")
                 Picker("Ziel-Mac", selection: $model.selectedMac) {
                     Text("Alle angebotenen Installer").tag("")
                     ForEach(model.models) { Text($0.name).tag($0.id) }
                 }
                 if !model.selectedMac.isEmpty { Button("Zurücksetzen") { model.selectedMac = "" } }
-                Toggle("Nur für diesen Mac", isOn: Binding(get: { !model.showOtherMacInstallers }, set: { model.showOtherMacInstallers = !$0 }))
-                    .toggleStyle(.switch).fixedSize()
-                    .help("Blendet Builds aus, die Apple nur für andere Macs anbietet.")
             }
             if model.loading { ProgressView(model.catalogStatus).padding() }
             ScrollView {
@@ -303,7 +379,7 @@ struct StudioView: View {
                                         .font(.callout).foregroundStyle(.secondary)
                                 }.padding(.leading, 74)
                             }
-                        }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 16))
+                        }.padding(16).card()
                     }
                     if !model.loading && model.filteredInstallers.isEmpty {
                         VStack(spacing: 12) {
@@ -316,6 +392,39 @@ struct StudioView: View {
             }
             Text(model.catalogStatus).font(.caption).foregroundStyle(.secondary)
         }
+    }
+    /// Design A: the newest installer Apple offers for this Mac, with the two usual next steps.
+    private func recommendation(_ item: Installer) -> some View {
+        let free = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage.map { Double($0) }
+        let running = HostSystem.relation(version: item.version, build: item.build) == .installed
+        return HStack(spacing: 18) {
+            InstallerArtwork(title: item.title).frame(width: 72, height: 72)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text("Empfohlen für diesen Mac").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    if running { StatusBadge(text: String(localized: "Installiert"), color: .green) }
+                }
+                Text("\(item.title) \(item.version)").font(.title2.bold())
+                Text(free.map { String(localized: "Build \(item.build) · \(String(format: "%.1f", item.bytes / 1e9)) GB · \(String(format: "%.0f", $0 / 1e9)) GB frei") }
+                     ?? String(localized: "Build \(item.build) · \(String(format: "%.1f", item.bytes / 1e9)) GB"))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Button("USB-Stick erstellen", systemImage: "externaldrive") { go(.usb) }
+                .controlSize(.large)
+            if model.canResume(item) {
+                Button("Fortsetzen", systemImage: "arrow.clockwise") { Task { await model.download(item) } }
+                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy || model.loading)
+            } else {
+                Button("Laden", systemImage: "arrow.down") { Task { await model.download(item) } }
+                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy || model.loading)
+            }
+        }
+        .padding(18)
+        .background(LinearGradient(colors: [Color.accentColor.opacity(0.12), Color.accentColor.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.accentColor.opacity(0.25)))
     }
     private func targetMacs(_ item: Installer) -> (text: String, all: String)? {
         guard !item.offeredForThisMac, let summary = MacBoards.summary(for: item.supportedDevices, in: model.macBoards) else { return nil }
@@ -428,7 +537,7 @@ struct StudioView: View {
                                     ui.trashTarget = item; ui.confirmTrash = true
                                 }.disabled(model.busy || model.localScanning)
                             }
-                        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 16))
+                        }.padding(18).card()
                     }
                     if !model.localScanning && model.localItems.isEmpty {
                         VStack(spacing: 12) {
@@ -489,7 +598,7 @@ struct StudioView: View {
                     ui.macCategory = "Alle"; ui.macYear = 0
                     Task { await model.detectMac() }
                 }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.detectingMac)
-            }.padding(18).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            }.padding(18).card(tint: .accentColor)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Oder einen anderen Mac auswählen").font(.headline)
                 HStack {
@@ -551,9 +660,8 @@ struct StudioView: View {
     private var usb: some View {
         VStack(alignment: .leading, spacing: 20) {
             heading(String(localized: "Ein Stick. Ein neuer Start."), String(localized: "Erstelle ein bootfähiges Installationsmedium mit Apples createinstallmedia."))
-            GroupBox {
-                VStack(alignment: .leading, spacing: 14) {
-                    Label("1  Installer auswählen", systemImage: "macwindow").font(.headline)
+            VStack(alignment: .leading, spacing: 14) {
+                    StepTitle(number: 1, title: String(localized: "Installer auswählen"), done: !model.selectedInstaller.isEmpty)
                     Picker("Installer", selection: $model.selectedInstaller) {
                         Text("Bitte auswählen").tag("")
                         ForEach(model.localInstallers, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag($0) }
@@ -561,12 +669,10 @@ struct StudioView: View {
                     Button("Andere Installer-App auswählen …") { model.chooseInstaller() }
                     Text(model.selectedInstaller.isEmpty ? String(localized: "Lade zuerst einen macOS-Installer herunter.") : model.selectedInstaller)
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }.padding(12)
-            }.disabled(model.busy)
-            GroupBox {
-                VStack(alignment: .leading, spacing: 14) {
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).card().disabled(model.busy)
+            VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Label("2  USB-Ziel auswählen", systemImage: "externaldrive").font(.headline)
+                        StepTitle(number: 2, title: String(localized: "USB-Ziel auswählen"), done: model.disk != nil)
                         Spacer()
                         Button("Aktualisieren") { Task { await model.scanDisks() } }.disabled(model.scanning || model.busy)
                     }
@@ -575,20 +681,27 @@ struct StudioView: View {
                         Text("Bitte auswählen").tag("")
                         ForEach(model.disks) { Text("\($0.name) · \(String(format: "%.1f", $0.bytes / 1e9)) GB · \($0.identifier)").tag($0.id) }
                     }.disabled(model.busy)
-                    Text("Das ausgewählte Volume wird gelöscht. Interne Laufwerke sind ausgeschlossen.").foregroundStyle(.orange).font(.subheadline)
-                }.padding(12)
+                    Label("Das ausgewählte Volume wird gelöscht. Interne Laufwerke sind ausgeschlossen.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).font(.subheadline)
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).card()
+            HStack(alignment: .center, spacing: 16) {
+                StepTitle(number: 3, title: String(localized: "Erstellen"))
+                Spacer()
+                Button("USB-Installer erstellen", systemImage: "externaldrive.badge.plus") { ui.confirmErase = true }
+                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(!model.canFlash)
+            }.padding(18).card(tint: model.canFlash ? .accentColor : nil)
+            HStack(alignment: .top, spacing: 12) {
+                IconTile(symbol: "power", color: .secondary)
+                Text("Apple Silicon: Beim Einschalten die Ein-/Aus-Taste gedrückt halten.\nIntel: Beim Einschalten die Wahltaste (⌥) gedrückt halten.")
+                    .font(.subheadline).foregroundStyle(.secondary).lineSpacing(6)
             }
-            Button("USB-Installer erstellen", systemImage: "externaldrive.badge.plus") { ui.confirmErase = true }
-                .buttonStyle(.borderedProminent).controlSize(.large).disabled(!model.canFlash)
-            Text("Apple Silicon: Beim Einschalten die Ein-/Aus-Taste gedrückt halten.\nIntel: Beim Einschalten die Wahltaste (⌥) gedrückt halten.")
-                .font(.subheadline).foregroundStyle(.secondary).lineSpacing(6)
             Spacer(minLength: 0)
         }.task { await model.scanDisks() }
     }
     private var activity: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(model.activeTitle, systemImage: model.flashing ? "externaldrive" : "arrow.down.circle.fill").font(.headline)
+                CardTitle(model.activeTitle, symbol: model.flashing ? "externaldrive" : "arrow.down.circle.fill")
                 Spacer()
                 if model.busy && model.canCancelDownload { Button("Abbrechen", role: .destructive) { model.cancel() } }
                 if model.waitingForTerminal {
@@ -619,7 +732,7 @@ struct StudioView: View {
                 ScrollView { Text(model.log.isEmpty ? String(localized: "Noch keine Ausgabe.") : model.log).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(height: 110)
             }.font(.caption)
-        }.padding(18).background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        }.padding(18).card(tint: .accentColor)
     }
 }
 
@@ -701,7 +814,7 @@ struct MacModelCard: View {
                     }
                 }.font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }.font(.caption).foregroundStyle(.secondary)
-        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 16))
+        }.padding(18).card()
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(detected ? Color.accentColor.opacity(0.5) : .clear, lineWidth: 1))
     }
 }

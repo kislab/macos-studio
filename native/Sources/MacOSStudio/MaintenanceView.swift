@@ -223,8 +223,6 @@ struct MaintenanceView: View {
 
     private var overview: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Kleine Werkzeuge für deinen Mac. Jedes öffnet sich einzeln und lässt sich als Shell-Skript exportieren.")
-                .font(.callout).foregroundStyle(.secondary)
             tile(.repair, String(localized: "Spotlight & LaunchServices reparieren"), "magnifyingglass",
                  String(localized: "Bei falschen „Öffnen mit“-Einträgen, fehlenden Symbolen oder wenn Spotlight nichts findet."))
             tile(.timeMachine, String(localized: "Alte Time-Machine-Backups löschen"), "clock.arrow.circlepath",
@@ -234,13 +232,12 @@ struct MaintenanceView: View {
 
     private func tile(_ tool: MaintenanceStore.Tool, _ title: String, _ symbol: String, _ detail: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(.blue).frame(width: 44)
+            IconTile(symbol: symbol, size: 42)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(title).font(.headline)
                     if store.running == tool {
-                        Text("Läuft").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
-                            .padding(.horizontal, 7).padding(.vertical, 2).background(Color.orange.opacity(0.15), in: Capsule())
+                        StatusBadge(text: String(localized: "Läuft"), color: .orange)
                     }
                 }
                 Text(detail).font(.callout).foregroundStyle(.secondary)
@@ -251,7 +248,7 @@ struct MaintenanceView: View {
             Button("Öffnen", systemImage: "arrow.right.circle") { store.openTool = tool }.buttonStyle(.borderedProminent)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onTapGesture { store.openTool = tool }
     }
@@ -378,10 +375,10 @@ struct MaintenanceView: View {
 
     private func card<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: symbol).font(.title3.bold())
+            CardTitle(title, symbol: symbol)
             content()
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 }

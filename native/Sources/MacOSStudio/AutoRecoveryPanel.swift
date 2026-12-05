@@ -77,6 +77,6 @@ struct AutoRecoveryPanel: View {
     private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 10) { content() }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 10))
+            .card()
     }
 }

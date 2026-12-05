@@ -10,8 +10,6 @@ import StudioCore
     @Published var dfuReached = false
     @Published var confirmMacDFU = false
     @Published var confirmMacReboot = false
-    /// 0: iPhone & iPad, 1: Mac (USB-C), 2: MacTweaks, 3: Chrome-Erweiterungen
-    @Published var tab = 0
     @Published var showRestart = false
     var guideTask: Task<Void, Never>?
 }
@@ -24,32 +22,44 @@ struct ExtrasView: View {
     var openDevice: () -> Void = {}
     /// Reads cfgutil's device list, so a device in the restore system is not shown as "locked".
     var refreshDevices: () -> Void = {}
+    /// 0: iPhone & iPad, 1: Mac (USB-C), 2: MacTweaks, 3: Chrome-Erweiterungen – chosen in the sidebar.
+    @Binding var tab: Int
     @StateObject private var state = ExtrasState()
     @StateObject private var chromeExtensions = ChromeExtensionStore()
 
+    private var title: String {
+        switch tab {
+        case 2: "MacTweaks"
+        case 3: String(localized: "Chrome-Erweiterungen")
+        default: String(localized: "DFU & Wiederherstellung")
+        }
+    }
+    private var subtitle: String {
+        switch tab {
+        case 2: String(localized: "Kleine Werkzeuge für deinen Mac – jedes einzeln, jederzeit als Shell-Skript exportierbar.")
+        case 3: String(localized: "Eigene Erweiterungen für Google Chrome. OS Studio legt sie in einem festen Ordner ab, aus dem Chrome sie lädt, und aktualisiert ihn nach App-Updates.")
+        default: String(localized: "Geräte in den Wiederherstellungs- oder DFU-Modus bringen – und wieder heraus.")
+        }
+    }
     private var inRecovery: [DeviceMonitor.USBDevice] { monitor.usbDevices.filter { $0.mode == .recovery } }
     private var inDFU: [DeviceMonitor.USBDevice] { monitor.usbDevices.filter { $0.mode == .dfu } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Extras").font(.system(size: 32, weight: .bold, design: .rounded))
-                Text("Geräte in den Wiederherstellungs- oder DFU-Modus bringen – und wieder heraus. Dazu MacTweaks für deinen Mac und eigene Chrome-Erweiterungen.")
-                    .foregroundStyle(.secondary)
+            PageHeader(title: title, subtitle: subtitle)
+            if tab <= 1 {
+                Picker("Bereich", selection: $tab) {
+                    Label("iPhone & iPad", systemImage: "iphone").tag(0)
+                    Label("Mac (USB-C)", systemImage: "laptopcomputer").tag(1)
+                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
             }
-            Picker("Bereich", selection: $state.tab) {
-                Label("iPhone & iPad", systemImage: "iphone").tag(0)
-                Label("Mac (USB-C)", systemImage: "laptopcomputer").tag(1)
-                Label("MacTweaks", systemImage: "wrench.and.screwdriver").tag(2)
-                Label("Chrome", systemImage: "puzzlepiece.extension").tag(3)
-            }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 640)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if state.tab == 3 {
+                    if tab == 3 {
                         ChromeExtensionView(store: chromeExtensions)
-                    } else if state.tab == 2 {
+                    } else if tab == 2 {
                         MaintenanceView(store: MaintenanceStore.shared)
-                    } else if state.tab == 1 {
+                    } else if tab == 1 {
                         macDFUCard
                     } else {
                         AutoRecoveryPanel(monitor: monitor, disabled: monitor.working)
@@ -186,11 +196,11 @@ struct ExtrasView: View {
                         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 }.padding(.top, 8)
             } label: {
-                Label("Per Tasten: neu starten oder Wiederherstellungsmodus", systemImage: "power").font(.title3.bold())
+                CardTitle(String(localized: "Per Tasten: neu starten oder Wiederherstellungsmodus"), symbol: "power")
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 
     // MARK: DFU
@@ -302,10 +312,10 @@ struct ExtrasView: View {
 
     private func card<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: symbol).font(.title3.bold())
+            CardTitle(title, symbol: symbol)
             content()
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 }

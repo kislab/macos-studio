@@ -109,7 +109,7 @@ struct DeviceView: View {
     private var devicesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Angeschlossene Geräte", systemImage: "cable.connector").font(.title3.bold())
+                CardTitle(String(localized: "Angeschlossene Geräte"), symbol: "cable.connector")
                 Spacer()
                 if store.scanning { ProgressView().controlSize(.small) }
                 Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
@@ -129,7 +129,7 @@ struct DeviceView: View {
             ForEach(store.devices) { device in row(device) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 
     private func row(_ device: FlashDevice) -> some View {
@@ -259,7 +259,7 @@ struct DeviceView: View {
                 if let mbits = firmware.mbits { Text(String(format: "· %.0f Mbit/s", mbits)) }
             }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
             Text("Es wird nur geladen und geprüft – am Gerät ändert sich nichts. Danach erscheint „Flashen …“.").font(.caption).foregroundStyle(.secondary)
-        }.padding(16).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(16).card(tint: .accentColor)
     }
 
     // MARK: Notes
@@ -275,7 +275,7 @@ struct DeviceView: View {
         }
         .font(.callout)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 
     private var configuratorMissing: some View {
@@ -288,6 +288,6 @@ struct DeviceView: View {
                 Button("Erneut prüfen") { Task { await store.refresh() } }
             }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 16))
+            .card()
     }
 }

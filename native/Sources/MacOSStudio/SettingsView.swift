@@ -35,10 +35,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Einstellungen").font(.system(size: 32, weight: .bold, design: .rounded))
-                Text("Kleine Dinge nach deinem Geschmack. Alles wird sofort gespeichert.").foregroundStyle(.secondary)
-            }
+            PageHeader(title: String(localized: "Einstellungen"), subtitle: String(localized: "Kleine Dinge nach deinem Geschmack. Alles wird sofort gespeichert."))
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     section(String(localized: "Updates"), "arrow.triangle.2.circlepath") {
@@ -133,10 +130,10 @@ struct SettingsView: View {
 
     private func section<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: symbol).font(.title3.bold())
+            CardTitle(title, symbol: symbol)
             content()
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 }

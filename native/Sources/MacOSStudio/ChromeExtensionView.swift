@@ -91,8 +91,6 @@ struct ChromeExtensionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Eigene Erweiterungen für Google Chrome. OS Studio legt sie in einem festen Ordner ab, aus dem Chrome sie lädt, und aktualisiert ihn nach App-Updates.")
-                .font(.callout).foregroundStyle(.secondary)
             if store.extensions.isEmpty {
                 Text("Keine Erweiterungen in dieser Version enthalten.").foregroundStyle(.secondary)
             }
@@ -173,10 +171,10 @@ struct ChromeExtensionView: View {
 
     private func card<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: symbol).font(.title3.bold())
+            CardTitle(title, symbol: symbol)
             content()
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 }

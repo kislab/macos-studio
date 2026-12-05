@@ -1,0 +1,111 @@
+import AppKit
+import SwiftUI
+
+/// Start screen while the Apple catalog and the update check load: app icon in a spinning light ring,
+/// slowly drifting background glow and three steps that tick off one after another.
+struct SplashView: View {
+    @ObservedObject var startup: StartupState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    private var steps: [(String, String)] {
+        [(String(localized: "Katalog"), "square.stack.3d.up"),
+         (String(localized: "Updates"), "arrow.triangle.2.circlepath"),
+         (String(localized: "Bereit"), "checkmark")]
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            ZStack {
+                background(t)
+                VStack(spacing: 0) {
+                    emblem(t)
+                        .scaleEffect(appeared ? 1 : 0.82)
+                        .opacity(appeared ? 1 : 0)
+                    VStack(spacing: 6) {
+                        Text("OS Studio").font(.system(size: 34, weight: .bold))
+                        Text("Installer, USB & Firmware").font(.title3).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 30)
+                    .offset(y: appeared ? 0 : 12).opacity(appeared ? 1 : 0)
+                    stepRow.padding(.top, 34).opacity(appeared ? 1 : 0)
+                    shimmerBar(t).padding(.top, 22)
+                    Text(startup.phase).font(.callout).foregroundStyle(.secondary).padding(.top, 12)
+                        .contentTransition(.opacity)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { appeared = true } }
+        .animation(.easeInOut(duration: 0.35), value: startup.step)
+        .animation(.easeInOut(duration: 0.25), value: startup.phase)
+    }
+
+    /// Two soft colour blobs drifting slowly behind the content.
+    private func background(_ t: Double) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                Circle().fill(Color.blue.opacity(0.22)).frame(width: w * 0.6).blur(radius: 120)
+                    .offset(x: -w * 0.18 + sin(t * 0.35) * 60, y: -h * 0.18 + cos(t * 0.3) * 40)
+                Circle().fill(Color.purple.opacity(0.16)).frame(width: w * 0.5).blur(radius: 120)
+                    .offset(x: w * 0.22 + cos(t * 0.28) * 70, y: h * 0.2 + sin(t * 0.33) * 50)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// App icon with a rotating gradient arc and a softly pulsing halo.
+    private func emblem(_ t: Double) -> some View {
+        let pulse = (sin(t * 2.2) + 1) / 2
+        return ZStack {
+            Circle().fill(Color.blue.opacity(0.10 + 0.08 * pulse)).frame(width: 190, height: 190)
+                .scaleEffect(0.94 + 0.06 * pulse)
+            Circle().stroke(Color.primary.opacity(0.06), lineWidth: 4).frame(width: 164, height: 164)
+            Circle()
+                .trim(from: 0, to: 0.32)
+                .stroke(AngularGradient(colors: [.blue.opacity(0), .cyan, .blue, .purple], center: .center),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .frame(width: 164, height: 164)
+                .rotationEffect(.degrees(t * 220))
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable().scaledToFit().frame(width: 112, height: 112)
+                .shadow(color: .blue.opacity(0.25), radius: 18, y: 8)
+                .offset(y: -3 * pulse)
+        }
+    }
+
+    /// Katalog → Updates → Bereit, each turning green when done.
+    private var stepRow: some View {
+        HStack(spacing: 10) {
+            ForEach(steps.indices, id: \.self) { index in
+                let done = startup.step > index, active = startup.step == index
+                HStack(spacing: 6) {
+                    Image(systemName: done ? "checkmark.circle.fill" : steps[index].1)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(steps[index].0).font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(done ? Color.green : active ? Color.accentColor : Color.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background((done ? Color.green : active ? Color.accentColor : Color.secondary).opacity(active || done ? 0.14 : 0.08), in: Capsule())
+                if index < steps.count - 1 {
+                    Capsule().fill(done ? Color.green.opacity(0.5) : Color.secondary.opacity(0.2)).frame(width: 18, height: 2)
+                }
+            }
+        }
+    }
+
+    /// Thin bar with a light sweeping across it.
+    private func shimmerBar(_ t: Double) -> some View {
+        let width: CGFloat = 240
+        let x = CGFloat((t * 0.8).truncatingRemainder(dividingBy: 1.4) - 0.2) * width
+        return Capsule().fill(Color.secondary.opacity(0.15)).frame(width: width, height: 4)
+            .overlay(alignment: .leading) {
+                Capsule().fill(LinearGradient(colors: [.blue.opacity(0), .blue, .cyan, .blue.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 90, height: 4).offset(x: x - 45)
+            }
+            .clipShape(Capsule())
+    }
+}

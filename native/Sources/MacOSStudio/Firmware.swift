@@ -263,18 +263,7 @@ struct FirmwareView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("iPhone & iPad").font(.system(size: 32, weight: .bold, design: .rounded))
-                Text(subtitle)
-                    .foregroundStyle(.secondary)
-            }
-            Picker("Bereich", selection: $store.section) {
-                Label("Gerät", systemImage: "iphone.gen3").tag(FirmwareStore.Section.device)
-                Label("Firmware laden", systemImage: "arrow.down.circle").tag(FirmwareStore.Section.download)
-                Label("Flasher (IPSW)", systemImage: "bolt.fill").tag(FirmwareStore.Section.flasher)
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 520)
-            .disabled(store.downloading || flasher.running || flasher.pendingFlash != nil)
+            PageHeader(title: title, subtitle: subtitle)
             switch store.section {
             case .download: downloadList
             case .device: DeviceView(store: flasher, firmware: store, studio: studio, photos: photos)
@@ -285,6 +274,14 @@ struct FirmwareView: View {
         .alert("Hinweis", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK") { store.error = nil }
         } message: { Text(store.error ?? "") }
+    }
+
+    private var title: String {
+        switch store.section {
+        case .download: String(localized: "Firmware laden")
+        case .device: String(localized: "iPhone & iPad")
+        case .flasher: String(localized: "Flasher (IPSW)")
+        }
     }
 
     private var subtitle: String {
@@ -396,7 +393,7 @@ struct FirmwareView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(store.downloading || studio.busy || studio.loading)
             }
-        }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 16))
+        }.padding(16).card()
     }
 
     @ViewBuilder private func verifyBadge(_ item: Firmware) -> some View {
@@ -433,7 +430,7 @@ struct FirmwareView: View {
                 if let rate = store.mbits { Text(String(format: "%.0f Mbit/s", rate)) }
             }.font(.caption).foregroundStyle(.secondary)
         }
-        .padding(16).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .padding(16).card(tint: .accentColor)
     }
 }
 

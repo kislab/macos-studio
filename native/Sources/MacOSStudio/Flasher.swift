@@ -361,7 +361,7 @@ struct FlasherView: View {
                 Button("Erneut prüfen") { Task { await store.refresh() } }
             }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 16))
+            .card()
     }
 
     private var deviceCard: some View {
@@ -385,7 +385,7 @@ struct FlasherView: View {
                     }
                 }.labelsHidden().disabled(store.running)
             }
-        }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 16))
+        }.padding(16).card()
     }
 
     private var matchingDownloads: [Firmware] {
@@ -428,7 +428,7 @@ struct FlasherView: View {
             } else {
                 Text("Eine IPSW-Datei wählen oder unter „Firmware laden“ zuerst herunterladen.").font(.callout).foregroundStyle(.secondary)
             }
-        }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 16))
+        }.padding(16).card()
     }
     private var progressCard: some View { FlashProgressCard(store: store, title: "3. Flashen") }
 }
@@ -490,6 +490,6 @@ struct FlashProgressCard: View {
             default: EmptyView()
             }
             if store.running { Text("Kabel nicht trennen und den Mac nicht in den Ruhezustand versetzen.").font(.caption).foregroundStyle(.orange) }
-        }.padding(16).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(16).card(tint: .accentColor)
     }
 }

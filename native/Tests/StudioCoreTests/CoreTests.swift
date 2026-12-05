@@ -674,6 +674,13 @@ final class CoreTests {
         XCTAssertTrue(mac.matches(query: "a2337"))
         XCTAssertTrue(mac.matches(query: "MacBookAir10,1"))
         XCTAssertFalse(mac.matches(query: "A2338"))
+        // Home page and recommendation: newest macOS version, numeric per part.
+        XCTAssertTrue(HostSystem.isNewer("26.1", than: "26.0.1"))
+        XCTAssertTrue(HostSystem.isNewer("15.10", than: "15.9"))
+        XCTAssertFalse(HostSystem.isNewer("15.7", than: "15.7.0"))
+        XCTAssertFalse(HostSystem.isNewer("14.8", than: "15.0"))
+        XCTAssertFalse(HostSystem.hardwareModel.isEmpty)
+        XCTAssertFalse(HostSystem.build.isEmpty)
     }
     func testProgressAndMetrics() throws {
         var metrics = ProgressMetrics()

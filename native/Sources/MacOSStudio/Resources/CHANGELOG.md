@@ -1,3 +1,17 @@
+Version 1.9.0
+
+• Neues Design: Startseite „Übersicht“ mit diesem Mac, angeschlossenem iPhone/iPad (DFU, Wiederherstellung oder normal), USB-Sticks und dem laufenden Vorgang auf einen Blick – dazu Schnellaktionen für die häufigsten Aufgaben.
+
+• Seitenleiste neu gegliedert in Mac, iPhone & iPad und Werkzeuge. Jeder Bereich ist direkt erreichbar – auch Gerät, Firmware laden, Flasher, DFU & Wiederherstellung, MacTweaks und Chrome-Erweiterungen. Ein Gerät im DFU- oder Wiederherstellungsmodus erscheint direkt neben „Gerät“.
+
+• Installer laden: Oben steht der empfohlene Installer für diesen Mac mit „Laden“ und „USB-Stick erstellen“; darunter schaltest du zwischen „Für diesen Mac“ und „Alle“ um.
+
+• Alle Bereiche im gleichen neuen Stil: einheitliche Überschriften, Karten mit feinem Rahmen und Symbolkacheln. „USB erstellen“ führt jetzt in drei nummerierten Schritten, die sich grün abhaken.
+
+• Neue Startanimation: App-Symbol mit rotierendem Lichtring, sanft wanderndes Hintergrundleuchten und die Schritte Katalog → Updates → Bereit.
+
+• Unten rechts steht jetzt „Licensed by kislab“.
+
 Version 1.8.14
 
 • Mac-Liste (für welche Macs ein Build ist): Einträge, die AppleDB als einzelnen Text statt als Liste führt, werden jetzt ebenfalls erkannt – dadurch fehlten bisher einzelne Mac-Modelle.

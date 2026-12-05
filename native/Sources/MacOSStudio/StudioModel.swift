@@ -18,7 +18,7 @@ import StudioCore
     @Published var selectedDisk = ""
     /// Target Mac filter for the installer list; remembered between launches.
     @Published var selectedMac = "" { didSet { UserDefaults.standard.set(selectedMac, forKey: "selectedTargetMac") } }
-    @Published var section = "download"
+    @Published var section = "home"
     @Published var query = ""
     @Published var modelQuery = ""
     @Published var detectingMac = false
@@ -89,6 +89,13 @@ import StudioCore
         if !added.isEmpty { models += added }
     }
     var currentMac: MacModel? { models.first { $0.id == selectedMac } }
+    /// Newest installer Apple offers for this Mac (shown on top of "Installer laden" and on the home page).
+    var recommendedInstaller: Installer? {
+        installers.filter(\.offeredForThisMac).reduce(nil) { best, item in
+            guard let best else { return item }
+            return HostSystem.isNewer(item.version, than: best.version) ? item : best
+        }
+    }
     /// Settings: list installers this Mac cannot run itself (for other Macs).
     @Published var showOtherMacInstallers = UserDefaults.standard.object(forKey: AppSettings.otherMacsKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(showOtherMacInstallers, forKey: AppSettings.otherMacsKey) }

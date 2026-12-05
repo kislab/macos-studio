@@ -20,12 +20,24 @@ public enum HostSystem {
     }
 
     /// Build of the running macOS, e.g. "26B131".
-    public static var build: String {
+    public static var build: String { sysctlString("kern.osversion") }
+
+    /// Model identifier of this Mac, e.g. "Mac16,7".
+    public static var hardwareModel: String { sysctlString("hw.model") }
+
+    static func sysctlString(_ name: String) -> String {
         var size = 0
-        guard sysctlbyname("kern.osversion", nil, &size, nil, 0) == 0, size > 0 else { return "" }
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
         var bytes = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("kern.osversion", &bytes, &size, nil, 0) == 0 else { return "" }
+        guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else { return "" }
         return String(cString: bytes)
+    }
+
+    /// Orders version strings numerically ("26.10" > "26.9"); text that is not a version sorts first.
+    public static func isNewer(_ a: String, than b: String) -> Bool {
+        guard let x = numbers(a) else { return false }
+        guard let y = numbers(b) else { return true }
+        return compare(x, y) == .orderedDescending
     }
 
     public static func relation(version: String, build: String, hostVersion: String = version, hostBuild: String = build) -> HostRelation {
