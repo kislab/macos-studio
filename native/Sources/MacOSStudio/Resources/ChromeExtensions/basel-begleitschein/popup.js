@@ -30,12 +30,29 @@ async function readFromTab() {
   const selectedId = await getSelectedId();
   for (const p of people) sel.add(new Option(p.name, p.id, false, p.id === selectedId));
   const storeId = await getSelectedStoreId();
-  for (const st of await getStores()) storeSel.add(new Option(storeLabel(st), st.id, false, st.id === storeId));
+  const stores = await getStores();
+  const builtin = document.createElement('optgroup'); builtin.label = 'compustore';
+  for (const st of stores.filter((x) => x.builtin)) builtin.append(new Option(storeLabel(st), st.id, false, st.id === storeId));
+  storeSel.append(builtin);
+  const custom = stores.filter((x) => !x.builtin);
+  if (custom.length) {
+    const own = document.createElement('optgroup'); own.label = 'Eigene Standorte';
+    for (const st of custom) own.append(new Option(storeLabel(st), st.id, false, st.id === storeId));
+    storeSel.append(own);
+  }
+  if (!storeSel.value) storeSel.value = DEFAULT_STORE_ID;
+  showStoreAddress(stores);
   readFromTab();
 })();
 
 sel.addEventListener('change', () => setSelectedId(sel.value));
-storeSel.addEventListener('change', () => setSelectedStoreId(storeSel.value));
+storeSel.addEventListener('change', async () => { await setSelectedStoreId(storeSel.value); showStoreAddress(await getStores()); });
+
+// Adresse des gewählten Standorts unter der Auswahl zeigen
+function showStoreAddress(stores) {
+  const st = stores.find((x) => x.id === storeSel.value);
+  document.getElementById('storeaddr').textContent = st ? storeAddress(st) : '';
+}
 
 document.getElementById('make').addEventListener('click', async () => {
   await setSelectedId(sel.value);

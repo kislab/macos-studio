@@ -1,3 +1,9 @@
+Version 1.8.13
+
+• Chrome-Erweiterung „Basel Begleitschein“ 1.5.0: Alle zehn compustore-Stores in Deutschland sind fest eingebaut (Bonn, Dortmund, Erlangen, Hagen, Nürnberg, Potsdam, Regensburg, Reutlingen, Rosenheim, Ulm) – mit Adresse und Telefonnummer, abgeglichen mit Google Maps.
+
+• Im Popup wählst du den Store einfach nach Ort; die vollständige Adresse steht direkt darunter. Eigene Standorte lassen sich weiterhin zusätzlich anlegen.
+
 Version 1.8.12
 
 • Chrome-Erweiterung „Basel Begleitschein“ 1.4.0: Standorte mit eigener Adresse. In den Einstellungen der Erweiterung lassen sich Standorte (Firma, Straße, PLZ/Ort, Telefon, Land) anlegen, bearbeiten und entfernen; im Popup wählst du den Standort, dessen Adresse in Feld 1 des Basel-Dokuments erscheint. Erlangen bleibt voreingestellt.

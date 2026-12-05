@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Basel Begleitschein",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Erstellt das Basel Movement Document als PDF – mit aktuellem Datum, Name und Unterschrift der gewählten Person.",
   "permissions": [
     "storage",

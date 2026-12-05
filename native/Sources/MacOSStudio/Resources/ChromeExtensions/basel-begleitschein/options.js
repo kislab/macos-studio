@@ -124,7 +124,7 @@ function setStoreStatus(text, cls) { $('st-status').textContent = text; $('st-st
 function fillStoreForm(store) {
   for (const f of ST_FIELDS) $('st-' + f).value = store ? store[f] || '' : (f === 'country' ? 'Germany' : '');
   editingStore = store ? store.id : null;
-  $('storeformtitle').textContent = store ? `Standort bearbeiten: ${storeLabel(store)}` : 'Standort hinzufügen';
+  $('storeformtitle').textContent = store ? `Standort bearbeiten: ${storeLabel(store)}` : 'Eigenen Standort hinzufügen';
   $('st-save').textContent = store ? 'Änderungen speichern' : 'Standort speichern';
   $('st-cancel').hidden = !store;
 }
@@ -149,16 +149,14 @@ async function renderStores() {
     const del = document.createElement('button');
     del.className = 'danger';
     del.textContent = 'Entfernen';
-    del.disabled = stores.length < 2; // mindestens ein Standort bleibt
-    del.title = stores.length < 2 ? 'Der letzte Standort kann nicht entfernt werden.' : '';
     del.onclick = async () => {
       if (!confirm(`Standort „${storeLabel(st)}“ entfernen?`)) return;
-      const rest = (await getStores()).filter((x) => x.id !== st.id);
-      await saveStores(rest);
-      if ((await getSelectedStoreId()) === st.id) await setSelectedStoreId(rest[0].id);
+      await saveStores((await getCustomStores()).filter((x) => x.id !== st.id));
+      if ((await getSelectedStoreId()) === st.id) await setSelectedStoreId(DEFAULT_STORE_ID);
       if (editingStore === st.id) fillStoreForm(null);
       renderStores();
     };
+    if (st.builtin) { row.append(name, addr); list.append(row); continue; } // fest eingebaut: nur anzeigen
     row.append(name, addr, edit, del);
     list.append(row);
   }
@@ -170,14 +168,13 @@ $('st-save').onclick = async () => {
   if (!data.name || !data.street || !data.city) return setStoreStatus('Bitte Firma, Straße und PLZ/Ort ausfüllen.', 'err');
   if (!data.country) data.country = 'Germany';
   try {
-    const stores = await getStores();
+    const stores = await getCustomStores();
     if (editingStore) {
       const i = stores.findIndex((x) => x.id === editingStore);
       if (i >= 0) stores[i] = { ...stores[i], ...data };
     } else {
       const id = 's' + Date.now().toString(36);
       stores.push({ id, ...data });
-      if (!(await getSelectedStoreId())) await setSelectedStoreId(stores[0].id);
     }
     await saveStores(stores);
     setStoreStatus(`„${storeLabel(data)}“ gespeichert.`, 'ok');

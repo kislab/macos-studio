@@ -63,30 +63,56 @@ async function deletePerson(id) {
 }
 
 // ---- Standorte (Feld 1: „Person who arranges the transport“) ----
-// stores: [{ id, name, street, city, phone, country }]   selectedStoreId: zuletzt gewählter Standort
-// Ohne eigene Einträge gilt der bisherige Standort Erlangen.
-const DEFAULT_STORE = { id: 'default', name: 'Compustore PC GmbH', street: 'Hauptstraße 28', city: '91054 Erlangen', phone: '03312370320', country: 'Germany' };
+// Die compustore-Stores in Deutschland sind fest eingebaut (Adressen laut compustore.de/store-finden,
+// abgeglichen mit Google Maps, Stand 12/2026). Eigene Standorte kommen zusätzlich aus chrome.storage.sync:
+//   stores: [{ id, name, street, city, phone, country }]   selectedStoreId: zuletzt gewählter Standort
+const COMPANY = 'Compustore PC GmbH';
+const BUILTIN_STORES = [
+  ['bonn', 'Thomas-Mann-Straße 5', '53111 Bonn', '0228 94589167'],
+  ['dortmund', 'Brüderweg 2', '44135 Dortmund', '0231 1385322'],
+  ['erlangen', 'Hauptstraße 28', '91054 Erlangen', '09131 5309966'],
+  ['hagen', 'Marienstraße 3', '58095 Hagen', '02331 3063067'],
+  ['nuernberg', 'Theresienstraße 9', '90403 Nürnberg', '0911 2350660'],
+  ['potsdam', 'Friedrich-Ebert-Straße 91', '14467 Potsdam', '0331 2370320'],
+  ['regensburg', 'Bajuwarenstraße 2f', '93053 Regensburg', '0941 792091'],
+  ['reutlingen', 'Albtorplatz 3', '72764 Reutlingen', '07121 3802220'],
+  ['rosenheim', 'Innstraße 1', '83022 Rosenheim', '08031 4000660'],
+  ['ulm', 'Pfauengasse 13', '89073 Ulm', '0731 1406271'],
+].map(([key, street, city, phone]) => ({ id: 'cs-' + key, name: COMPANY, street, city, phone, country: 'Germany', builtin: true }));
+const DEFAULT_STORE_ID = 'cs-erlangen';
 
-async function getStores() {
+// Eigene (selbst angelegte) Standorte. Der frühere Eintrag „default“ (Erlangen) ist jetzt fest eingebaut.
+async function getCustomStores() {
   const { stores } = await chrome.storage.sync.get('stores');
-  return Array.isArray(stores) && stores.length ? stores : [DEFAULT_STORE];
+  return Array.isArray(stores) ? stores.filter((s) => s && s.id !== 'default') : [];
 }
 
 async function saveStores(stores) {
-  await chrome.storage.sync.set({ stores });
+  await chrome.storage.sync.set({ stores: stores.filter((s) => !s.builtin) });
+}
+
+async function getStores() {
+  return [...BUILTIN_STORES, ...(await getCustomStores())];
 }
 
 async function getSelectedStoreId() {
   const { selectedStoreId } = await chrome.storage.sync.get('selectedStoreId');
-  return selectedStoreId;
+  return !selectedStoreId || selectedStoreId === 'default' ? DEFAULT_STORE_ID : selectedStoreId;
 }
 
 async function setSelectedStoreId(id) {
   await chrome.storage.sync.set({ selectedStoreId: id });
 }
 
-// Kurzname für Auswahllisten, z. B. „Compustore PC GmbH – Erlangen“
+// Ort ohne PLZ, z. B. „Nürnberg“
+function storeTown(s) { return (s.city || '').replace(/^\s*\d{4,5}\s*/, '').trim(); }
+
+// Name für Auswahllisten: eingebaute Stores nur mit Ort, eigene mit Firma und Ort
 function storeLabel(s) {
-  const town = (s.city || '').replace(/^\s*\d{4,5}\s*/, '').trim();
-  return [s.name, town].filter(Boolean).join(' – ');
+  return s.builtin ? storeTown(s) : [s.name, storeTown(s)].filter(Boolean).join(' – ');
+}
+
+// Vollständige Adresse in einer Zeile, z. B. für die Vorschau im Popup
+function storeAddress(s) {
+  return [s.name, s.street, s.city, s.phone && 'Tel. ' + s.phone].filter(Boolean).join(', ');
 }
