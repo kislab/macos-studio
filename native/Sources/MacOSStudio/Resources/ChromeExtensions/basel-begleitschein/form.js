@@ -18,6 +18,16 @@ document.getElementById('print').addEventListener('click', () => window.print())
   document.getElementById('name').textContent = person ? person.name : '';
   document.title = `Basel_${now.getFullYear()}-${mm}-${dd}${person ? '_' + person.name : ''}`;
 
+  // Feld 1: gewählter Standort (Firma, Adresse, Telefon) und Exportland in Feld 5
+  const stores = await getStores();
+  const storeId = params.get('store') || (await getSelectedStoreId());
+  const store = stores.find((x) => x.id === storeId) || stores[0];
+  document.getElementById('s-name').textContent = store.name || '';
+  document.getElementById('s-street').textContent = store.street || '';
+  document.getElementById('s-city').textContent = store.city || '';
+  document.getElementById('s-phone').textContent = store.phone || '-';
+  document.getElementById('s-country').textContent = store.country || 'Germany';
+
   const sigUrl = await loadSignature(person);
   const img = document.getElementById('sig');
   if (sigUrl) {

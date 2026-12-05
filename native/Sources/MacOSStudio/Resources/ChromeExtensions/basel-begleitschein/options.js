@@ -114,3 +114,79 @@ $('add').onclick = async () => {
 };
 
 render();
+
+// ---- Standorte ----
+const ST_FIELDS = ['name', 'street', 'city', 'phone', 'country'];
+let editingStore = null; // id des Standorts, der gerade bearbeitet wird
+
+function setStoreStatus(text, cls) { $('st-status').textContent = text; $('st-status').className = cls || ''; }
+
+function fillStoreForm(store) {
+  for (const f of ST_FIELDS) $('st-' + f).value = store ? store[f] || '' : (f === 'country' ? 'Germany' : '');
+  editingStore = store ? store.id : null;
+  $('storeformtitle').textContent = store ? `Standort bearbeiten: ${storeLabel(store)}` : 'Standort hinzufügen';
+  $('st-save').textContent = store ? 'Änderungen speichern' : 'Standort speichern';
+  $('st-cancel').hidden = !store;
+}
+
+async function renderStores() {
+  const stores = await getStores();
+  const selected = await getSelectedStoreId();
+  const list = $('stores');
+  list.textContent = '';
+  for (const st of stores) {
+    const row = document.createElement('div');
+    row.className = 'person';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = storeLabel(st) + (st.id === selected ? ' ✓' : '');
+    const addr = document.createElement('span');
+    addr.className = 'addr';
+    addr.textContent = [st.street, st.city, st.phone && 'Tel. ' + st.phone].filter(Boolean).join(', ');
+    const edit = document.createElement('button');
+    edit.textContent = 'Bearbeiten';
+    edit.onclick = () => { fillStoreForm(st); $('st-name').focus(); };
+    const del = document.createElement('button');
+    del.className = 'danger';
+    del.textContent = 'Entfernen';
+    del.disabled = stores.length < 2; // mindestens ein Standort bleibt
+    del.title = stores.length < 2 ? 'Der letzte Standort kann nicht entfernt werden.' : '';
+    del.onclick = async () => {
+      if (!confirm(`Standort „${storeLabel(st)}“ entfernen?`)) return;
+      const rest = (await getStores()).filter((x) => x.id !== st.id);
+      await saveStores(rest);
+      if ((await getSelectedStoreId()) === st.id) await setSelectedStoreId(rest[0].id);
+      if (editingStore === st.id) fillStoreForm(null);
+      renderStores();
+    };
+    row.append(name, addr, edit, del);
+    list.append(row);
+  }
+}
+
+$('st-save').onclick = async () => {
+  const data = {};
+  for (const f of ST_FIELDS) data[f] = $('st-' + f).value.trim();
+  if (!data.name || !data.street || !data.city) return setStoreStatus('Bitte Firma, Straße und PLZ/Ort ausfüllen.', 'err');
+  if (!data.country) data.country = 'Germany';
+  try {
+    const stores = await getStores();
+    if (editingStore) {
+      const i = stores.findIndex((x) => x.id === editingStore);
+      if (i >= 0) stores[i] = { ...stores[i], ...data };
+    } else {
+      const id = 's' + Date.now().toString(36);
+      stores.push({ id, ...data });
+      if (!(await getSelectedStoreId())) await setSelectedStoreId(stores[0].id);
+    }
+    await saveStores(stores);
+    setStoreStatus(`„${storeLabel(data)}“ gespeichert.`, 'ok');
+    fillStoreForm(null);
+    renderStores();
+  } catch (e) {
+    setStoreStatus('Speichern fehlgeschlagen: ' + e.message, 'err');
+  }
+};
+$('st-cancel').onclick = () => { fillStoreForm(null); setStoreStatus(''); };
+
+renderStores();

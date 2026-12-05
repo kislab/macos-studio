@@ -61,3 +61,32 @@ async function deletePerson(id) {
   await savePeople(people);
   if ((await getSelectedId()) === id && people[0]) await setSelectedId(people[0].id);
 }
+
+// ---- Standorte (Feld 1: „Person who arranges the transport“) ----
+// stores: [{ id, name, street, city, phone, country }]   selectedStoreId: zuletzt gewählter Standort
+// Ohne eigene Einträge gilt der bisherige Standort Erlangen.
+const DEFAULT_STORE = { id: 'default', name: 'Compustore PC GmbH', street: 'Hauptstraße 28', city: '91054 Erlangen', phone: '03312370320', country: 'Germany' };
+
+async function getStores() {
+  const { stores } = await chrome.storage.sync.get('stores');
+  return Array.isArray(stores) && stores.length ? stores : [DEFAULT_STORE];
+}
+
+async function saveStores(stores) {
+  await chrome.storage.sync.set({ stores });
+}
+
+async function getSelectedStoreId() {
+  const { selectedStoreId } = await chrome.storage.sync.get('selectedStoreId');
+  return selectedStoreId;
+}
+
+async function setSelectedStoreId(id) {
+  await chrome.storage.sync.set({ selectedStoreId: id });
+}
+
+// Kurzname für Auswahllisten, z. B. „Compustore PC GmbH – Erlangen“
+function storeLabel(s) {
+  const town = (s.city || '').replace(/^\s*\d{4,5}\s*/, '').trim();
+  return [s.name, town].filter(Boolean).join(' – ');
+}

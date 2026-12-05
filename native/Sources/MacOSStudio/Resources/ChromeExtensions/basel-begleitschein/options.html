@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <title>Personen &amp; Unterschriften</title>
+  <title>Personen, Unterschriften &amp; Standorte</title>
   <style>
     body { font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: #1d1d1f; }
     h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 28px; }
@@ -12,6 +12,9 @@
     .person img { height: 44px; max-width: 200px; object-fit: contain; background: #fff; }
     .person .nosig { color: #6e6e73; font-size: 12px; }
     .person button { margin-left: auto; }
+    .person .addr { color: #6e6e73; font-size: 12px; }
+    .person button + button { margin-left: 0; }
+    #st-status { margin-top: 10px; font-size: 13px; }
     label { display: block; font-weight: 600; margin: 12px 0 4px; }
     input[type=text] { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #c7c7cc; border-radius: 6px; font: inherit; }
     canvas { border: 1px dashed #8e8e93; border-radius: 6px; background: #fff; touch-action: none; cursor: crosshair; display: block; }
@@ -61,6 +64,27 @@
 
   <div class="row"><button id="add" class="primary">Speichern</button></div>
   <div id="status"></div>
+
+  <h1 id="storestitle" style="margin-top:40px">Standorte</h1>
+  <p class="hint">Die Adresse des Standorts erscheint im Basel-Dokument in Feld 1. Im Popup der Erweiterung wählst du, für welchen Standort das Dokument ist.</p>
+  <div id="stores"></div>
+
+  <h2 id="storeformtitle">Standort hinzufügen</h2>
+  <label for="st-name">Firma</label>
+  <input id="st-name" type="text" placeholder="z. B. Compustore PC GmbH">
+  <label for="st-street">Straße und Hausnummer</label>
+  <input id="st-street" type="text" placeholder="z. B. Hauptstraße 28">
+  <label for="st-city">PLZ und Ort</label>
+  <input id="st-city" type="text" placeholder="z. B. 91054 Erlangen">
+  <label for="st-phone">Telefon</label>
+  <input id="st-phone" type="text" placeholder="z. B. 09131 123456">
+  <label for="st-country">Land (Feld 5, auf Englisch)</label>
+  <input id="st-country" type="text" value="Germany">
+  <div class="row">
+    <button id="st-save" class="primary">Standort speichern</button>
+    <button id="st-cancel" hidden>Abbrechen</button>
+  </div>
+  <div id="st-status"></div>
 
   <script src="storage.js"></script>
   <script src="options.js"></script>

@@ -1,3 +1,9 @@
+Version 1.8.12
+
+• Chrome-Erweiterung „Basel Begleitschein“ 1.4.0: Standorte mit eigener Adresse. In den Einstellungen der Erweiterung lassen sich Standorte (Firma, Straße, PLZ/Ort, Telefon, Land) anlegen, bearbeiten und entfernen; im Popup wählst du den Standort, dessen Adresse in Feld 1 des Basel-Dokuments erscheint. Erlangen bleibt voreingestellt.
+
+• Zum Übernehmen unter Extras › Chrome auf „Ordner aktualisieren“ klicken und die Erweiterung in Chrome neu laden. Personen und Unterschriften bleiben erhalten.
+
 Version 1.8.11
 
 • iPhone & iPad › Gerät: DFU- und Wiederherstellungsmodus werden jetzt zuverlässig unterschieden. Bisher konnte ein Gerät im DFU-Modus als „Wiederherstellung“ erscheinen, wenn die USB-Seriennummer nicht lesbar war; OS Studio liest sie jetzt auch unter dem Namen neuerer macOS-Versionen und ordnet das Gerät über ECID, USB-Anschluss oder als einziges Gerät zu.
