@@ -41,7 +41,7 @@ public struct TerminalJob {
         code=$?
         print -r -- "$code" > \(shellQuote(statusFile.path + ".tmp")) && /bin/mv \(shellQuote(statusFile.path + ".tmp")) \(status)
         print
-        if [[ $code -eq 0 ]]; then print 'Fertig. Du kannst dieses Fenster schließen.'; else print "Fehlgeschlagen (Code $code). Details stehen auch in macOS Studio."; fi
+        if [[ $code -eq 0 ]]; then print 'Fertig. Du kannst dieses Fenster schließen.'; else print "Fehlgeschlagen (Code $code). Details stehen auch in OS Studio."; fi
         """ + "\n"
     }
 

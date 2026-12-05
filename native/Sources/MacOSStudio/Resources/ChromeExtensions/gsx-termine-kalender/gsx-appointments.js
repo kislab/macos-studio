@@ -16,12 +16,23 @@ function readGsxAppointments() {
   };
   const keyFor = (label) => Object.keys(COLS).find((k) => COLS[k].test(clean(label)));
 
-  // „26.11.26 10:20“ → Date (lokale Zeit)
+  // „26.11.26 10:20“, „11/26/26 3:20 PM“ oder „2026-11-26 10:20“ → Date (lokale Zeit)
+  const year = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
   const parseDate = (t) => {
-    const m = clean(t).match(/(\d{1,2})\.(\d{1,2})\.(\d{2,4})\D+(\d{1,2}):(\d{2})/);
-    if (!m) return null;
-    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    return new Date(y, Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]));
+    const s = clean(t);
+    let m = s.match(/(\d{1,2})\.(\d{1,2})\.(\d{2,4})\D+(\d{1,2}):(\d{2})/);
+    if (m) return new Date(year(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]));
+    m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})\D+(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+    if (m) {
+      let h = Number(m[4]);
+      const ampm = (m[6] || '').toUpperCase(); // ohne AM/PM: 24-Stunden-Zeit
+      if (ampm === 'PM' && h < 12) h += 12;
+      if (ampm === 'AM' && h === 12) h = 0;
+      return new Date(year(m[3]), Number(m[1]) - 1, Number(m[2]), h, Number(m[5]));
+    }
+    m = s.match(/(\d{4})-(\d{2})-(\d{2})\D+(\d{1,2}):(\d{2})/);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+    return null;
   };
 
   const rows = []; // je Zeile: { key: text }

@@ -17,10 +17,10 @@ public enum MacBoards {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [:] }
         var result: [String: Mac] = [:]
         for entry in list {
-            let identifiers = (entry["identifier"] as? [String] ?? []).filter(DeviceDiscovery.isMac)
+            let identifiers = strings(entry["identifier"]).filter(DeviceDiscovery.isMac)
             guard !identifiers.isEmpty, let name = text(entry["name"]) else { continue }
             let type = text(entry["type"]) ?? "Mac"
-            for case let board as String in entry["board"] as? [String] ?? [] {
+            for board in strings(entry["board"]) {
                 let id = board.lowercased()
                 guard id.range(of: "^[a-z0-9-]{2,40}$", options: .regularExpression) != nil, result[id] == nil else { continue }
                 result[id] = Mac(name: name, type: type, identifiers: identifiers)
@@ -64,6 +64,12 @@ public enum MacBoards {
             if let index = counts.firstIndex(where: { $0.type == mac.type }) { counts[index].count += 1 } else { counts.append((mac.type, 1)) }
         }
         return counts.count <= 3 ? .types(counts.sorted { $0.count == $1.count ? $0.type < $1.type : $0.count > $1.count }) : .many(macs.count)
+    }
+
+    /// AppleDB stores some fields as a list and some as a single string.
+    static func strings(_ value: Any?) -> [String] {
+        if let list = value as? [Any] { return list.compactMap { $0 as? String } }
+        return (value as? String).map { [$0] } ?? []
     }
 
     private static func text(_ value: Any?) -> String? {

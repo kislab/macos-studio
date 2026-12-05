@@ -1,3 +1,13 @@
+Version 1.8.14
+
+• Mac-Liste (für welche Macs ein Build ist): Einträge, die AppleDB als einzelnen Text statt als Liste führt, werden jetzt ebenfalls erkannt – dadurch fehlten bisher einzelne Mac-Modelle.
+
+• Terminal zeigt bei einem Fehler wieder den richtigen App-Namen („OS Studio“).
+
+• Chrome-Erweiterung „GSX Termine → Kalender“ 1.2.2: Termine werden auch mit englischer GSX-Oberfläche (z. B. „11/26/26 3:20 PM“) und ISO-Datum erkannt.
+
+• Chrome-Erweiterung „Basel Begleitschein“ 1.5.1: Formular bereinigt (doppelte Feld-Kennung im Bereich der Empfangsstelle).
+
 Version 1.8.13
 
 • Chrome-Erweiterung „Basel Begleitschein“ 1.5.0: Alle zehn compustore-Stores in Deutschland sind fest eingebaut (Bonn, Dortmund, Erlangen, Hagen, Nürnberg, Potsdam, Regensburg, Reutlingen, Rosenheim, Ulm) – mit Adresse und Telefonnummer, abgeglichen mit Google Maps.

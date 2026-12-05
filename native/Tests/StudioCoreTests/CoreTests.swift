@@ -519,10 +519,11 @@ final class CoreTests {
             {"name":"MacBook Pro (14-inch, M5 Pro)","type":"MacBook Pro","board":["K114sAP"],"identifier":["Mac17,13"]},
             {"name":"iMac (24-inch, M6)","type":"iMac","board":["J833ctAP"],"identifier":["Mac18,2"]},
             {"name":"iPhone 20","type":"iPhone","board":["D99AP"],"identifier":["iPhone20,1"]},
-            {"name":"Broken","type":"Mac","board":["X1AP"],"identifier":["NotAMac"]}]
+            {"name":"Broken","type":"Mac","board":["X1AP"],"identifier":["NotAMac"]},
+            {"name":"Mac mini (M6)","type":"Mac mini","board":"J773gAP","identifier":"Mac18,5"}]
             """#.utf8)
         let table = MacBoards.table(fromAppleDB: json)
-        XCTAssertEqual(Set(table.keys), ["k114cap", "k116cap", "k114sap", "j833ctap"])
+        XCTAssertEqual(Set(table.keys), ["k114cap", "k116cap", "k114sap", "j833ctap", "j773gap"])   // single strings too
         XCTAssertEqual(table["j833ctap"]?.identifiers, ["Mac18,2"])
         XCTAssertNil(MacBoards.summary(for: ["unknown"], in: table))
         XCTAssertEqual(MacBoards.summary(for: ["J833ctAP"], in: table), .names(["iMac (24-inch, M6)"]))
