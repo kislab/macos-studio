@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.8.11</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.11 — DFU und Wiederherstellung getrennt erkennen</h3>
-<ul><li><b>DFU oder Wiederherstellung:</b> iPhone &amp; iPad › Gerät zeigt jetzt zuverlässig, in welchem Modus ein Gerät ist. Ein Gerät im DFU-Modus erschien bisher teils als „Wiederherstellung“.</li><li>Die USB-Seriennummer wird auch unter dem Namen neuerer macOS-Versionen gelesen; das Gerät wird über ECID, USB-Anschluss oder – wenn es das einzige ist – direkt zugeordnet.</li><li>Ist eine Zuordnung nicht möglich, steht dort ehrlich „Wiederherstellung oder DFU“ statt eines falschen Modus.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 61.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.11 — DFU and recovery told apart</h3>
-<ul><li><b>DFU or recovery:</b> iPhone &amp; iPad › Device now reliably shows which mode a device is in. A device in DFU mode could previously appear as “Recovery”.</li><li>The USB serial number is also read under the name newer macOS versions use; the device is matched by ECID, USB port or – if it is the only one – directly.</li><li>If no match is possible, it shows “Recovery or DFU” instead of a wrong mode.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 61.</p>]]></description>
-      <sparkle:version>61</sparkle:version>
-      <sparkle:shortVersionString>1.8.11</sparkle:shortVersionString>
+      <title>OS Studio 1.8.12</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.12 — Basel Begleitschein 1.4.0 mit Standorten</h3>
+<ul><li><b>Standorte:</b> In den Einstellungen der Erweiterung „Basel Begleitschein“ lassen sich Standorte mit Firma, Adresse, Telefon und Land anlegen, bearbeiten und entfernen.</li><li><b>Im Popup wählen:</b> Der gewählte Standort erscheint in Feld 1 des Basel-Dokuments; die Auswahl wird gemerkt. Erlangen bleibt voreingestellt.</li><li>Zum Übernehmen unter Extras › Chrome auf <b>Ordner aktualisieren</b> klicken und in <code>chrome://extensions</code> bei der Erweiterung auf ↻ klicken. Personen und Unterschriften bleiben erhalten.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 62.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.8.12 — Basel Begleitschein 1.4.0 with locations</h3>
+<ul><li><b>Locations:</b> The “Basel Begleitschein” extension settings can now add, edit and remove store locations with company, address, phone and country.</li><li><b>Pick in the popup:</b> The chosen location appears in field 1 of the Basel document; the choice is remembered. Erlangen stays the default.</li><li>To apply, click <b>Update Folder</b> under Extras › Chrome and click ↻ on the extension in <code>chrome://extensions</code>. People and signatures are kept.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 62.</p>]]></description>
+      <sparkle:version>62</sparkle:version>
+      <sparkle:shortVersionString>1.8.12</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.8.11/OS-Studio-1.8.11-Universal.zip" sparkle:edSignature="iro++lWpeEC4/2sOkPp3TiimsxxjO0MzujdDxC/swsPfHjwaGHFXTduYEDszIrRC5KLaqPBaruEwmN6EVo8tCA==" length="6562841" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.8.12/OS-Studio-1.8.12-Universal.zip" sparkle:edSignature="dKJEmiv+q5dg+BTSmITR134znhtWE300phbyyauGJxBAvLL6fxIOcUEgryf20dyP146UCuTI9C0JtJQNhTgRAQ==" length="6564900" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: YgyIoeK1QIIZqJcUyigFvtcT57xXCL/tYNp4arO3jz8N6dkWioK8RIbbtYusrTdf07iZVo3jTJbf2O/f0iDPAQ==
-length: 2543
+edSignature: cytdFzxF7olD6pylSGR0dE+7F+BGGjGeVjtYU4KbscG2EEJfND6K4pV3HIBIbZKAfQH1YHB+qwvaL38PSpmACw==
+length: 2641
 -->
