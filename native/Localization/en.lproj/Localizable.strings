@@ -177,7 +177,6 @@
 "Warte auf ein iPhone oder iPad – per USB anstecken, gern direkt im DFU- oder Wiederherstellungsmodus." = "Waiting for an iPhone or iPad – connect it via USB, directly in DFU or recovery mode if you like.";
 "Über Hub/Dock angeschlossen. Flashen klappt, kann aber länger dauern: Die App wartet länger auf das Gerät und versucht es bei Verbindungsabbruch automatisch bis zu dreimal. Klappt es dann nicht, direkt am Mac anschließen." = "Connected through a hub/dock. Flashing works but may take longer: the app waits longer for the device and retries automatically up to three times if the connection drops. If it still fails, connect it directly to the Mac.";
 "Steckt im Wiederherstellungs-System fest (z. B. nach einem Abbruch). Gerät in den DFU-Modus bringen (Extras) – am besten direkt am Mac – und erneut flashen." = "Stuck in the restore system (e.g. after a cancelled restore). Put the device into DFU mode (Extras) – ideally directly on the Mac – and flash again.";
-"Läuft normal: Flashen geht nur, wenn das Gerät entsperrt ist und diesem Mac vertraut. Sonst unten „Aktivieren“ für den Wiederherstellungsmodus." = "Running normally: flashing only works when the device is unlocked and trusts this Mac. Otherwise use “Activate” below for recovery mode.";
 "Apple-Firmwareliste wird geladen …" = "Loading Apple’s firmware list …";
 "Apple-Firmwareliste nicht geladen." = "Apple’s firmware list not loaded.";
 "Modell unbekannt – Gerät kurz ab- und wieder anstecken." = "Model unknown – unplug the device briefly and plug it in again.";
@@ -191,7 +190,6 @@
 "Löscht das Gerät und installiert die geladene Firmware – nach Rückfrage" = "Erases the device and installs the downloaded firmware – after confirmation";
 "Firmware laden" = "Download Firmware";
 "Lädt nur die Firmware und prüft sie – am Gerät wird nichts verändert" = "Only downloads and checks the firmware – nothing on the device changes";
-"Nur im Wiederherstellungs- oder DFU-Modus" = "Only in recovery or DFU mode";
 "System neu installieren, Daten bleiben erhalten (Apple: „Revive“)" = "Reinstall the system, keep data (Apple: “Revive”)";
 "Andere Version …" = "Other Version …";
 "Eine bestimmte IPSW-Datei im Flasher wählen" = "Choose a specific IPSW file in the flasher";
@@ -732,3 +730,7 @@
 "USB-Ziel auswählen" = "Choose USB target";
 "Katalog" = "Catalog";
 "Lade Katalog …" = "Loading catalog …";
+"Daten bleiben erhalten" = "Data is kept";
+"Läuft normal: Flashen geht nur, wenn das Gerät entsperrt ist und diesem Mac vertraut. „Reparieren – Daten bleiben erhalten“ erscheint, sobald das Gerät im Wiederherstellungsmodus ist (unten „Aktivieren“)." = "Running normally: flashing only works when the device is unlocked and trusts this Mac. “Repair – data is kept” appears as soon as the device is in recovery mode (use “Activate” below).";
+"Reparieren – Daten bleiben erhalten" = "Repair – data is kept";
+"Wie „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Immer zuerst versuchen – Flashen löscht dagegen alles." = "Like “Revive” in Apple Configurator: the system is reinstalled, photos, apps and data stay on the device. Always try this first – flashing erases everything.";

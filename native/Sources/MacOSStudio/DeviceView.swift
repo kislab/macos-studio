@@ -55,7 +55,7 @@ struct DeviceView: View {
             }
         }
         .confirmationDialog("Gerät reparieren?", isPresented: Binding(get: { store.confirmRevive != nil }, set: { if !$0 { store.confirmRevive = nil } }), titleVisibility: .visible) {
-            Button("Reparieren") {
+            Button("Reparieren – Daten bleiben erhalten") {
                 if let device = store.confirmRevive { Task { await store.repair(device, .revive, studio: studio) } }
                 store.confirmRevive = nil
             }
@@ -158,6 +158,7 @@ struct DeviceView: View {
                 }
                 Spacer()
             }
+            if mode != .normal { repairPanel(device, idle: idle) }
             // Firmware for exactly this model
             HStack(spacing: 10) {
                 Image(systemName: "shippingbox").foregroundStyle(.secondary)
@@ -200,9 +201,6 @@ struct DeviceView: View {
                     .buttonStyle(.borderedProminent).controlSize(.large).disabled(item == nil || !idle)
                     .help("Lädt nur die Firmware und prüft sie – am Gerät wird nichts verändert")
                 }
-                Button("Reparieren", systemImage: "wrench.and.screwdriver") { store.confirmRevive = device }
-                    .controlSize(.large).disabled(mode == .normal || !idle)
-                    .help(mode == .normal ? "Nur im Wiederherstellungs- oder DFU-Modus" : "System neu installieren, Daten bleiben erhalten (Apple: „Revive“)")
                 Spacer()
                 Button("Andere Version …") {
                     store.selected = device.ecid
@@ -220,11 +218,32 @@ struct DeviceView: View {
                     .font(.caption).foregroundStyle(.orange)
             }
             if mode == .normal {
-                Label("Läuft normal: Flashen geht nur, wenn das Gerät entsperrt ist und diesem Mac vertraut. Sonst unten „Aktivieren“ für den Wiederherstellungsmodus.", systemImage: "info.circle")
+                Label("Läuft normal: Flashen geht nur, wenn das Gerät entsperrt ist und diesem Mac vertraut. „Reparieren – Daten bleiben erhalten“ erscheint, sobald das Gerät im Wiederherstellungsmodus ist (unten „Aktivieren“).", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(14).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Apple Configurator's "Revive": reinstalls the system and keeps photos, apps and data. Shown first for a device
+    /// in recovery or DFU mode, so it is tried before anything that erases.
+    private func repairPanel(_ device: FlashDevice, idle: Bool) -> some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: "wrench.and.screwdriver", color: .green, size: 38)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("Reparieren").font(.headline)
+                    StatusBadge(text: String(localized: "Daten bleiben erhalten"), color: .green)
+                }
+                Text("Wie „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Immer zuerst versuchen – Flashen löscht dagegen alles.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Reparieren", systemImage: "wrench.and.screwdriver") { store.confirmRevive = device }
+                .buttonStyle(.borderedProminent).tint(.green).controlSize(.large).disabled(!idle)
+                .help("System neu installieren, Daten bleiben erhalten (Apple: „Revive“)")
+        }
+        .padding(12).card(radius: 12, tint: .green)
     }
 
     private func badge(_ mode: Mode) -> some View {

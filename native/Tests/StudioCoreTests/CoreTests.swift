@@ -43,6 +43,10 @@ final class CoreTests {
         XCTAssertTrue(CfgUtil.isRetryable("Operation \"restore\" failed on 1 devices."))
         XCTAssertFalse(CfgUtil.isRetryable("restore failed: error 3194"))
         XCTAssertNil(CfgUtil.repairArguments(ecid: "0x1; reboot", .revive))
+        // "Reparieren" must keep the data: never a deleting cfgutil command and never an IPSW restore.
+        let revive = CfgUtil.repairArguments(ecid: "0xABC", .revive) ?? []
+        XCTAssertTrue(revive.contains("revive"))
+        XCTAssertTrue(Set(revive).isDisjoint(with: ["restore", "update", "erase", "erase-content", "prepare", "-I", "--ipsw"]))
         XCTAssertTrue(CfgUtil.sameECID(cfgutil: "0x1A2B3C4D5E6F70", usbHex: "001A2B3C4D5E6F70"))
         XCTAssertTrue(CfgUtil.sameECID(cfgutil: "4096", usbHex: "1000"))
         // Real iPad Air (M1) in DFU: cfgutil list vs. iBoot USB serial

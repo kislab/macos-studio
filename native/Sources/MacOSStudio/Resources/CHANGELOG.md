@@ -1,3 +1,7 @@
+Version 1.9.1
+
+• iPhone & iPad › Gerät: „Reparieren – Daten bleiben erhalten“ steht jetzt groß und grün ganz oben, sobald ein Gerät im Wiederherstellungs- oder DFU-Modus ist. Es entspricht „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Erst wenn das nicht hilft, flashen (löscht alles).
+
 Version 1.9.0
 
 • Neues Design: Startseite „Übersicht“ mit diesem Mac, angeschlossenem iPhone/iPad (DFU, Wiederherstellung oder normal), USB-Sticks und dem laufenden Vorgang auf einen Blick – dazu Schnellaktionen für die häufigsten Aufgaben.
