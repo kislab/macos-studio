@@ -5,6 +5,8 @@ import StudioCore
 /// iPhone & iPad: lists the current IPSW restore images from Apple's device software list and downloads
 /// them to ~/Downloads. Download only – nothing is written to a device.
 @MainActor final class FirmwareStore: ObservableObject {
+    /// One store for the window and the menu bar, so a download keeps its state when the window is closed.
+    static let shared = FirmwareStore()
     /// Redraw device names once new devices were learned (DeviceDiscoveryStore).
     private var learnedObserver: NSObjectProtocol?
     init() {
@@ -13,6 +15,14 @@ import StudioCore
         }
     }
     @Published var items: [Firmware] = []
+    /// "identifier|build" → still signed by Apple (from ipsw.me); empty until loaded or when switched off.
+    @Published private(set) var signing: [String: Bool] = [:]
+    @Published var checkSigning = UserDefaults.standard.object(forKey: AppSettings.signingKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(checkSigning, forKey: AppSettings.signingKey)
+            if checkSigning { Task { await loadSigning() } } else { signing = [:] }
+        }
+    }
     @Published var query = ""
     @Published var loading = false
     @Published var status = String(localized: "Apple-Liste noch nicht geladen")
@@ -169,11 +179,32 @@ import StudioCore
             let (parsed, sums) = await Task.detached(priority: .userInitiated) { (FirmwareCatalog.parse(plain), FirmwareCatalog.checksums(plain)) }.value
             guard !parsed.isEmpty else { throw failure(String(localized: "Apple-Liste enthält keine Firmware.")) }
             items = parsed; checksums = sums
+            Task { await loadSigning() }
             status = "\(parsed.count) aktuelle Firmware-Dateien · direkt von Apple (updates.cdn-apple.com)"
         } catch {
             status = String(localized: "Liste konnte nicht geladen werden")
             if !quiet { self.error = error.localizedDescription }
         }
+    }
+
+    /// nil = unknown (not checked, offline or not in the list).
+    func signed(_ item: Firmware) -> Bool? {
+        SigningStatus.status(devices: item.devices, build: item.build, in: signing)
+    }
+
+    /// Asks ipsw.me once per iOS version in the list whether Apple still signs it. Only the version number is sent.
+    func loadSigning() async {
+        guard checkSigning else { return }
+        var result: [String: Bool] = [:]
+        for version in Set(items.map(\.version)).sorted() {
+            guard let url = SigningStatus.url(version: version) else { continue }
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            request.setValue("OS Studio", forHTTPHeaderField: "User-Agent")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            result.merge(SigningStatus.parse(data)) { _, new in new }
+        }
+        if checkSigning { signing = result }
     }
 
     func start(_ item: Firmware, studio: StudioModel) async {
@@ -343,8 +374,11 @@ struct FirmwareView: View {
                 FirmwareArtwork(item: item, photo: photos.image(for: item.devices.last ?? ""))
                     .frame(width: 84, height: 58).id(photos.revision)
                 Spacer(minLength: 4)
-                if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
-                else if isActive, let value = store.progress { StatusBadge(text: "\(Int(value)) %", color: .blue) }
+                VStack(alignment: .trailing, spacing: 4) {
+                    if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
+                    else if isActive, let value = store.progress { StatusBadge(text: "\(Int(value)) %", color: .blue) }
+                    SigningBadge(signed: store.signed(item))
+                }
             }
             Text(item.deviceNames.first ?? item.fileName).font(.headline).lineLimit(1)
                 .help(item.deviceNames.joined(separator: "\n"))
@@ -528,5 +562,17 @@ struct FirmwareArtwork: View {
         }
         .shadow(color: .black.opacity(0.18), radius: 3, y: 1.5)
         .accessibilityLabel("\(item.deviceNames.first ?? "Gerät") Firmware-Symbol")
+    }
+}
+
+/// "Signiert" (green) or "Nicht signiert" (red): whether Apple still lets devices install this firmware.
+struct SigningBadge: View {
+    let signed: Bool?
+    var body: some View {
+        if let signed {
+            StatusBadge(text: signed ? String(localized: "Signiert") : String(localized: "Nicht signiert"), color: signed ? .green : .red)
+                .help(signed ? String(localized: "Apple signiert diese Version noch – sie lässt sich installieren.")
+                             : String(localized: "Apple signiert diese Version nicht mehr – das Gerät würde sie ablehnen."))
+        }
     }
 }

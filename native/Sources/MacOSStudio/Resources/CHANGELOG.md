@@ -1,3 +1,13 @@
+Version 1.11.0
+
+• Firmware: Jede Firmware zeigt jetzt „Signiert“ oder „Nicht signiert“ – also ob Apple sie noch zur Installation freigibt. Die Angabe kommt von ipsw.me (nur die iOS-Versionsnummer wird abgefragt) und lässt sich in den Einstellungen abschalten.
+
+• Gerät: Neue Karte „Geräte-Infos“ mit Akku, Speicher, iOS-Version, Seriennummer und ob „Wo ist?“ aktiv ist (dann fragt das Gerät nach dem Flashen nach der Apple-ID). Erscheint, sobald das Gerät entsperrt ist und diesem Mac vertraut.
+
+• Neues Symbol in der Menüleiste: laufende Vorgänge mit Fortschritt und angeschlossene Geräte, auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters weiter. Abschaltbar unter Einstellungen › Allgemein.
+
+• Behoben: Die Prozentanzeige bei „USB erstellen“ und in der Übersicht zeigte falsche Werte.
+
 Version 1.10.0
 
 • Alle Bereiche neu gestaltet: Installer lokal mit Kacheln und Speicheranzeige, Mac suchen mit großer Suche, Filtern und grüner macOS-Zeitleiste pro Modell, USB erstellen in drei Spalten mit Fortschrittsring.

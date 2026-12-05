@@ -139,6 +139,7 @@ struct DeviceView: View {
         let idle = !store.running && store.pendingFlash == nil && !firmware.downloading && !studio.busy && !studio.loading
         return VStack(alignment: .leading, spacing: 14) {
             deviceHero(device, mode: mode)
+            if mode == .normal, let info = monitor.devices.first(where: { $0.id == device.udid }) { infoCard(info) }
             HStack(alignment: .top, spacing: 14) {
                 repairCard(device, mode: mode, idle: idle)
                 flashCard(device, item: item, downloaded: downloaded, idle: idle)
@@ -152,6 +153,70 @@ struct DeviceView: View {
                     .font(.caption).foregroundStyle(.orange)
             }
         }
+    }
+
+    /// Battery, storage, version, serial and Find My of a trusted device in normal mode.
+    @ViewBuilder private func infoCard(_ info: DeviceMonitor.Device) -> some View {
+        if let details = info.details {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    CardTitle(String(localized: "Geräte-Infos"), symbol: "info.circle")
+                    Spacer()
+                    Text("Stand \(details.read.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                    Button { Task { await monitor.refreshDetails(info.id) } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).help("Werte neu vom Gerät lesen").disabled(monitor.working)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], alignment: .leading, spacing: 10) {
+                    if let battery = details.battery {
+                        fact("battery.75percent", String(localized: "Akku"), "\(battery) %" + (details.charging == true ? " · " + String(localized: "lädt") : ""),
+                             color: battery <= 20 ? .red : .green, progress: Double(battery) / 100)
+                    }
+                    if let total = details.totalBytes, total > 0 {
+                        let free = details.freeBytes ?? 0
+                        fact("internaldrive", String(localized: "Speicher"),
+                             String(localized: "\(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) frei von \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"),
+                             color: .indigo, progress: Double(total - free) / Double(total))
+                    }
+                    fact("iphone.gen3", info.productType.hasPrefix("iPad") ? "iPadOS" : "iOS",
+                         [info.version, details.build.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), color: .blue)
+                    if let serial = details.serial {
+                        fact("number", String(localized: "Seriennummer"), serial, color: .secondary, selectable: true)
+                    }
+                    if let findMy = details.findMy {
+                        fact("location.fill", String(localized: "„Wo ist?“"), findMy ? String(localized: "An") : String(localized: "Aus"),
+                             color: findMy ? .orange : .green,
+                             help: findMy ? String(localized: "Nach dem Flashen fragt das Gerät nach der Apple-ID des Besitzers (Aktivierungssperre).")
+                                          : String(localized: "Keine Aktivierungssperre nach dem Flashen."))
+                    }
+                    if let activation = details.activation, activation != "Activated" {
+                        fact("lock.open", String(localized: "Aktivierung"), activation == "Unactivated" ? String(localized: "Nicht aktiviert") : activation, color: .orange)
+                    }
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+        } else {
+            Label("Gerät entsperren und auf „Vertrauen“ tippen – dann erscheinen hier Akku, Speicher, Seriennummer und „Wo ist?“.", systemImage: "lock.iphone")
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        }
+    }
+
+    private func fact(_ symbol: String, _ title: String, _ value: String, color: Color, progress: Double? = nil,
+                      selectable: Bool = false, help: String? = nil) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            IconTile(symbol: symbol, color: color, size: 32)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                Group {
+                    if selectable { Text(verbatim: value).textSelection(.enabled) } else { Text(verbatim: value) }
+                }
+                .font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                if let progress { ProgressView(value: min(max(progress, 0), 1)).tint(color).controlSize(.small) }
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .help(help ?? "")
     }
 
     /// Big device card: photo, name, mode badge and a three-part bar Normal · Wiederherstellung · DFU.
@@ -236,7 +301,10 @@ struct DeviceView: View {
                 StatusBadge(text: String(localized: "löscht alles"), color: .red)
             }
             if let item {
-                Text("\(item.platform) \(item.version) (\(item.build))").font(.callout.weight(.medium))
+                HStack(spacing: 8) {
+                    Text("\(item.platform) \(item.version) (\(item.build))").font(.callout.weight(.medium))
+                    SigningBadge(signed: firmware.signed(item))
+                }
                 Label(downloaded ? String(localized: "Geladen und bereit") : String(localized: "Noch nicht geladen – zuerst „Firmware laden“"),
                       systemImage: downloaded ? "checkmark.circle.fill" : "arrow.down.circle")
                     .font(.caption).foregroundStyle(downloaded ? .green : .secondary)

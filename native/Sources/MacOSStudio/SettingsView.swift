@@ -6,9 +6,11 @@ enum AppSettings {
     static let otherMacsKey = "showCatalogOnlyInstallers"
     static let photosKey = "loadDevicePhotos"
     static let discoveryKey = "discoverNewDevices"
+    static let signingKey = "checkFirmwareSigning"
+    static let menuBarKey = "showMenuBarExtra"
     /// Preferences "Alle Einstellungen zurücksetzen" removes. Update bookkeeping stays.
     static let resettable = ["selectedTargetMac", "macCategoryFilter", "macYearFilter", "firmwareFolder",
-                             showChangelogKey, otherMacsKey, photosKey, discoveryKey]
+                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey]
 }
 
 @MainActor final class SettingsState: ObservableObject {
@@ -24,6 +26,7 @@ struct SettingsView: View {
     @ObservedObject var photos: DevicePhotoStore
     @ObservedObject var discovery: DeviceDiscoveryStore
     @StateObject private var state = SettingsState()
+    @AppStorage(AppSettings.menuBarKey) private var showMenuBar = true
 
     private var showChangelog: Binding<Bool> {
         Binding(get: { UserDefaults.standard.object(forKey: AppSettings.showChangelogKey) as? Bool ?? true },
@@ -78,12 +81,13 @@ struct SettingsView: View {
         model.selectedMac = ""
         firmware.resetFolder()
         if !photos.enabled { photos.enabled = true }
+        if !firmware.checkSigning { firmware.checkSigning = true }
         UserDefaults.standard.removeObject(forKey: "selectedTargetMac")
         state.notice = String(localized: "Alle Einstellungen wurden zurückgesetzt.")
     }
 
     private var categories: [(String, String)] {
-        [(String(localized: "Updates"), "arrow.triangle.2.circlepath"),
+        [(String(localized: "Allgemein"), "gearshape"),
          (String(localized: "macOS-Installer"), "arrow.down.circle"),
          (String(localized: "iPhone & iPad"), "iphone"),
          (String(localized: "Neue Geräte"), "sparkle.magnifyingglass"),
@@ -119,75 +123,82 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var updatesSection: some View {
-                Toggle("Automatisch nach Updates suchen", isOn: Binding(get: { updates.automaticChecks }, set: { updates.automaticChecks = $0 }))
-                Toggle("Neuigkeiten nach einem Update anzeigen", isOn: showChangelog)
-                HStack {
-                    Text("Installierte Version: \(version)").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Jetzt nach Updates suchen") { updates.check() }.disabled(!updates.canCheck || model.busy)
-                }
+        Toggle("Symbol in der Menüleiste anzeigen", isOn: $showMenuBar)
+        Text("Zeigt laufende Vorgänge mit Fortschritt und angeschlossene Geräte – auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters in der Menüleiste weiter.")
+            .font(.caption).foregroundStyle(.secondary)
+        Divider()
+        Toggle("Automatisch nach Updates suchen", isOn: Binding(get: { updates.automaticChecks }, set: { updates.automaticChecks = $0 }))
+        Toggle("Neuigkeiten nach einem Update anzeigen", isOn: showChangelog)
+        HStack {
+            Text("Installierte Version: \(version)").foregroundStyle(.secondary)
+            Spacer()
+            Button("Jetzt nach Updates suchen") { updates.check() }.disabled(!updates.canCheck || model.busy)
+        }
     }
 
     @ViewBuilder private var installerSection: some View {
-                Toggle("Installer für andere Macs anzeigen", isOn: $model.showOtherMacInstallers)
-                Text("Zeigt auch macOS-Versionen, die dieser Mac selbst nicht installieren kann – z. B. für USB-Sticks anderer Macs.")
-                    .font(.caption).foregroundStyle(.secondary)
+        Toggle("Installer für andere Macs anzeigen", isOn: $model.showOtherMacInstallers)
+        Text("Zeigt auch macOS-Versionen, die dieser Mac selbst nicht installieren kann – z. B. für USB-Sticks anderer Macs.")
+            .font(.caption).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var deviceSection: some View {
-                HStack {
-                    Text("Speicherort für Firmware").fontWeight(.medium)
-                    Spacer()
-                    Text(firmware.usesDownloads ? "Downloads" : firmware.folder.path)
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Button("Ändern …") { firmware.chooseFolder() }.disabled(firmware.downloading)
-                    if !firmware.usesDownloads { Button("Downloads verwenden") { firmware.resetFolder() }.disabled(firmware.downloading) }
-                }
-                Toggle("Gerätefotos von Apple laden", isOn: $photos.enabled)
-                HStack {
-                    Text("Fotos werden beim Start von Apples Support-Seiten geladen und auf diesem Mac zwischengespeichert (\(ByteCountFormatter.string(fromByteCount: photos.cacheBytes, countStyle: .file))).")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Zwischenspeicher leeren") { photos.clearCache(); state.notice = String(localized: "Gerätefotos gelöscht.") + (photos.enabled ? String(localized: " Sie werden neu von Apple geladen.") : "") }
-                }
+        HStack {
+            Text("Speicherort für Firmware").fontWeight(.medium)
+            Spacer()
+            Text(firmware.usesDownloads ? "Downloads" : firmware.folder.path)
+                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Button("Ändern …") { firmware.chooseFolder() }.disabled(firmware.downloading)
+            if !firmware.usesDownloads { Button("Downloads verwenden") { firmware.resetFolder() }.disabled(firmware.downloading) }
+        }
+        Toggle("Signatur-Status der Firmware anzeigen", isOn: $firmware.checkSigning)
+        Text("Zeigt bei jeder Firmware, ob Apple sie noch signiert. Die Angabe kommt von ipsw.me; dabei wird nur die iOS-Versionsnummer abgefragt.")
+            .font(.caption).foregroundStyle(.secondary)
+        Toggle("Gerätefotos von Apple laden", isOn: $photos.enabled)
+        HStack {
+            Text("Fotos werden beim Start von Apples Support-Seiten geladen und auf diesem Mac zwischengespeichert (\(ByteCountFormatter.string(fromByteCount: photos.cacheBytes, countStyle: .file))).")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("Zwischenspeicher leeren") { photos.clearCache(); state.notice = String(localized: "Gerätefotos gelöscht.") + (photos.enabled ? String(localized: " Sie werden neu von Apple geladen.") : "") }
+        }
     }
 
     @ViewBuilder private var discoverySection: some View {
-                Toggle("Neue iPhones, iPads und Macs automatisch erkennen", isOn: $discovery.enabled)
-                Text("Gleicht einmal täglich Apples Geräte- und macOS-Listen mit der eingebauten Datenbank ab. Nur für unbekannte Modellkennungen werden Name und Daten bei AppleDB (appledb.dev) nachgeschlagen; es werden keine Daten über diesen Mac gesendet.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("Damit die Installer-Liste zeigt, für welche Macs ein Build ist, lädt die App außerdem höchstens einmal pro Woche AppleDBs allgemeine Geräteliste.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Group {
-                        if discovery.running { Text("Wird geprüft …") }
-                        else if let error = discovery.lastError { Text(error) }
-                        else if let date = discovery.lastChecked {
-                            Text("Zuletzt geprüft: \(date.formatted(date: .abbreviated, time: .shortened)) · \(discovery.discoveredNames.count) automatisch erkannt")
-                        } else { Text("Noch nicht geprüft") }
-                    }.font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Jetzt prüfen") { Task { await model.refreshDevices(force: true) } }
-                        .disabled(!discovery.enabled || discovery.running)
-                }
-                if !discovery.discoveredNames.isEmpty {
-                    Text(discovery.discoveredNames.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
+        Toggle("Neue iPhones, iPads und Macs automatisch erkennen", isOn: $discovery.enabled)
+        Text("Gleicht einmal täglich Apples Geräte- und macOS-Listen mit der eingebauten Datenbank ab. Nur für unbekannte Modellkennungen werden Name und Daten bei AppleDB (appledb.dev) nachgeschlagen; es werden keine Daten über diesen Mac gesendet.")
+            .font(.caption).foregroundStyle(.secondary)
+        Text("Damit die Installer-Liste zeigt, für welche Macs ein Build ist, lädt die App außerdem höchstens einmal pro Woche AppleDBs allgemeine Geräteliste.")
+            .font(.caption).foregroundStyle(.secondary)
+        HStack {
+            Group {
+                if discovery.running { Text("Wird geprüft …") }
+                else if let error = discovery.lastError { Text(error) }
+                else if let date = discovery.lastChecked {
+                    Text("Zuletzt geprüft: \(date.formatted(date: .abbreviated, time: .shortened)) · \(discovery.discoveredNames.count) automatisch erkannt")
+                } else { Text("Noch nicht geprüft") }
+            }.font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("Jetzt prüfen") { Task { await model.refreshDevices(force: true) } }
+                .disabled(!discovery.enabled || discovery.running)
+        }
+        if !discovery.discoveredNames.isEmpty {
+            Text(discovery.discoveredNames.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
     }
 
     @ViewBuilder private var diagnosisSection: some View {
-                HStack {
-                    Text("Fehlerbericht mit App-Infos und dem letzten Protokoll als Textdatei sichern.").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Diagnose exportieren …") { model.exportDiagnostics() }
-                }
+        HStack {
+            Text("Fehlerbericht mit App-Infos und dem letzten Protokoll als Textdatei sichern.").foregroundStyle(.secondary)
+            Spacer()
+            Button("Diagnose exportieren …") { model.exportDiagnostics() }
+        }
     }
 
     @ViewBuilder private var resetSection: some View {
-                HStack {
-                    Text("Ziel-Mac, Filter, Speicherort und alle Schalter auf Standard setzen.").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Alle Einstellungen zurücksetzen", role: .destructive) { state.confirmReset = true }
-                }
+        HStack {
+            Text("Ziel-Mac, Filter, Speicherort und alle Schalter auf Standard setzen.").foregroundStyle(.secondary)
+            Spacer()
+            Button("Alle Einstellungen zurücksetzen", role: .destructive) { state.confirmReset = true }
+        }
     }
 }

@@ -97,12 +97,12 @@ struct HomeView: View {
 
     private var taskTile: some View {
         let running = !model.activeTitle.isEmpty
-        let percent = model.progress.map { Int(($0 * 100).rounded()) }
+        let percent = model.progress.map { Int($0.rounded()) }
         return tile("arrow.down.circle", String(localized: "Vorgang"),
                     badge: running ? (String(localized: "Läuft"), .blue) : nil,
                     title: running ? model.activeTitle + (percent.map { " · \($0) %" } ?? "") : String(localized: "Nichts läuft"),
                     detail: running ? model.status : String(localized: "\(model.localItems.count) Installer auf diesem Mac"),
-                    progress: running ? model.progress : nil) { open(running ? .download : .local) }
+                    progress: running ? model.progress.map { $0 / 100 } : nil) { open(running ? .download : .local) }
     }
 
     private func tile(_ symbol: String, _ caption: String, badge: (String, Color)?, title: String, detail: String,

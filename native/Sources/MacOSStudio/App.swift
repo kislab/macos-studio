@@ -16,8 +16,9 @@ struct MacOSStudioApp: App {
     @StateObject private var model = StudioModel()
     @StateObject private var updates = AppUpdates()
     @StateObject private var startup = StartupState()
+    @AppStorage(AppSettings.menuBarKey) private var showMenuBar = true
     var body: some Scene {
-        WindowGroup("OS Studio") {
+        WindowGroup("OS Studio", id: "main") {
             Group {
                 if startup.starting {
                     SplashView(startup: startup).transition(.opacity)
@@ -78,6 +79,12 @@ struct MacOSStudioApp: App {
                 Button("Diagnose exportieren …") { model.exportDiagnostics() }
             }
         }
+        MenuBarExtra(isInserted: $showMenuBar) {
+            MenuBarContent(model: model)
+        } label: {
+            MenuBarLabel(model: model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -97,10 +104,12 @@ struct MacOSStudioApp: App {
         alert.runModal()
         return .terminateCancel
     }
+    /// With the menu bar symbol on, closing the window keeps OS Studio (and a running task) going in the menu bar.
+    private var keepsRunning: Bool { UserDefaults.standard.object(forKey: AppSettings.menuBarKey) as? Bool ?? true }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        applicationShouldTerminate(NSApp) == .terminateNow
+        keepsRunning || applicationShouldTerminate(NSApp) == .terminateNow
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !keepsRunning }
 }
 
 @MainActor final class ViewState: ObservableObject {
@@ -126,8 +135,8 @@ struct StudioView: View {
     @ObservedObject var updates: AppUpdates
     @ObservedObject var model: StudioModel
     @StateObject private var ui = ViewState()
-    @StateObject private var firmware = FirmwareStore()
-    @StateObject private var flasher = FlasherStore()
+    @StateObject private var firmware = FirmwareStore.shared
+    @StateObject private var flasher = FlasherStore.shared
     @StateObject private var photos = DevicePhotoStore()
     @StateObject private var monitor = DeviceMonitor.shared
     var body: some View {
@@ -724,9 +733,9 @@ struct StudioView: View {
                     stepBadge(3, String(localized: "Erstellen"), done: false, active: model.canFlash).frame(maxWidth: .infinity, alignment: .leading)
                     ZStack {
                         Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 10)
-                        Circle().trim(from: 0, to: model.flashing ? (model.progress ?? 0) : 0)
+                        Circle().trim(from: 0, to: model.flashing ? min(1, (model.progress ?? 0) / 100) : 0)
                             .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
-                        Text(model.flashing ? (model.progress.map { "\(Int(($0 * 100).rounded())) %" } ?? "…") : "0 %").font(.title2.bold()).monospacedDigit()
+                        Text(model.flashing ? (model.progress.map { "\(Int($0.rounded())) %" } ?? "…") : "0 %").font(.title2.bold()).monospacedDigit()
                     }
                     .frame(width: 104, height: 104)
                     Button("Stick erstellen", systemImage: "externaldrive.badge.plus") { ui.confirmErase = true }

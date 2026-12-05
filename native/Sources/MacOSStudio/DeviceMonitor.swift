@@ -11,7 +11,25 @@ import StudioCore
         var productType: String
         var version: String
         var paired: Bool
+        /// Read while trusted (paired and unlocked); nil otherwise.
+        var details: Details? = nil
         var modelName: String { DeviceNames.name(for: productType) }
+    }
+    /// Extra facts shown on "Gerät": battery, storage, serial and Find My.
+    struct Details: Equatable {
+        var serial: String?
+        var build: String?
+        var battery: Int?
+        var charging: Bool?
+        var totalBytes: Int64?
+        var freeBytes: Int64?
+        var findMy: Bool?
+        var activation: String?
+        var read = Date()
+        static func == (a: Details, b: Details) -> Bool {
+            a.serial == b.serial && a.build == b.build && a.battery == b.battery && a.charging == b.charging
+                && a.totalBytes == b.totalBytes && a.freeBytes == b.freeBytes && a.findMy == b.findMy && a.activation == b.activation
+        }
     }
     struct USBDevice: Identifiable, Equatable {
         let id: String
@@ -135,6 +153,7 @@ import StudioCore
                     entry.name = md.string(device, "DeviceName") ?? entry.name
                     entry.productType = md.string(device, "ProductType") ?? ""
                     entry.version = md.string(device, "ProductVersion") ?? ""
+                    entry.details = DeviceMonitor.readDetails(md, device)
                     _ = md.stopSession(device)
                 } else {
                     entry.productType = md.string(device, "ProductType") ?? ""
@@ -152,6 +171,39 @@ import StudioCore
             }
         }
     }
+    /// Values Apple's device service hands out in a trusted session (no personal data like phone number).
+    nonisolated static func readDetails(_ md: MobileDevice, _ device: UnsafeMutableRawPointer) -> Details {
+        func number(_ domain: String?, _ key: String) -> NSNumber? { md.value(device, domain, key) as? NSNumber }
+        var details = Details()
+        details.serial = md.string(device, "SerialNumber")
+        details.build = md.string(device, "BuildVersion")
+        details.activation = md.string(device, "ActivationState")
+        details.battery = number("com.apple.mobile.battery", "BatteryCurrentCapacity")?.intValue
+        details.charging = number("com.apple.mobile.battery", "BatteryIsCharging")?.boolValue
+        details.totalBytes = (number("com.apple.disk_usage", "TotalDiskCapacity") ?? number("com.apple.disk_usage", "TotalDataCapacity"))?.int64Value
+        details.freeBytes = number("com.apple.disk_usage", "TotalDataAvailable")?.int64Value
+        details.findMy = number("com.apple.fmip", "IsAssociated")?.boolValue
+        return details
+    }
+
+    /// Reads battery, storage and Find My again (e.g. after charging or deleting apps).
+    func refreshDetails(_ udid: String) async {
+        guard let md, let handle = handles[udid], !working, !readingOut.contains(udid) else { return }
+        readingOut.insert(udid)
+        md.retainDevice(handle)
+        let details = await Task.detached { [md] () -> Details? in
+            defer { md.releaseDevice(handle) }
+            guard md.connect(handle) == 0 else { return nil }
+            defer { _ = md.disconnect(handle) }
+            guard md.isPaired(handle) == 1, md.validatePairing(handle) == 0, md.startSession(handle) == 0 else { return nil }
+            defer { _ = md.stopSession(handle) }
+            return DeviceMonitor.readDetails(md, handle)
+        }.value
+        readingOut.remove(udid)
+        if let details, let index = devices.firstIndex(where: { $0.id == udid }) { devices[index].details = details }
+        autoCheck()
+    }
+
     fileprivate func detached(_ device: UnsafeMutableRawPointer) {
         guard let md, let udid = md.copyIdentifier(device)?.takeRetainedValue() as String? else { return }
         readingOut.remove(udid)
@@ -348,6 +400,9 @@ struct MobileDevice: @unchecked Sendable {
 
     func string(_ device: UnsafeMutableRawPointer, _ key: String) -> String? {
         copyValue(device, nil, key as CFString)?.takeRetainedValue() as? String
+    }
+    func value(_ device: UnsafeMutableRawPointer, _ domain: String?, _ key: String) -> Any? {
+        copyValue(device, domain as CFString?, key as CFString)?.takeRetainedValue()
     }
 
     static func load() -> MobileDevice? {

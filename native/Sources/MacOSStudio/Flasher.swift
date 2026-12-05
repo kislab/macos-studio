@@ -6,6 +6,7 @@ import StudioCore
 /// iPhone & iPad flasher: restores a connected device (normal, recovery or DFU mode) with a chosen IPSW
 /// through Apple Configurator's `cfgutil`. Erases the device; asks before anything is written.
 @MainActor final class FlasherStore: ObservableObject {
+    static let shared = FlasherStore()
     /// Redraw device names once new devices were learned (DeviceDiscoveryStore).
     private var learnedObserver: NSObjectProtocol?
     init() {

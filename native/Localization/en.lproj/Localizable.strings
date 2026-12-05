@@ -748,3 +748,35 @@
 "Öffnet Chrome und kopiert chrome://extensions in die Zwischenablage." = "Opens Chrome and copies chrome://extensions to the clipboard.";
 "über Hub" = "via hub";
 "…" = "…";
+
+
+/* 1.11.0 */
+"%@ frei von %@" = "%@ free of %@";
+"Akku" = "Battery";
+"Akku %lld %%" = "Battery %lld %%";
+"Aktivierung" = "Activation";
+"Allgemein" = "General";
+"An" = "On";
+"Apple signiert diese Version nicht mehr – das Gerät würde sie ablehnen." = "Apple no longer signs this version – the device would reject it.";
+"Apple signiert diese Version noch – sie lässt sich installieren." = "Apple still signs this version – it can be installed.";
+"Aus" = "Off";
+"Gerät entsperren und auf „Vertrauen“ tippen – dann erscheinen hier Akku, Speicher, Seriennummer und „Wo ist?“." = "Unlock the device and tap “Trust” – battery, storage, serial number and Find My then appear here.";
+"Geräte" = "Devices";
+"Geräte-Infos" = "Device info";
+"Kein Gerät angeschlossen" = "No device connected";
+"Keine Aktivierungssperre nach dem Flashen." = "No Activation Lock after flashing.";
+"Nach dem Flashen fragt das Gerät nach der Apple-ID des Besitzers (Aktivierungssperre)." = "After flashing, the device asks for the owner's Apple Account (Activation Lock).";
+"Nicht aktiviert" = "Not activated";
+"Nicht signiert" = "Not signed";
+"OS Studio öffnen" = "Open OS Studio";
+"Seriennummer" = "Serial number";
+"Signatur-Status der Firmware anzeigen" = "Show firmware signing status";
+"Signiert" = "Signed";
+"Stand %@" = "As of %@";
+"Symbol in der Menüleiste anzeigen" = "Show icon in the menu bar";
+"Vorgänge" = "Tasks";
+"Werte neu vom Gerät lesen" = "Read values from the device again";
+"Zeigt bei jeder Firmware, ob Apple sie noch signiert. Die Angabe kommt von ipsw.me; dabei wird nur die iOS-Versionsnummer abgefragt." = "Shows for each firmware whether Apple still signs it. The information comes from ipsw.me; only the iOS version number is sent.";
+"Zeigt laufende Vorgänge mit Fortschritt und angeschlossene Geräte – auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters in der Menüleiste weiter." = "Shows running tasks with progress and connected devices – also in DFU or recovery mode. With the icon on, OS Studio keeps running in the menu bar after the window is closed.";
+"lädt" = "charging";
+"„Wo ist?“" = "Find My";
