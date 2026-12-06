@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.13.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.13.0 — Geräte-Bericht und „Wo ist?“-Warnung</h3>
-<ul><li><b>Geräte-Bericht (PDF):</b> Modell, Seriennummer, Akku, Speicher, „Wo ist?“ und durchgeführte Arbeiten auf einem A4-Blatt – mit Platz für Unterschriften.</li><li><b>„Wo ist?“-Warnung:</b> Vor dem Löschen eines Geräts mit aktivem „Wo ist?“ erscheint ein Hinweis auf die Aktivierungssperre. „Trotzdem löschen und flashen“ ist weiterhin möglich und wird im Verlauf vermerkt.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 70.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.13.0 — Device report and Find My warning</h3>
-<ul><li><b>Device report (PDF):</b> Model, serial number, battery, storage, Find My and work done on one A4 page – with space for signatures.</li><li><b>Find My warning:</b> Before erasing a device with Find My on, a note about Activation Lock appears. “Erase and flash anyway” is still possible and is noted in the history.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 70.</p>]]></description>
-      <sparkle:version>70</sparkle:version>
-      <sparkle:shortVersionString>1.13.0</sparkle:shortVersionString>
+      <title>OS Studio 1.14.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.14.0 — Mac-Zustand, Aufträge im Bericht und Kurzanleitung</h3>
+<ul><li><b>Mac-Zustand:</b> Akku-Kapazität, Ladezyklen, SSD-Status (SMART), Speicher und Ausstattung dieses Macs – mit Mac-Bericht als PDF.</li><li><b>Kunde und Auftrag im Bericht:</b> Kunde, Auftragsnummer und Fehlerbeschreibung stehen im Geräte- und Mac-Bericht und sind im Verlauf durchsuchbar.</li><li><b>Kurzanleitung:</b> 4 Seiten zum Ausdrucken, in der App unter *Hilfe › Kurzanleitung (PDF)*.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 71.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.14.0 — Mac health, orders in reports and quick guide</h3>
+<ul><li><b>Mac health:</b> Battery capacity, charge cycles, SSD status (SMART), storage and hardware of this Mac – with a Mac report as PDF.</li><li><b>Customer and order in reports:</b> Customer, order number and problem description appear in device and Mac reports and can be searched in the history.</li><li><b>Quick guide:</b> 4 printable pages (German), in the app under *Help › Quick guide (PDF)*.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 71.</p>]]></description>
+      <sparkle:version>71</sparkle:version>
+      <sparkle:shortVersionString>1.14.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.13.0/OS-Studio-1.13.0-Universal.zip" sparkle:edSignature="rT1DbTIN24n/wAaLV1EH1yD/398e9lGVoROXP4SwSxFUgCznU3LFJSsKMx5Rn6otE/aLVZtgRmEPguIWzVIICQ==" length="7694646" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.14.0/OS-Studio-1.14.0-Universal.zip" sparkle:edSignature="DriAm1E1Rp+dLqEXMJB0TVXtb2h07n7SIFYQ6UUmd48CUG8RmDHdb+op+N0vw5mjUcLOohrpej5ZgNonTiPVDw==" length="8452063" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: NMCHj4RJ763f/za/2kaH/NqmEXyl+HG5iwCJU9ivJ2Y7UjIeSr4M0mgZ5MdqzescjIfx4aURfAvIBAcDRwU/AA==
-length: 2342
+edSignature: pq6MdRwQSG1jOkcU+U43uLS3DLFryY2ldE6D6rzzYdI/vLCRlST711oBvWzTHR0zady4g0Mn6r3hciSwD1JWCw==
+length: 2442
 -->
