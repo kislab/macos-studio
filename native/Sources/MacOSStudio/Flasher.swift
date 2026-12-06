@@ -347,7 +347,7 @@ struct FlasherView: View {
                 if !store.running { await store.refresh() }
             }
         }
-        .confirmationDialog(FindMyCheck.title(store.device.flatMap { DeviceMonitor.shared.findMy($0) }), isPresented: $store.confirm, titleVisibility: .visible) {
+        .confirmationDialog(FindMyCheck.title(store.device.flatMap { DeviceMonitor.shared.findMy($0) }, isMac: store.device.map { DeviceDiscovery.isMac($0.productType) } ?? false), isPresented: $store.confirm, titleVisibility: .visible) {
             let findMy = store.device.flatMap { DeviceMonitor.shared.findMy($0) }
             Button(findMy == true ? String(localized: "Trotzdem löschen und flashen") : String(localized: "Löschen und \(store.info?.platform ?? "iOS") \(store.info?.version ?? "") installieren"), role: .destructive) {
                 store.historyNote = FindMyCheck.historyNote(findMy)
@@ -356,7 +356,7 @@ struct FlasherView: View {
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text(verbatim: String(localized: "\(store.device?.modelName ?? "Gerät") (ECID \(store.device?.ecid ?? "–")) wird vollständig gelöscht und mit „\(store.ipsw?.lastPathComponent ?? "")“ neu installiert. Das Kabel während des Vorgangs nicht trennen.")
-                 + "\n\n" + FindMyCheck.message(store.device.flatMap { DeviceMonitor.shared.findMy($0) }))
+                 + "\n\n" + FindMyCheck.message(store.device.flatMap { DeviceMonitor.shared.findMy($0) }, isMac: store.device.map { DeviceDiscovery.isMac($0.productType) } ?? false))
         }
         .confirmationDialog("Vorgang abbrechen?", isPresented: $store.confirmCancel, titleVisibility: .visible) {
             Button("Abbrechen erzwingen", role: .destructive) { store.cancel() }

@@ -1,8 +1,10 @@
+Version 1.15.1
+
+• Aktivierungssperre bei angeschlossenen Macs: Steckt ein Mac im DFU- oder Wiederherstellungsmodus am Kabel, zeigt „Gerät“ einen Hinweis zur Aktivierungssperre – auch im Lösch-Dialog und im Geräte-Bericht. Für diesen Mac selbst wird sie nicht mehr angezeigt.
+
 Version 1.15.0
 
 • Automatische Updates: Neue Versionen werden im Hintergrund geladen, mit der Signatur geprüft und installiert, sobald kein Download, Flash- oder USB-Vorgang läuft. OS Studio startet danach kurz neu. Abschaltbar in den Einstellungen.
-
-• Aktivierungssperre beim Mac: „Mac-Zustand“ zeigt, ob die Aktivierungssperre an ist, und warnt vor dem Verkauf oder Neuaufsetzen – mit Knopf zum Apple Account. Der Status steht auch im Mac-Bericht.
 
 • Etikett drucken: „Etikett …“ unter Gerät und Mac-Zustand druckt ein kleines Etikett mit Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste – für Brother- und Dymo-Rollen, auch als PDF.
 

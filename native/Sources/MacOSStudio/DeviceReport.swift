@@ -274,6 +274,24 @@ private struct ReportPage: View {
     }
 
     private var findMyBlock: some View {
+        if DeviceDiscovery.isMac(device.productType) { return AnyView(macLockBlock) }
+        return AnyView(phoneFindMyBlock)
+    }
+
+    /// A Mac in DFU or recovery mode doesn't report Activation Lock over the cable.
+    private var macLockBlock: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: FindMyCheck.macTitle).font(.system(size: 12, weight: .semibold))
+                Text(verbatim: FindMyCheck.macShort).font(.system(size: 10)).foregroundStyle(.gray)
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var phoneFindMyBlock: some View {
         let state = details?.findMy
         let color: Color = state == true ? .orange : state == false ? .green : .gray
         let title: String = state == true ? String(localized: "„Wo ist?“ ist an – Aktivierungssperre aktiv")
@@ -347,10 +365,6 @@ private struct MacReportPage: View {
                         }
                     }
                 }
-            }
-            if let lock = health.activationLock {
-                statusBox(lock ? "lock.fill" : "lock.open", lock ? .orange : .green,
-                          MacHealthView.lockTitle(lock), MacHealthView.lockDetail(lock))
             }
             if health.hasBattery {
                 let ok = health.batteryOK

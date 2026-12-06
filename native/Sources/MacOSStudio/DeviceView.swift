@@ -43,7 +43,7 @@ struct DeviceView: View {
                 if !store.running { await store.refresh() }
             }
         }
-        .confirmationDialog(FindMyCheck.title(store.confirmFlash.map { monitor.findMy($0.device) } ?? nil),
+        .confirmationDialog(FindMyCheck.title(store.confirmFlash.map { monitor.findMy($0.device) } ?? nil, isMac: store.confirmFlash.map { DeviceDiscovery.isMac($0.device.productType) } ?? false),
                             isPresented: Binding(get: { store.confirmFlash != nil }, set: { if !$0 { store.confirmFlash = nil } }), titleVisibility: .visible) {
             if let pick = store.confirmFlash {
                 let findMy = monitor.findMy(pick.device)
@@ -58,7 +58,7 @@ struct DeviceView: View {
         } message: {
             if let pick = store.confirmFlash {
                 Text(verbatim: String(localized: "\(pick.device.modelName) (ECID \(pick.device.ecid)) wird vollständig gelöscht und mit \(pick.item.platform) \(pick.item.version) (\(pick.item.build)) neu installiert. Kabel nicht trennen.")
-                     + "\n\n" + FindMyCheck.message(monitor.findMy(pick.device)))
+                     + "\n\n" + FindMyCheck.message(monitor.findMy(pick.device), isMac: DeviceDiscovery.isMac(pick.device.productType)))
             }
         }
         .sheet(item: $reportDevice) { device in
@@ -162,6 +162,17 @@ struct DeviceView: View {
         return VStack(alignment: .leading, spacing: 14) {
             deviceHero(device, mode: mode)
             if mode == .normal, let info = monitor.devices.first(where: { $0.id == device.udid }) { infoCard(info) }
+            if DeviceDiscovery.isMac(device.productType) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "lock.trianglebadge.exclamationmark").font(.title2).foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: FindMyCheck.macTitle).font(.headline)
+                        Text(verbatim: FindMyCheck.macMessage).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
             HStack(alignment: .top, spacing: 14) {
                 repairCard(device, mode: mode, idle: idle)
                 flashCard(device, item: item, downloaded: downloaded, idle: idle)
