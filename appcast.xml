@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.15.4</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.4 — Kurze Website-Adresse</h3>
-<ul><li><b>Kurze Website-Adresse:</b> <a href="https://kislab.github.io/">kislab.github.io</a> – die App verlinkt jetzt diese Adresse. Der alte Link funktioniert weiter.</li><li>Enthält alles aus 1.15.0–1.15.3: automatische Updates, Etiketten mit QR-Code, Aktivierungssperre-Hinweis bei angeschlossenen Macs, „Was ist neu“ und Website-Kästchen.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 76.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.4 — Short website address</h3>
-<ul><li><b>Short website address:</b> <a href="https://kislab.github.io/">kislab.github.io</a> – the app now links there. The old link keeps working.</li><li>Includes everything from 1.15.0–1.15.3.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 76.</p>]]></description>
-      <sparkle:version>76</sparkle:version>
-      <sparkle:shortVersionString>1.15.4</sparkle:shortVersionString>
+      <title>OS Studio 1.16.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.0 — Neues Dock statt Seitenleiste</h3>
+<ul><li><b>Dock statt Seitenleiste:</b> Alle Bereiche als Symbole in einem schwebenden Dock unten – darüber steht, wo du gerade bist, beim Drüberfahren der Name des Symbols. Der Inhalt bekommt die volle Fensterbreite.</li><li><b>Status im Dock:</b> Ein angestecktes Gerät im DFU- oder Wiederherstellungsmodus und ein verfügbares Update erscheinen direkt am Symbol.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 77.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.0 — New dock instead of the sidebar</h3>
+<ul><li><b>Dock instead of the sidebar:</b> Every area is a symbol in a floating dock at the bottom – a label above shows where you are, or the name of the symbol under the pointer. Content gets the full window width.</li><li><b>Status in the dock:</b> A connected device in DFU or recovery mode and an available update show right on the symbol.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 77.</p>]]></description>
+      <sparkle:version>77</sparkle:version>
+      <sparkle:shortVersionString>1.16.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.15.4/OS-Studio-1.15.4-Universal.zip" sparkle:edSignature="vTJ7XBo2BTw+jiHoul2nwU9MRoxSDaVl4V2tDOEt2IDaoXTPGN5mDsaphfVojU8igqArXO0/FIWWzrKEnsvjBQ==" length="8571557" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.16.0/OS-Studio-1.16.0-Universal.zip" sparkle:edSignature="5WF3tY17RiY0HW2GhyF+hGnyC7Uqpxar5IeYsGrORC5L8oZeArhucrR/RbW1g/zckznaB7A318C3cy/ney/iDQ==" length="8571195" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 5Hlmg6Sxlj2OTwoLM+z596h1OB374pPsy5BiHeDDZVdWJwozSg4T31FuS5gnoucMwnfRnD0NPv5uMHbYY0xxBQ==
-length: 2130
+edSignature: MmfA8sEWoj6O3m/HDU1uANC6vmNkEv+AubduvXOoYkbA0oL8iNQh+WIMjRMxqRORM5WbwotlfGeARceYNeYfCA==
+length: 2310
 -->
