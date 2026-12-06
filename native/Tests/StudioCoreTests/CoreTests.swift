@@ -1065,6 +1065,11 @@ final class LockedFlag: @unchecked Sendable {
         let csv = HistoryLog.csv([newer], header: ["Datum", "Art", "Vorgang", "Details", "Ergebnis"], kindName: { $0.rawValue },
                                  resultName: { $0 ? "ok" : "Fehler" }, date: { _ in "d" })
         XCTAssertEqual(csv, "\u{FEFF}Datum;Art;Vorgang;Details;Ergebnis\r\nd;flash;\"iPhone; 15\";\"'=1+1 \"\"x\"\"\";Fehler\r\n")
+        let forDevice = [HistoryEntry(kind: .flash, title: "a", detail: "ECID 0x12 · Fertig", success: true),
+                         HistoryEntry(kind: .flash, title: "b", detail: "ECID 0x123 · Fertig", success: true),
+                         HistoryEntry(kind: .repair, title: "c", detail: "ECID 0x12", success: false)]
+        XCTAssertEqual(HistoryLog.entries(forECID: "0x12", in: forDevice).map(\.title), ["a", "c"])
+        XCTAssertTrue(HistoryLog.entries(forECID: "", in: forDevice).isEmpty)
         XCTAssertTrue(DownloadRetry.isTransient(URLError(.networkConnectionLost)))
         XCTAssertTrue(DownloadRetry.isTransient(URLError(.notConnectedToInternet)))
         XCTAssertFalse(DownloadRetry.isTransient(URLError(.cancelled)))

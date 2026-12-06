@@ -1,3 +1,9 @@
+Version 1.13.0
+
+• Geräte-Bericht als PDF: Auf iPhone & iPad › Gerät erstellt „Bericht (PDF) …“ ein A4-Blatt mit Modell, Seriennummer, ECID, iOS-Version, Akku, Speicher, „Wo ist?“-Status und den mit OS Studio durchgeführten Arbeiten – dazu Platz für Bemerkungen und Unterschriften von Werkstatt und Kunde.
+
+• Warnung vor dem Flashen: Ist auf dem Gerät „Wo ist?“ noch an, weist OS Studio vor dem Löschen auf die Aktivierungssperre hin. Mit „Trotzdem löschen und flashen“ geht es weiter; das wird im Verlauf vermerkt. Die Prüfung klappt auch, wenn das Gerät inzwischen im DFU- oder Wiederherstellungsmodus ist, sofern es vorher entsperrt verbunden war.
+
 Version 1.12.0
 
 • Neue Seite „Verlauf“ unter Werkzeuge: Was wann gemacht wurde – macOS-Downloads, USB-Sticks, Firmware, Flashen, Reparieren und MacTweaks, jeweils mit Ergebnis. Filtern, suchen und als CSV-Tabelle exportieren (z. B. als Nachweis für Kunden). Die letzten Einträge stehen auch im Menüleisten-Fenster.

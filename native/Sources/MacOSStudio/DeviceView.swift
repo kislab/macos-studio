@@ -41,10 +41,13 @@ struct DeviceView: View {
                 if !store.running { await store.refresh() }
             }
         }
-        .confirmationDialog("Gerät löschen und flashen?", isPresented: Binding(get: { store.confirmFlash != nil }, set: { if !$0 { store.confirmFlash = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(FindMyCheck.title(store.confirmFlash.map { monitor.findMy($0.device) } ?? nil),
+                            isPresented: Binding(get: { store.confirmFlash != nil }, set: { if !$0 { store.confirmFlash = nil } }), titleVisibility: .visible) {
             if let pick = store.confirmFlash {
-                Button("Löschen und \(pick.item.platform) \(pick.item.version) installieren", role: .destructive) {
+                let findMy = monitor.findMy(pick.device)
+                Button(findMy == true ? String(localized: "Trotzdem löschen und flashen") : String(localized: "Löschen und \(pick.item.platform) \(pick.item.version) installieren"), role: .destructive) {
                     store.lastWasRepair = true
+                    store.historyNote = FindMyCheck.historyNote(findMy)
                     Task { await store.flashDownloaded(pick.device, pick.item, firmware: firmware, studio: studio) }
                     store.confirmFlash = nil
                 }
@@ -52,7 +55,8 @@ struct DeviceView: View {
             Button("Abbrechen", role: .cancel) { store.confirmFlash = nil }
         } message: {
             if let pick = store.confirmFlash {
-                Text("\(pick.device.modelName) (ECID \(pick.device.ecid)) wird vollständig gelöscht und mit \(pick.item.platform) \(pick.item.version) (\(pick.item.build)) neu installiert. Kabel nicht trennen.")
+                Text(verbatim: String(localized: "\(pick.device.modelName) (ECID \(pick.device.ecid)) wird vollständig gelöscht und mit \(pick.item.platform) \(pick.item.version) (\(pick.item.build)) neu installiert. Kabel nicht trennen.")
+                     + "\n\n" + FindMyCheck.message(monitor.findMy(pick.device)))
             }
         }
         .confirmationDialog("Gerät reparieren?", isPresented: Binding(get: { store.confirmRevive != nil }, set: { if !$0 { store.confirmRevive = nil } }), titleVisibility: .visible) {
@@ -254,6 +258,13 @@ struct DeviceView: View {
                 }.padding(.top, 6)
             }
             Spacer(minLength: 0)
+            VStack {
+                Button { DeviceReport.save(device: device, known: monitor.lastKnown(ecid: device.ecid), photo: photos.image(for: device.productType)) } label: {
+                    Label("Bericht (PDF) …", systemImage: "doc.richtext")
+                }
+                .help("Geräte-Bericht für Kunden: Modell, Seriennummer, Akku, „Wo ist?“ und durchgeführte Arbeiten – mit Platz für Unterschriften")
+                Spacer(minLength: 0)
+            }
         }
         .padding(20)
         .background(RadialGradient(colors: [tint.opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 380),

@@ -25,10 +25,12 @@ import StudioCore
         var freeBytes: Int64?
         var findMy: Bool?
         var activation: String?
+        /// Chip ID as lowercase hex (no 0x) – the same device in DFU/recovery has the same ECID.
+        var ecid: String?
         var read = Date()
         static func == (a: Details, b: Details) -> Bool {
             a.serial == b.serial && a.build == b.build && a.battery == b.battery && a.charging == b.charging
-                && a.totalBytes == b.totalBytes && a.freeBytes == b.freeBytes && a.findMy == b.findMy && a.activation == b.activation
+                && a.totalBytes == b.totalBytes && a.freeBytes == b.freeBytes && a.findMy == b.findMy && a.activation == b.activation && a.ecid == b.ecid
         }
     }
     struct USBDevice: Identifiable, Equatable {
@@ -43,7 +45,18 @@ import StudioCore
     }
 
     static let shared = DeviceMonitor()
-    @Published private(set) var devices: [Device] = [] { didSet { autoCheck() } }
+    @Published private(set) var devices: [Device] = [] {
+        didSet {
+            for device in devices { if let ecid = device.details?.ecid { known[ecid] = device } }
+            autoCheck()
+        }
+    }
+    /// Last facts read from each device (by ECID) while it was in normal mode, kept for this app session
+    /// so the Find My warning and the report still know them after the device went to DFU/recovery.
+    @Published private(set) var known: [String: Device] = [:]
+    func lastKnown(ecid: String) -> Device? {
+        known.first { CfgUtil.sameECID(cfgutil: ecid, usbHex: $0.key) }?.value
+    }
     @Published private(set) var usbDevices: [USBDevice] = []
     @Published private(set) var available = false
     @Published var message: String?
@@ -183,6 +196,7 @@ import StudioCore
         details.totalBytes = (number("com.apple.disk_usage", "TotalDiskCapacity") ?? number("com.apple.disk_usage", "TotalDataCapacity"))?.int64Value
         details.freeBytes = number("com.apple.disk_usage", "TotalDataAvailable")?.int64Value
         details.findMy = number("com.apple.fmip", "IsAssociated")?.boolValue
+        details.ecid = number(nil, "UniqueChipID").map { String($0.uint64Value, radix: 16) }
         return details
     }
 

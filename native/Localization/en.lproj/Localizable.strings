@@ -288,7 +288,6 @@
 "Schritt %lld von %lld" = "Step %lld of %lld";
 " · %lld %% dieses Schritts" = " · %lld %% of this step";
 "\n\nVollständiges Protokoll: %@" = "\n\nFull log: %@";
-"Gerät wirklich flashen?" = "Really flash the device?";
 "%@ (ECID %@) wird vollständig gelöscht und mit „%@“ neu installiert. Das Kabel während des Vorgangs nicht trennen." = "%@ (ECID %@) will be completely erased and reinstalled with “%@”. Do not disconnect the cable during the process.";
 "Weiter flashen" = "Keep Flashing";
 "Ein Abbruch kann das Gerät im Wiederherstellungsmodus zurücklassen. Danach erneut flashen." = "Cancelling can leave the device in recovery mode. Flash again afterwards.";
@@ -820,3 +819,30 @@
 "Was wann gemacht wurde – Downloads, USB-Sticks, Flashen und MacTweaks." = "What was done and when – downloads, USB drives, flashing and MacTweaks.";
 "Zuletzt" = "Recent";
 "macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist oder fehlschlägt – nur wenn das Fenster von OS Studio gerade nicht vorne ist." = "macOS lets you know when a download, USB drive, flashing or MacTweaks finishes or fails – only when the OS Studio window is not in front.";
+
+
+/* 1.13.0 */
+"Akku, Speicher und Seriennummer sind nur bekannt, wenn das Gerät vorher entsperrt im Normalmodus verbunden war." = "Battery, storage and serial number are only known if the device was connected unlocked in normal mode before.";
+"Aktiviert" = "Activated";
+"Bemerkungen" = "Notes";
+"Bericht (PDF) …" = "Report (PDF) …";
+"Bericht konnte nicht gespeichert werden" = "The report could not be saved";
+"Datum, Unterschrift Kunde" = "Date, customer signature";
+"Datum, Unterschrift Werkstatt" = "Date, technician signature";
+"Durchgeführte Arbeiten" = "Work done";
+"Geräte-Bericht" = "Device report";
+"Geräte-Bericht %@ %@.pdf" = "Device report %@ %@.pdf";
+"Geräte-Bericht für Kunden: Modell, Seriennummer, Akku, „Wo ist?“ und durchgeführte Arbeiten – mit Platz für Unterschriften" = "Device report for customers: model, serial number, battery, Find My and work done – with space for signatures";
+"Mit OS Studio wurden an diesem Gerät noch keine Arbeiten erfasst." = "No work on this device has been recorded with OS Studio yet.";
+"Modell-ID" = "Model ID";
+"Nach dem Flashen fragt das Gerät nach der Apple-ID und dem Passwort des Besitzers (Aktivierungssperre). Ohne diese Daten lässt es sich nicht mehr einrichten. Am besten vorher „Wo ist?“ auf dem Gerät ausschalten lassen." = "After flashing, the device asks for the owner's Apple Account and password (Activation Lock). Without them it can't be set up. Best have Find My turned off on the device first.";
+"Nach dem Löschen fragt das Gerät nach der Apple-ID des Besitzers." = "After erasing, the device asks for the owner's Apple Account.";
+"Ob „Wo ist?“ aus ist, konnte nicht geprüft werden. Dafür das Gerät vorher entsperrt im Normalmodus anschließen und „Vertrauen“ tippen." = "Whether Find My is off could not be checked. To check, first connect the device unlocked in normal mode and tap “Trust”.";
+"Trotzdem löschen und flashen" = "Erase and flash anyway";
+"Werte gelesen: %@" = "Values read: %@";
+"„Wo ist?“ ist an – Aktivierungssperre aktiv" = "Find My is on – Activation Lock active";
+"„Wo ist?“ ist auf diesem Gerät an" = "Find My is on for this device";
+"„Wo ist?“ ist aus – keine Aktivierungssperre" = "Find My is off – no Activation Lock";
+"„Wo ist?“ ist aus – nach dem Flashen gibt es keine Aktivierungssperre." = "Find My is off – there will be no Activation Lock after flashing.";
+"„Wo ist?“ war an – trotz Warnung geflasht" = "Find My was on – flashed despite the warning";
+"„Wo ist?“ – Status nicht bekannt" = "Find My – status unknown";

@@ -26,6 +26,17 @@ public enum HistoryLog {
         Array(([entry] + list).sorted { $0.date > $1.date }.prefix(limit))
     }
 
+    /// Work done on one iPhone/iPad: entries whose detail names this ECID ("ECID 0x… · …").
+    public static func entries(forECID ecid: String, in list: [HistoryEntry]) -> [HistoryEntry] {
+        guard !ecid.isEmpty else { return [] }
+        let tag = "ECID \(ecid)"
+        return list.filter { entry in
+            guard let range = entry.detail.range(of: tag) else { return false }
+            // Whole ID only: "ECID 0x12" must not match "ECID 0x123".
+            return range.upperBound == entry.detail.endIndex || !entry.detail[range.upperBound].isHexDigit
+        }
+    }
+
     public static func encode(_ list: [HistoryEntry]) -> Data? {
         let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
         return try? encoder.encode(list)

@@ -185,6 +185,8 @@ import StudioCore
     @Published var activeRepair: CfgUtil.Repair?
     @Published var confirmRevive: FlashDevice?
     @Published var confirmRestore: FlashDevice?
+    /// Extra text for the next history entry, e.g. that Find My was on and the user flashed anyway.
+    var historyNote = ""
     /// The last finished job was a revive/restore (its result belongs to the "Wiederherstellen" tab).
     @Published var lastWasRepair = false
 
@@ -223,7 +225,11 @@ import StudioCore
         userCancelled = false; checkCancelled.reset(); preflightNote = nil
         defer {
             // Only real outcomes: a run stopped before it started (guard above) never gets here.
-            if let result { ActivityLog.shared.record(history.kind, history.title, detail: "ECID \(ecid) · " + ActivityLog.firstLine(phase), success: result) }
+            let note = historyNote; historyNote = ""
+            if let result {
+                ActivityLog.shared.record(history.kind, history.title,
+                                          detail: ["ECID \(ecid)", ActivityLog.firstLine(phase), note].filter { !$0.isEmpty }.joined(separator: " · "), success: result)
+            }
         }
         do {
             if let preflight {
@@ -341,13 +347,16 @@ struct FlasherView: View {
                 if !store.running { await store.refresh() }
             }
         }
-        .confirmationDialog("Gerät wirklich flashen?", isPresented: $store.confirm, titleVisibility: .visible) {
-            Button("Löschen und \(store.info?.platform ?? "iOS") \(store.info?.version ?? "") installieren", role: .destructive) {
+        .confirmationDialog(FindMyCheck.title(store.device.flatMap { DeviceMonitor.shared.findMy($0) }), isPresented: $store.confirm, titleVisibility: .visible) {
+            let findMy = store.device.flatMap { DeviceMonitor.shared.findMy($0) }
+            Button(findMy == true ? String(localized: "Trotzdem löschen und flashen") : String(localized: "Löschen und \(store.info?.platform ?? "iOS") \(store.info?.version ?? "") installieren"), role: .destructive) {
+                store.historyNote = FindMyCheck.historyNote(findMy)
                 Task { await store.flash(studio: studio, firmware: firmware) }
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("\(store.device?.modelName ?? "Gerät") (ECID \(store.device?.ecid ?? "–")) wird vollständig gelöscht und mit „\(store.ipsw?.lastPathComponent ?? "")“ neu installiert. Das Kabel während des Vorgangs nicht trennen.")
+            Text(verbatim: String(localized: "\(store.device?.modelName ?? "Gerät") (ECID \(store.device?.ecid ?? "–")) wird vollständig gelöscht und mit „\(store.ipsw?.lastPathComponent ?? "")“ neu installiert. Das Kabel während des Vorgangs nicht trennen.")
+                 + "\n\n" + FindMyCheck.message(store.device.flatMap { DeviceMonitor.shared.findMy($0) }))
         }
         .confirmationDialog("Vorgang abbrechen?", isPresented: $store.confirmCancel, titleVisibility: .visible) {
             Button("Abbrechen erzwingen", role: .destructive) { store.cancel() }
