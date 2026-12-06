@@ -53,6 +53,8 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: "OS Studio").font(.headline)
                         Text(version).font(.caption).foregroundStyle(.secondary)
+                        Link(destination: AppLinks.website) { Label("Website", systemImage: "globe") }
+                            .font(.caption).padding(.top, 2)
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 10)
                 }
@@ -155,6 +157,8 @@ struct SettingsView: View {
         HStack {
             Text("Installierte Version: \(version)").foregroundStyle(.secondary)
             Spacer()
+            Link("Was ist neu", destination: AppLinks.whatsNew)
+            Link("Website", destination: AppLinks.website)
             Button("Jetzt nach Updates suchen") { updates.check() }.disabled(!updates.canCheck || model.busy)
         }
     }
@@ -224,4 +228,10 @@ struct SettingsView: View {
             Button("Alle Einstellungen zurücksetzen", role: .destructive) { state.confirmReset = true }
         }
     }
+}
+
+/// Project website (GitHub Pages); "Was ist neu" fills itself from CHANGELOG.md.
+enum AppLinks {
+    static let website = URL(string: "https://kislab.github.io/macos-studio/")!
+    static let whatsNew = URL(string: "https://kislab.github.io/macos-studio/neu.html")!
 }

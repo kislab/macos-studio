@@ -917,3 +917,8 @@
 "Mac löschen und wiederherstellen?" = "Erase and restore Mac?";
 "Ob die Aktivierungssperre auf diesem Mac an ist, lässt sich über das Kabel nicht auslesen. Ist sie an, fragt der Mac nach dem Wiederherstellen nach Apple Account und Passwort des Besitzers. Am besten vorher „Wo ist?“ ausschalten lassen oder das Passwort bereithalten." = "Whether Activation Lock is on for this Mac can't be read over the cable. If it is on, the Mac asks for the owner's Apple Account and password after the restore. Best have Find My turned off first or keep the password at hand.";
 "Über das Kabel nicht prüfbar. Am Mac: Systemeinstellungen › Apple Account › „Wo ist?“ ausschalten oder Passwort des Besitzers bereithalten." = "Can't be checked over the cable. On the Mac: System Settings › Apple Account › turn off Find My, or keep the owner's password at hand.";
+
+/* 1.15.2 */
+"OS Studio Website" = "OS Studio Website";
+"Was ist neu" = "What’s New";
+"Website" = "Website";

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Was ist neu – OS Studio</title>
+<meta name="description" content="Alle Neuerungen von OS Studio, Version für Version.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/icon.png" alt="">OS Studio</a>
+    <div class="links">
+      <a href="./#funktionen">Funktionen</a>
+      <a href="./#werkstatt">Werkstatt</a>
+      <a href="./#installation">Installation</a>
+      <a href="./#anleitung">Anleitung</a>
+      <a class="active" href="neu.html">Was ist neu</a>
+    </div>
+  </div>
+</nav>
+
+<section>
+  <div class="wrap">
+    <h2>Was ist neu</h2>
+    <p class="sub">Alle Neuerungen, Version für Version. Diese Seite liest das Änderungsprotokoll der App und ist damit nach jedem Release automatisch aktuell.</p>
+    <p><a class="btn primary" id="download" href="https://github.com/kislab/macos-studio/releases/latest"><span id="download-label">Neueste Version laden</span></a></p>
+    <div class="news" id="news" style="margin-top:30px"><p class="loading">Wird geladen …</p></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>OS Studio · Licensed by kislab</div>
+    <div><a href="./">Startseite</a> · <a href="https://github.com/kislab/macos-studio/releases">Alle Versionen</a> · <a href="https://github.com/kislab/macos-studio">GitHub</a></div>
+  </div>
+</footer>
+
+<script src="changelog.js"></script>
+<script>
+  showChangelog(document.getElementById("news"));
+  fetch("https://api.github.com/repos/kislab/macos-studio/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(release => {
+      if (!release) return;
+      const dmg = (release.assets || []).find(a => a.name.endsWith(".dmg"));
+      if (dmg) document.getElementById("download").href = dmg.browser_download_url;
+      const version = (release.tag_name || "").replace(/^v/, "");
+      if (version) document.getElementById("download-label").textContent = "OS Studio " + version + " laden";
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>

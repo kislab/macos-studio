@@ -76,6 +76,7 @@ struct MacOSStudioApp: App {
                     .disabled(!updates.canCheck || model.busy)
             }
             CommandGroup(after: .help) {
+                Button("OS Studio Website") { NSWorkspace.shared.open(AppLinks.website) }
                 Button("Kurzanleitung (PDF)") {
                     if let url = Bundle.module.url(forResource: "Kurzanleitung", withExtension: "pdf") { NSWorkspace.shared.open(url) }
                 }
