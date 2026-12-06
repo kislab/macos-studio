@@ -926,3 +926,9 @@
 
 /* 1.16.0 */
 "Update auf %@ installieren" = "Install update to %@";
+
+/* 1.16.2 */
+"Ohne Update starten" = "Start without update";
+"Update gefunden – Version %@ wird geladen, einen Moment …" = "Update found – loading version %@, one moment …";
+"Update wird installiert – OS Studio startet gleich neu …" = "Installing update – OS Studio will restart in a moment …";
+"Update wird vorbereitet, einen Moment …" = "Preparing update, one moment …";

@@ -5,12 +5,13 @@ import SwiftUI
 /// slowly drifting background glow and three steps that tick off one after another.
 struct SplashView: View {
     @ObservedObject var startup: StartupState
+    @ObservedObject var updates: AppUpdates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
     private var steps: [(String, String)] {
-        [(String(localized: "Katalog"), "square.stack.3d.up"),
-         (String(localized: "Updates"), "arrow.triangle.2.circlepath"),
+        [(String(localized: "Updates"), "arrow.triangle.2.circlepath"),
+         (String(localized: "Katalog"), "square.stack.3d.up"),
          (String(localized: "Bereit"), "checkmark")]
     }
 
@@ -30,9 +31,14 @@ struct SplashView: View {
                     .padding(.top, 30)
                     .offset(y: appeared ? 0 : 12).opacity(appeared ? 1 : 0)
                     stepRow.padding(.top, 34).opacity(appeared ? 1 : 0)
-                    shimmerBar(t).padding(.top, 22)
-                    Text(startup.phase).font(.callout).foregroundStyle(.secondary).padding(.top, 12)
-                        .contentTransition(.opacity)
+                    if let update = updates.launchUpdate {
+                        updatePanel(update, t).padding(.top, 22)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        shimmerBar(t).padding(.top, 22)
+                        Text(startup.phase).font(.callout).foregroundStyle(.secondary).padding(.top, 12)
+                            .contentTransition(.opacity)
+                    }
                 }
             }
         }
@@ -40,6 +46,37 @@ struct SplashView: View {
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { appeared = true } }
         .animation(.easeInOut(duration: 0.35), value: startup.step)
         .animation(.easeInOut(duration: 0.25), value: startup.phase)
+        .animation(.easeInOut(duration: 0.3), value: updates.launchUpdate)
+    }
+
+    /// "Update gefunden – Version X wird geladen, einen Moment …" with a real progress bar.
+    private func updatePanel(_ update: LaunchUpdate, _ t: Double) -> some View {
+        let title: String = switch update.stage {
+        case .found, .downloading: String(localized: "Update gefunden – Version \(update.version) wird geladen, einen Moment …")
+        case .extracting: String(localized: "Update wird vorbereitet, einen Moment …")
+        case .installing: String(localized: "Update wird installiert – OS Studio startet gleich neu …")
+        }
+        return VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: update.stage == .installing ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                    .foregroundStyle(Color.accentColor)
+                Text(title).font(.callout.weight(.semibold))
+            }
+            if let progress = update.progress, update.stage != .installing {
+                VStack(spacing: 5) {
+                    ProgressView(value: progress).progressViewStyle(.linear).frame(width: 300)
+                    Text(verbatim: "\(Int((progress * 100).rounded())) %").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            } else {
+                shimmerBar(t)
+            }
+            if update.stage != .installing {
+                Button("Ohne Update starten") { updates.skipLaunchUpdate() }
+                    .buttonStyle(.link).font(.caption)
+            }
+        }
+        .padding(.horizontal, 22).padding(.vertical, 16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     /// Two soft colour blobs drifting slowly behind the content.
@@ -77,7 +114,7 @@ struct SplashView: View {
         }
     }
 
-    /// Katalog → Updates → Bereit, each turning green when done.
+    /// Updates → Katalog → Bereit, each turning green when done.
     private var stepRow: some View {
         HStack(spacing: 10) {
             ForEach(steps.indices, id: \.self) { index in

@@ -4,8 +4,8 @@ import StudioCore
 
 @MainActor final class StartupState: ObservableObject {
     @Published var starting = true
-    @Published var phase = String(localized: "Lade Katalog …")
-    /// 0 catalog, 1 update check, 2 ready – drives the steps on the start screen.
+    @Published var phase = String(localized: "Prüfe auf Updates …")
+    /// 0 update check, 1 catalog, 2 ready – drives the steps on the start screen.
     @Published var step = 0
     @Published var showChanges = false
     var started = false
@@ -21,7 +21,7 @@ struct MacOSStudioApp: App {
         WindowGroup("OS Studio", id: "main") {
             Group {
                 if startup.starting {
-                    SplashView(startup: startup).transition(.opacity)
+                    SplashView(startup: startup, updates: updates).transition(.opacity)
                 } else {
                     StudioView(updates: updates, model: model).transition(.opacity)
                 }
@@ -45,16 +45,25 @@ struct MacOSStudioApp: App {
                     delegate.model = model
                     Notifier.shared.setUp(model)
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
-                    await model.loadCatalog()
-                    Task { await model.refreshDevices() }        // new iPhones/iPads/Macs, at most once a day, in the background
-                    startup.step = 1
-                    startup.phase = String(localized: "Prüfe auf Updates …")
+                    // Update first: if there is a newer version it is loaded and installed right here,
+                    // and OS Studio restarts before anything else happens.
                     await updates.checkOnLaunch()
-                    let deadline = Date().addingTimeInterval(15)
-                    while updates.startupPending && Date() < deadline {
+                    let checkDeadline = Date().addingTimeInterval(15)
+                    var loadDeadline: Date?
+                    while updates.launchActive {
+                        if updates.launchUpdate == nil {
+                            if Date() > checkDeadline { updates.skipLaunchUpdate() }
+                        } else if updates.launchUpdate?.stage != .installing {
+                            loadDeadline = loadDeadline ?? Date().addingTimeInterval(300)
+                            if let loadDeadline, Date() > loadDeadline { updates.skipLaunchUpdate() }
+                        }
                         do { try await Task.sleep(nanoseconds: 100_000_000) }
                         catch { break }
                     }
+                    startup.step = 1
+                    startup.phase = String(localized: "Lade Katalog …")
+                    await model.loadCatalog()
+                    Task { await model.refreshDevices() }        // new iPhones/iPads/Macs, at most once a day, in the background
                     startup.step = 2
                     startup.phase = String(localized: "Bereit")
                     try? await Task.sleep(nanoseconds: 450_000_000)   // let the last step tick off

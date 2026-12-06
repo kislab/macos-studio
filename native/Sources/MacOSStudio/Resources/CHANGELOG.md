@@ -1,3 +1,9 @@
+Version 1.16.2
+
+• Update direkt beim Start: OS Studio sucht schon im Startbildschirm nach einer neuen Version. Gibt es eine, steht dort „Update gefunden – Version … wird geladen, einen Moment …“ mit Fortschrittsbalken; danach installiert sich das Update und OS Studio startet von selbst neu. Mit „Ohne Update starten“ geht es auch ohne.
+
+• Zuverlässiger: Ein im Hintergrund geladenes Update bleibt nicht mehr bis zum Beenden liegen, sondern wird beim nächsten Start sofort installiert.
+
 Version 1.16.1
 
 • Dock-Beschriftung in Schwarz: Der Name über dem Dock steht jetzt in weißer Schrift auf einem schwarzen Kästchen – gut lesbar auf jedem Hintergrund.
