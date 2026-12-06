@@ -1,3 +1,7 @@
+Version 1.15.3
+
+• Website-Kästchen: In den Einstellungen steht unten neben der Version ein eigenes Kästchen „Die Website“, das die Website mit einem Klick öffnet.
+
 Version 1.15.2
 
 • Website in der App: Einstellungen › Allgemein und das Hilfe-Menü verlinken jetzt die OS Studio Website und die Seite „Was ist neu“, die sich bei jedem Release selbst aus diesem Änderungsprotokoll füllt.

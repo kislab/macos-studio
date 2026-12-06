@@ -41,6 +41,23 @@ struct SettingsView: View {
         return "\(info?["CFBundleShortVersionString"] as? String ?? "–") (Build \(info?["CFBundleVersion"] as? String ?? "–"))"
     }
 
+    /// Small card next to the version box: opens the website.
+    private var websiteBox: some View {
+        Link(destination: AppLinks.website) {
+            HStack(spacing: 10) {
+                Image(systemName: "globe").font(.title3).foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Die Website").font(.headline).foregroundStyle(.primary)
+                    Text(verbatim: "kislab.github.io/macos-studio").font(.caption).foregroundStyle(.secondary)
+                }
+                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(12).card(radius: 10)
+        }
+        .buttonStyle(.plain)
+        .help("Website mit Download, Anleitung und „Was ist neu“ öffnen")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: String(localized: "Einstellungen"), subtitle: String(localized: "Kleine Dinge nach deinem Geschmack. Alles wird sofort gespeichert."))
@@ -53,22 +70,23 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: "OS Studio").font(.headline)
                         Text(version).font(.caption).foregroundStyle(.secondary)
-                        Link(destination: AppLinks.website) { Label("Website", systemImage: "globe") }
-                            .font(.caption).padding(.top, 2)
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 10)
                 }
                 .frame(width: 220)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        CardTitle(categories[state.category].0, symbol: categories[state.category].1, color: categoryColors[state.category])
-                            .font(.title3)
-                        Divider()
-                        selectedSection
+                VStack(alignment: .leading, spacing: 16) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            CardTitle(categories[state.category].0, symbol: categories[state.category].1, color: categoryColors[state.category])
+                                .font(.title3)
+                            Divider()
+                            selectedSection
+                        }
+                        .task(id: notify) { notificationsDenied = await Notifier.shared.authorization() == .denied }
+                        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
                     }
-                    .task(id: notify) { notificationsDenied = await Notifier.shared.authorization() == .denied }
-                    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+                    websiteBox
                 }
             }
         }
