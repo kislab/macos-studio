@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.11.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.11.0 — Signiert-Anzeige, Geräte-Infos und Menüleiste</h3>
-<ul><li><b>Signiert / Nicht signiert:</b> Jede Firmware zeigt, ob Apple sie noch zur Installation freigibt – so startet kein Flashen, das am Ende abgelehnt wird. Quelle: ipsw.me (nur die iOS-Versionsnummer wird abgefragt), abschaltbar.</li><li><b>Geräte-Infos:</b> Akku, Speicher, iOS-Version, Seriennummer und „Wo ist?“ direkt auf *iPhone &amp; iPad › Gerät*.</li><li><b>Menüleiste:</b> Laufende Vorgänge mit Fortschritt und angeschlossene Geräte (auch DFU/Wiederherstellung) – auch bei geschlossenem Fenster.</li><li>Behoben: falsche Prozentanzeige bei *USB erstellen* und in der *Übersicht*.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 68.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.11.0 — Signing status, device info and menu bar</h3>
-<ul><li><b>Signed / Not signed:</b> Every firmware shows whether Apple still allows installing it – so no flash starts that would be rejected in the end. Source: ipsw.me (only the iOS version number is sent), can be switched off.</li><li><b>Device info:</b> Battery, storage, iOS version, serial number and Find My right on *iPhone &amp; iPad › Device*.</li><li><b>Menu bar:</b> Running tasks with progress and connected devices (also DFU/recovery) – even with the window closed.</li><li>Fixed: wrong percentage on *Create USB* and on the *Overview*.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 68.</p>]]></description>
-      <sparkle:version>68</sparkle:version>
-      <sparkle:shortVersionString>1.11.0</sparkle:shortVersionString>
+      <title>OS Studio 1.12.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.12.0 — Verlauf, Mitteilungen und automatisches Weiterladen</h3>
+<ul><li><b>Verlauf:</b> Jeder fertige oder fehlgeschlagene Vorgang mit Datum, Gerät/Version und Ergebnis – filtern, suchen, als CSV exportieren.</li><li><b>Mitteilungen:</b> macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist oder fehlschlägt (nur wenn OS Studio nicht vorne ist). Abschaltbar.</li><li><b>Automatisch weiterladen:</b> Nach einem kurzen Verbindungsabbruch setzt der Download von selbst an der Abbruchstelle fort.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 69.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.12.0 — History, notifications and automatic resume</h3>
+<ul><li><b>History:</b> Every finished or failed task with date, device/version and result – filter, search, export as CSV.</li><li><b>Notifications:</b> macOS lets you know when a download, USB drive, flashing or MacTweaks finishes or fails (only when OS Studio is not in front). Can be switched off.</li><li><b>Automatic resume:</b> After a short connection drop, downloads continue by themselves where they stopped.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 69.</p>]]></description>
+      <sparkle:version>69</sparkle:version>
+      <sparkle:shortVersionString>1.12.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.11.0/OS-Studio-1.11.0-Universal.zip" sparkle:edSignature="XFBKTU+s1SRxyexDyD++2gAvBAUQXPA2GZbmxI+18BN/VZe6mKJIk4JS0FrhzjHtr02o4Dv2zyvgFgAKaTQqAA==" length="7393312" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.12.0/OS-Studio-1.12.0-Universal.zip" sparkle:edSignature="zdl4IQuZsviabQaydi4eb8IbQuek9CHWpqM3FxxtOClmLEowFhCsIuR5BdlySyx2JUtV7nIxpfTz+Fzgmwm1CQ==" length="7595555" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 1x1fr9XpCclE6CSjZ/xeKn7t7pXHcMYgjiR9j7O/ghc1n8vQwD8u4edA+3t5OQJcZ8UJ/2bb7yQ9/aJu1xcDAQ==
-length: 2786
+edSignature: Tc1aXBE2JaF+mR7bEgr+RdvYKJsXsg6LPdgDXAyapahDFDGJXN7axOV784xtqf/+y8OP0e+1golXJCrM/CFVBA==
+length: 2509
 -->
