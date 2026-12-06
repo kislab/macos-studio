@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.16.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.1 — Dock-Beschriftung und neue Kurzanleitung</h3>
-<ul><li><b>Dock-Beschriftung:</b> Weiße Schrift auf schwarzem Kästchen – zeigt, wo du gerade bist, und beim Drüberfahren den Namen des Symbols.</li><li><b>Kurzanleitung und Website</b> mit Bildern vom neuen Dock.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 78.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.1 — Dock label and new quick guide</h3>
-<ul><li><b>Dock label:</b> White text on a black box – shows where you are, and the symbol&#x27;s name on hover.</li><li><b>Quick guide and website</b> with pictures of the new dock.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 78.</p>]]></description>
-      <sparkle:version>78</sparkle:version>
-      <sparkle:shortVersionString>1.16.1</sparkle:shortVersionString>
+      <title>OS Studio 1.16.2</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.2 — Update direkt beim Start</h3>
+<ul><li><b>Update im Startbildschirm:</b> „Update gefunden – Version … wird geladen, einen Moment …“ mit Fortschrittsbalken, danach Installation und Neustart von selbst.</li><li><b>„Ohne Update starten“</b> überspringt das Update für diesen Start.</li><li><b>Zuverlässiger:</b> Ein im Hintergrund geladenes Update wartet nicht mehr bis zum Beenden.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 79.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.16.2 — Update right at launch</h3>
+<ul><li><b>Update on the start screen:</b> &quot;Update found – loading version …, one moment …&quot; with a progress bar, then it installs and restarts by itself.</li><li><b>&quot;Start without update&quot;</b> skips the update for this launch.</li><li><b>More reliable:</b> An update downloaded in the background no longer waits until you quit.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 79.</p>]]></description>
+      <sparkle:version>79</sparkle:version>
+      <sparkle:shortVersionString>1.16.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.16.1/OS-Studio-1.16.1-Universal.zip" sparkle:edSignature="TbO4XkegBDFx6QT8rvdPblLTR/IhXidrX1MVJ8yfBsgQfvclkSo2rffOnKW9QXCURZ0RYH/bjDn4HsUYo91JBw==" length="8515770" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.16.2/OS-Studio-1.16.2-Universal.zip" sparkle:edSignature="FpO+JCpBKf/U3CoYktxVSvsgu2shrT88jGiVmh6+e8mep7rIKfL0oS1b7OfmQXwBs+13ZG9SKyYS1BkgLWvxAg==" length="8561182" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yOsCVG0ejvUC3yMwHe4cz4TL801x54crZvIqtR3Osq2peJjLkVbs/4AJ37nyBIsYCI5dbgL85NaCFagIZaQ4DA==
-length: 2004
+edSignature: z898KSQDJtXywhucmCFpvC+QjezkJK42FLzLd4A+sQouhVinagqnL/4CGMXA0gQhqnr1quC3OessAs1rkIqVAw==
+length: 2296
 -->
