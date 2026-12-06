@@ -1,3 +1,9 @@
+Version 1.17.0
+
+• Dock aus Liquid Glass: Ab macOS 26 ist das Dock aus Apples Liquid Glass – es bricht und spiegelt den Inhalt dahinter. Die geöffnete Seite ist ein blauer Glastropfen, der beim Wechseln zur nächsten Seite fließt; beim Drüberfahren erscheint eine leichte Glaslinse. Auf älteren macOS-Versionen bleibt das bisherige Dock.
+
+• Mehr Platz: Listen laufen jetzt unter dem Dock durch, statt davor abgeschnitten zu werden.
+
 Version 1.16.2
 
 • Update direkt beim Start: OS Studio sucht schon im Startbildschirm nach einer neuen Version. Gibt es eine, steht dort „Update gefunden – Version … wird geladen, einen Moment …“ mit Fortschrittsbalken; danach installiert sich das Update und OS Studio startet von selbst neu. Mit „Ohne Update starten“ geht es auch ohne.

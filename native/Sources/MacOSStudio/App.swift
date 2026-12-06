@@ -155,6 +155,8 @@ struct StudioView: View {
     @StateObject private var monitor = DeviceMonitor.shared
     /// Name of the dock symbol under the pointer; nil shows the open page's name.
     @State private var dockHover: String?
+    /// Lets the highlighted symbol flow from one page to the next like liquid (macOS 26+).
+    @Namespace private var dockGlass
     var body: some View {
         ZStack(alignment: .bottom) {
             detail
@@ -241,12 +243,16 @@ struct StudioView: View {
             else { usb }
             if !model.activeTitle.isEmpty { activity }
         }
-        .padding(28)
-        .padding(.bottom, 96)   // room for the dock and its label
+        .padding(.horizontal, 28).padding(.top, 28)
+        .dockRoom(96)   // room for the dock and its label; lists still scroll underneath the glass
         .background(Color(nsColor: .windowBackgroundColor))
     }
     /// Floating dock at the bottom: one symbol per page, name on hover, groups split by thin lines.
     private var dock: some View {
+        LiquidGlassGroup(spacing: 10) { dockRow }
+            .animation(.smooth(duration: 0.38), value: currentPageTitle)
+    }
+    private var dockRow: some View {
         HStack(spacing: 2) {
             dockItem(.home, String(localized: "Übersicht"), "house")
             dockDivider
@@ -267,16 +273,14 @@ struct StudioView: View {
             dockDivider
             if let version = updates.availableVersion {
                 DockButton(title: String(localized: "Update auf \(version) installieren"), symbol: "arrow.down.circle.fill", active: false,
-                           badge: ("●", .blue), onHover: hover) { updates.check() }
+                           badge: ("●", .blue), glass: dockGlass, onHover: hover) { updates.check() }
                     .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
             }
             dockItem(.settings, String(localized: "Einstellungen"), "gearshape")
-            DockButton(title: String(localized: "Feedback senden …"), symbol: "envelope", active: false, onHover: hover) { Self.sendFeedback() }
+            DockButton(title: String(localized: "Feedback senden …"), symbol: "envelope", active: false, glass: dockGlass, onHover: hover) { Self.sendFeedback() }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-        .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
+        .liquidGlass(cornerRadius: 24)
     }
     /// Where you are: the open page's name, or the name of the symbol under the pointer.
     private var dockLabel: some View {
@@ -306,7 +310,7 @@ struct StudioView: View {
         if inside { dockHover = title } else if dockHover == title { dockHover = nil }
     }
     private func dockItem(_ target: Destination, _ title: String, _ symbol: String, count: Int? = nil, badge: (String, Color)? = nil) -> some View {
-        DockButton(title: title, symbol: symbol, active: isActive(target), count: count, badge: badge, onHover: hover) { go(target) }
+        DockButton(title: title, symbol: symbol, active: isActive(target), count: count, badge: badge, glass: dockGlass, onHover: hover) { go(target) }
     }
     /// Opens a page: from the dock, the home page or other buttons.
     private func go(_ target: Destination) {
@@ -923,6 +927,51 @@ struct MacModelCard: View {
     }
 }
 
+/// Apple's Liquid Glass on macOS 26 and later; the frosted material before.
+private struct LiquidGlassGroup<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+    var body: some View {
+        if #available(macOS 26, *) { GlassEffectContainer(spacing: spacing) { content } } else { content }
+    }
+}
+
+private extension View {
+    /// Keeps content clear of the dock while scrolling content may slide under the glass (macOS 14+).
+    @ViewBuilder func dockRoom(_ height: CGFloat) -> some View {
+        if #available(macOS 14, *) { self.safeAreaPadding(.bottom, height) } else { self.padding(.bottom, height) }
+    }
+
+    /// The dock's body: a floating sheet of Liquid Glass.
+    @ViewBuilder func liquidGlass(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(macOS 26, *) {
+            self.glassEffect(.regular, in: shape)
+                .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+        } else {
+            self.background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
+        }
+    }
+
+    /// Open page: a drop of tinted glass that flows to the next page; hover: a faint glass lens.
+    @ViewBuilder func dockHighlight(active: Bool, hovering: Bool, glass: Namespace.ID?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        if #available(macOS 26, *), let glass {
+            if active {
+                self.glassEffect(.regular.tint(.accentColor).interactive(), in: shape).glassEffectID("active", in: glass)
+            } else if hovering {
+                self.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                self
+            }
+        } else {
+            self.background(active ? Color.accentColor : Color.primary.opacity(hovering ? 0.08 : 0), in: shape)
+        }
+    }
+}
+
 /// One symbol in the dock: grows a little on hover like the macOS Dock, reports its name for the label above the dock,
 /// a dot below when its page is open, and a count or status badge in the corner.
 private struct DockButton: View {
@@ -931,6 +980,7 @@ private struct DockButton: View {
     let active: Bool
     var count: Int? = nil
     var badge: (String, Color)? = nil
+    var glass: Namespace.ID? = nil
     var onHover: (String, Bool) -> Void = { _, _ in }
     let action: () -> Void
     @State private var hovering = false
@@ -942,7 +992,7 @@ private struct DockButton: View {
                     .font(.system(size: 19, weight: active ? .semibold : .regular))
                     .foregroundStyle(active ? Color.white : Color.accentColor)
                     .frame(width: 38, height: 38)
-                    .background(active ? Color.accentColor : Color.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .dockHighlight(active: active, hovering: hovering, glass: glass)
                     .overlay(alignment: .topTrailing) { corner.offset(x: 4, y: -2) }
                 Circle().fill(active ? Color.accentColor : .clear).frame(width: 4, height: 4)
             }
