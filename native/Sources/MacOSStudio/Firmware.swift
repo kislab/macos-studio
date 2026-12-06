@@ -35,6 +35,7 @@ import StudioCore
     @Published var finished: URL?
     @Published var error: String?
     private var download: PackageDownload?
+    private var peerRequest: PeerRequest?
     private var sample: (time: TimeInterval, bytes: Int64) = (0, 0)
     private var cancelled = false
     /// Verification state (#3) and interrupted-download resume (#4).
@@ -235,9 +236,40 @@ import StudioCore
         var downloader = PackageDownload(); download = downloader
         sample = (ProcessInfo.processInfo.systemUptime, 0)
         phase = resumeData != nil ? String(localized: "Download wird fortgesetzt …") : String(localized: "IPSW wird geladen …")
+        // Another Mac in the workshop already has this file: copy it over the network instead of loading it from Apple.
+        // Only with Apple's checksum, so a copy from another Mac is never used unverified.
+        var verified = false
+        var source = ""
+        if let sha1 = item.sha1, resumeData == nil, FirmwareShare.shared.enabled {
+            await FirmwareShare.shared.refreshLists()
+            if let peer = FirmwareShare.shared.peer(having: item.fileName), !cancelled {
+                phase = String(localized: "Wird von „\(peer.name)“ im Netzwerk geladen …")
+                try? FileManager.default.removeItem(at: partial)
+                let request = PeerRequest(endpoint: peer.endpoint); peerRequest = request
+                do {
+                    _ = try await request.run(path: FirmwareShareProtocol.path(for: item.fileName), to: partial) { [weak self] written, expected in
+                        Task { @MainActor in self?.report(written: written, expected: expected) }
+                    }
+                    peerRequest = nil; mbits = nil
+                    phase = String(localized: "Prüfsumme wird geprüft …"); progress = nil
+                    let actual = try await Task.detached(priority: .userInitiated) { try FirmwareCatalog.sha1(of: partial) }.value
+                    if actual == sha1 { verified = true; source = peer.name }
+                } catch { peerRequest = nil }
+                if cancelled {
+                    try? FileManager.default.removeItem(at: partial)
+                    active = nil; progress = nil; phase = ""; return
+                }
+                if !verified {
+                    try? FileManager.default.removeItem(at: partial)
+                    phase = String(localized: "Netzwerk-Kopie nicht verwendbar – lade von Apple …")
+                    progress = 0; written = 0; expected = 0
+                    sample = (ProcessInfo.processInfo.systemUptime, 0)
+                }
+            }
+        }
         do {
             var retry = 0
-            while true {
+            while !verified {
                 do {
                     _ = try await downloader.run(item.url, to: partial, resumeFrom: resumeData) { [weak self] written, expected in
                         Task { @MainActor in self?.report(written: written, expected: expected) }
@@ -262,7 +294,7 @@ import StudioCore
             }
             try? FileManager.default.removeItem(at: resume)
             mbits = nil
-            if let sha1 = item.sha1 {
+            if let sha1 = item.sha1, !verified {
                 phase = String(localized: "Prüfsumme wird geprüft …"); progress = nil
                 let actual = try await Task.detached(priority: .userInitiated) { try FirmwareCatalog.sha1(of: partial) }.value
                 guard actual == sha1 else {
@@ -275,6 +307,7 @@ import StudioCore
             if item.sha1 != nil { markConfirmed(target) }
             let place = destination.lastPathComponent
             phase = item.sha1 == nil ? String(localized: "Fertig · gespeichert in „\(place)“") : String(localized: "Fertig · Prüfsumme bestätigt · gespeichert in „\(place)“")
+            if !source.isEmpty { phase += " · " + String(localized: "aus dem Netzwerk von „\(source)“") }
             ActivityLog.shared.record(.firmware, Self.historyTitle(item), detail: phase, success: true)
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -293,7 +326,7 @@ import StudioCore
             self.error = String(localized: "Download fehlgeschlagen.\n\(error.localizedDescription)") + (downloader.resumeData != nil ? String(localized: "\n\nDer Download kann fortgesetzt werden.") : "")
         }
     }
-    func cancel() { cancelled = true; download?.cancel() }
+    func cancel() { cancelled = true; download?.cancel(); peerRequest?.cancel() }
     /// "iOS 27.2.1 (24C…) · iPhone 16, iPhone 16 Plus …"
     static func historyTitle(_ item: Firmware) -> String {
         let names = item.deviceNames
@@ -319,6 +352,7 @@ struct FirmwareView: View {
     @ObservedObject var flasher: FlasherStore
     @ObservedObject var studio: StudioModel
     @ObservedObject var photos: DevicePhotoStore
+    @ObservedObject private var share = FirmwareShare.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -367,6 +401,7 @@ struct FirmwareView: View {
 
     @ViewBuilder private var downloadList: some View {
         HStack(spacing: 10) {
+            Color.clear.frame(width: 0, height: 0).task { await share.refreshLists() }   // which IPSW files the other Macs have right now
             SearchField(prompt: String(localized: "Gerät, Modell oder Version …"), text: $store.query)
             FilterChips(options: [String(localized: "Alle"), "iPhone", "iPad", String(localized: "Nur geladene")], selection: $filter)
             Button { Task { await store.load() } } label: { Image(systemName: "arrow.clockwise") }
@@ -404,6 +439,10 @@ struct FirmwareView: View {
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
                     if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
+                    else if !isActive, let peer = share.peer(having: item.fileName) {
+                        StatusBadge(text: String(localized: "Im Netzwerk"), color: .teal)
+                            .help(String(localized: "Liegt schon auf „\(peer.name)“ – „Laden“ holt die Datei über das lokale Netzwerk statt von Apple."))
+                    }
                     else if isActive, let value = store.progress { StatusBadge(text: "\(Int(value)) %", color: .blue) }
                     SigningBadge(signed: store.signed(item))
                 }
@@ -493,6 +532,12 @@ struct FirmwareView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             cleanupBar
+            if share.enabled && !share.peers.isEmpty {
+                Label(share.peers.count == 1 ? String(localized: "Im Netzwerk: \(share.peers[0].name)") : String(localized: "Im Netzwerk: \(share.peers.count) Macs mit OS Studio"),
+                      systemImage: "network")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help(share.peers.map(\.name).joined(separator: "\n"))
+            }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 Label {

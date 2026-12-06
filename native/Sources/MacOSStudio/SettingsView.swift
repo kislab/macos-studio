@@ -10,9 +10,10 @@ enum AppSettings {
     static let signingKey = "checkFirmwareSigning"
     static let menuBarKey = "showMenuBarExtra"
     static let notifyKey = "notifyWhenDone"
+    static let shareFirmwareKey = "shareFirmwareInNetwork"
     /// Preferences "Alle Einstellungen zurücksetzen" removes. Update bookkeeping stays.
     static let resettable = ["selectedTargetMac", "macCategoryFilter", "macYearFilter", "firmwareFolder",
-                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey, notifyKey]
+                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey, notifyKey, shareFirmwareKey]
 }
 
 @MainActor final class SettingsState: ObservableObject {
@@ -25,6 +26,7 @@ struct SettingsView: View {
     @ObservedObject var updates: AppUpdates
     @ObservedObject var model: StudioModel
     @ObservedObject var firmware: FirmwareStore
+    @ObservedObject private var share = FirmwareShare.shared
     @ObservedObject var photos: DevicePhotoStore
     @ObservedObject var discovery: DeviceDiscoveryStore
     @StateObject private var state = SettingsState()
@@ -108,6 +110,7 @@ struct SettingsView: View {
         firmware.resetFolder()
         if !photos.enabled { photos.enabled = true }
         if !firmware.checkSigning { firmware.checkSigning = true }
+        if !share.enabled { share.enabled = true }
         UserDefaults.standard.removeObject(forKey: "selectedTargetMac")
         state.notice = String(localized: "Alle Einstellungen wurden zurückgesetzt.")
     }
@@ -169,7 +172,7 @@ struct SettingsView: View {
         Toggle("Automatisch nach Updates suchen", isOn: Binding(get: { updates.automaticChecks }, set: { updates.automaticChecks = $0 }))
         Toggle("Updates automatisch installieren", isOn: Binding(get: { updates.automaticInstall }, set: { updates.automaticInstall = $0 }))
             .disabled(!updates.automaticChecks)
-        Text("Neue Versionen werden im Hintergrund geladen, geprüft und installiert, sobald kein Vorgang läuft. OS Studio startet danach kurz neu.")
+        Text("Neue Versionen werden schon im Startbildschirm geladen, geprüft und installiert – oder im Hintergrund, sobald kein Vorgang läuft. OS Studio startet danach kurz neu.")
             .font(.caption).foregroundStyle(.secondary)
         Toggle("Neuigkeiten nach einem Update anzeigen", isOn: showChangelog)
         HStack {
@@ -196,6 +199,9 @@ struct SettingsView: View {
             Button("Ändern …") { firmware.chooseFolder() }.disabled(firmware.downloading)
             if !firmware.usesDownloads { Button("Downloads verwenden") { firmware.resetFolder() }.disabled(firmware.downloading) }
         }
+        Toggle("Firmware im Netzwerk teilen", isOn: $share.enabled)
+        Text("Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner; jede Kopie wird mit Apples Prüfsumme geprüft.")
+            .font(.caption).foregroundStyle(.secondary)
         Toggle("Signatur-Status der Firmware anzeigen", isOn: $firmware.checkSigning)
         Text("Zeigt bei jeder Firmware, ob Apple sie noch signiert. Die Angabe kommt von ipsw.me; dabei wird nur die iOS-Versionsnummer abgefragt.")
             .font(.caption).foregroundStyle(.secondary)

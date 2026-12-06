@@ -903,7 +903,7 @@
 "Kleines Etikett mit Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste drucken" = "Print a small label with customer, order, model, serial number and QR code for the device or its box";
 "Mit dem Handy oder einem Barcode-Scanner lesen – der Inhalt lässt sich direkt im Verlauf suchen." = "Scan it with a phone or barcode scanner – the content can be searched directly in the history.";
 "Modell" = "Model";
-"Neue Versionen werden im Hintergrund geladen, geprüft und installiert, sobald kein Vorgang läuft. OS Studio startet danach kurz neu." = "New versions are downloaded, verified and installed in the background as soon as no task is running. OS Studio then restarts briefly.";
+"Neue Versionen werden schon im Startbildschirm geladen, geprüft und installiert – oder im Hintergrund, sobald kein Vorgang läuft. OS Studio startet danach kurz neu." = "New versions are downloaded, verified and installed right on the start screen – or in the background as soon as no task is running. OS Studio then restarts briefly.";
 "QR-Code enthält" = "QR code contains";
 "Updates automatisch installieren" = "Install updates automatically";
 "Vorschau" = "Preview";
@@ -932,3 +932,17 @@
 "Update gefunden – Version %@ wird geladen, einen Moment …" = "Update found – loading version %@, one moment …";
 "Update wird installiert – OS Studio startet gleich neu …" = "Installing update – OS Studio will restart in a moment …";
 "Update wird vorbereitet, einen Moment …" = "Preparing update, one moment …";
+
+/* 1.18.0 */
+"Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner; jede Kopie wird mit Apples Prüfsumme geprüft." = "Other Macs with OS Studio on the same network can fetch downloaded firmware from this Mac – and the other way round. That way each file is downloaded from Apple only once. Only IPSW files from the firmware folder are shared; every copy is checked against Apple's checksum.";
+"Der andere Mac hat die Datei nicht mehr." = "The other Mac no longer has the file.";
+"Der andere Mac ist nicht erreichbar." = "The other Mac cannot be reached.";
+"Die Übertragung vom anderen Mac wurde unterbrochen." = "The transfer from the other Mac was interrupted.";
+"Firmware im Netzwerk teilen" = "Share firmware on the network";
+"Im Netzwerk" = "On network";
+"Im Netzwerk: %@" = "On network: %@";
+"Im Netzwerk: %lld Macs mit OS Studio" = "On network: %lld Macs with OS Studio";
+"Liegt schon auf „%@“ – „Laden“ holt die Datei über das lokale Netzwerk statt von Apple." = "Already on “%@” – “Download” fetches the file over the local network instead of from Apple.";
+"Netzwerk-Kopie nicht verwendbar – lade von Apple …" = "Network copy not usable – downloading from Apple …";
+"Wird von „%@“ im Netzwerk geladen …" = "Loading from “%@” on the network …";
+"aus dem Netzwerk von „%@“" = "from “%@” on the network";

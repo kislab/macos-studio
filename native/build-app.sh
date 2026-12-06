@@ -30,14 +30,16 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>OS Studio</string>
 <key>CFBundleDisplayName</key><string>OS Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.17.0</string>
-<key>CFBundleVersion</key><string>80</string>
+<key>CFBundleShortVersionString</key><string>1.18.0</string>
+<key>CFBundleVersion</key><string>81</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSRemovableVolumesUsageDescription</key><string>OS Studio benötigt Zugriff auf Wechselmedien, um mit Apples createinstallmedia einen bootfähigen USB-Stick zu erstellen.</string>
+<key>NSLocalNetworkUsageDescription</key><string>OS Studio teilt geladene iPhone- und iPad-Firmware mit anderen Macs in deinem Netzwerk, damit jede Datei nur einmal von Apple geladen werden muss.</string>
+<key>NSBonjourServices</key><array><string>_osstudio-fw._tcp</string></array>
 <key>NSAppleEventsUsageDescription</key><string>OS Studio bittet den Finder, root-eigene Installer wiederherstellbar in den Papierkorb zu legen.</string>
 <key>SUFeedURL</key><string>https://raw.githubusercontent.com/kislab/macos-studio/main/appcast.xml</string>
 <key>SUPublicEDKey</key><string>xq0tRuG4Ddn5HYNr0SUqQ4eW4J7rtJhQq1P8BcAqfNs=</string>

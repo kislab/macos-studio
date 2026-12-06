@@ -1097,6 +1097,34 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertTrue(DownloadRetry.isTransient(URLError(.notConnectedToInternet)))
         XCTAssertFalse(DownloadRetry.isTransient(URLError(.cancelled)))
         XCTAssertFalse(DownloadRetry.isTransient(NSError(domain: "PackageDownload", code: 404)))
-        print("30 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock")
+        // Firmware sharing in the network: only plain IPSW names, no way out of the folder.
+        typealias Share = FirmwareShareProtocol
+        XCTAssertTrue(Share.isSharable("iPhone17,1_27.2.1_24C101_Restore.ipsw"))
+        for bad in ["", "a.zip", ".hidden.ipsw", "../x.ipsw", "a/b.ipsw", "a\\b.ipsw", "x.ipsw.download", "a\u{0}.ipsw"] { XCTAssertFalse(Share.isSharable(bad)) }
+        XCTAssertEqual(Share.parseRequest("GET /list HTTP/1.1\r\nHost: x")?.request, .list)
+        XCTAssertEqual(Share.parseRequest("GET /ipsw/A%20B.ipsw HTTP/1.1")?.request, .file("A B.ipsw"))
+        XCTAssertEqual(Share.parseRequest("GET /ipsw/..%2Fsecret.ipsw HTTP/1.1")?.request, .notFound)
+        XCTAssertEqual(Share.parseRequest("GET /ipsw/%2E%2E%2F%2E%2E%2Fetc%2Fpasswd HTTP/1.1")?.request, .notFound)
+        XCTAssertEqual(Share.parseRequest("POST /list HTTP/1.1")?.request, .notFound)
+        XCTAssertEqual(Share.parseRequest("HEAD /list HTTP/1.1")?.method, "HEAD")
+        XCTAssertNil(Share.parseRequest("GET /list"))
+        XCTAssertEqual(Share.parseRequest(Share.path(for: "iPad 1#?.ipsw").isEmpty ? "" : "GET \(Share.path(for: "iPad 1#?.ipsw")) HTTP/1.1")?.request, .file("iPad 1#?.ipsw"))
+        let head = String(decoding: Share.responseHead(status: 200, length: 42), as: UTF8.self)
+        XCTAssertEqual(Share.parseResponseHead(String(head.dropLast(4)))?.status, 200)
+        XCTAssertEqual(Share.parseResponseHead(String(head.dropLast(4)))?.length, 42)
+        XCTAssertEqual(Share.parseResponseHead("HTTP/1.1 404 Not Found\r\ncontent-length: 0")?.status, 404)
+        let shareDir = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: shareDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: shareDir) }
+        try Data("ipsw".utf8).write(to: shareDir.appendingPathComponent("A.ipsw"))
+        try Data("half".utf8).write(to: shareDir.appendingPathComponent("B.ipsw.download"))
+        try Data().write(to: shareDir.appendingPathComponent("Empty.ipsw"))
+        try Data("secret".utf8).write(to: shareDir.appendingPathComponent("notes.txt"))
+        try FileManager.default.createSymbolicLink(at: shareDir.appendingPathComponent("Link.ipsw"), withDestinationURL: shareDir.appendingPathComponent("notes.txt"))
+        XCTAssertEqual(Share.entries(in: shareDir), [Share.Entry(name: "A.ipsw", size: 4)])
+        XCTAssertEqual(Share.file(named: "A.ipsw", in: shareDir)?.size, 4)
+        XCTAssertNil(Share.file(named: "Link.ipsw", in: shareDir))
+        XCTAssertNil(Share.file(named: "notes.txt", in: shareDir))
+        print("31 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware sharing")
     }
 }

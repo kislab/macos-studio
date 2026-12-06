@@ -1,3 +1,9 @@
+Version 1.18.0
+
+• Firmware im Netzwerk teilen: Haben mehrere Macs in der Werkstatt OS Studio, holt „Laden“ eine Firmware zuerst von einem anderen Mac im selben Netzwerk statt sie noch einmal von Apple zu laden. Kacheln zeigen „Im Netzwerk“, wenn ein anderer Mac die Datei schon hat. Jede Kopie wird mit Apples Prüfsumme geprüft; passt sie nicht, lädt OS Studio von Apple. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner. Abschalten unter Einstellungen › iPhone & iPad.
+
+• Helles Design geprüft: Dock, Etiketten und Einstellungen sind auch im hellen Modus gut lesbar; die Zahl am Dock ist jetzt kräftiger.
+
 Version 1.17.0
 
 • Dock aus Liquid Glass: Ab macOS 26 ist das Dock aus Apples Liquid Glass – es bricht und spiegelt den Inhalt dahinter. Die geöffnete Seite ist ein blauer Glastropfen, der beim Wechseln zur nächsten Seite fließt; beim Drüberfahren erscheint eine leichte Glaslinse. Auf älteren macOS-Versionen bleibt das bisherige Dock.

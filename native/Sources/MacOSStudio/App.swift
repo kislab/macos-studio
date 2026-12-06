@@ -44,6 +44,7 @@ struct MacOSStudioApp: App {
                     startup.started = true
                     delegate.model = model
                     Notifier.shared.setUp(model)
+                    FirmwareShare.shared.start()
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
                     // Update first: if there is a newer version it is loaded and installed right here,
                     // and OS Studio restarts before anything else happens.
@@ -1015,7 +1016,7 @@ private struct DockButton: View {
             }
         } else if let count, count > 0 {
             Text(verbatim: count > 99 ? "99+" : "\(count)").font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
-                .padding(.horizontal, 4).padding(.vertical, 1).background(Color.secondary, in: Capsule())
+                .padding(.horizontal, 4).padding(.vertical, 1).background(Color(nsColor: .systemGray), in: Capsule())
         }
     }
 }
