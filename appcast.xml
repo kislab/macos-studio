@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.14.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.14.0 — Mac-Zustand, Aufträge im Bericht und Kurzanleitung</h3>
-<ul><li><b>Mac-Zustand:</b> Akku-Kapazität, Ladezyklen, SSD-Status (SMART), Speicher und Ausstattung dieses Macs – mit Mac-Bericht als PDF.</li><li><b>Kunde und Auftrag im Bericht:</b> Kunde, Auftragsnummer und Fehlerbeschreibung stehen im Geräte- und Mac-Bericht und sind im Verlauf durchsuchbar.</li><li><b>Kurzanleitung:</b> 4 Seiten zum Ausdrucken, in der App unter *Hilfe › Kurzanleitung (PDF)*.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 71.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.14.0 — Mac health, orders in reports and quick guide</h3>
-<ul><li><b>Mac health:</b> Battery capacity, charge cycles, SSD status (SMART), storage and hardware of this Mac – with a Mac report as PDF.</li><li><b>Customer and order in reports:</b> Customer, order number and problem description appear in device and Mac reports and can be searched in the history.</li><li><b>Quick guide:</b> 4 printable pages (German), in the app under *Help › Quick guide (PDF)*.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 71.</p>]]></description>
-      <sparkle:version>71</sparkle:version>
-      <sparkle:shortVersionString>1.14.0</sparkle:shortVersionString>
+      <title>OS Studio 1.15.1</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.1 — Aktivierungssperre bei angeschlossenen Macs</h3>
+<ul><li><b>Aktivierungssperre bei angeschlossenen Macs:</b> Hinweis unter „Gerät“, im Lösch-Dialog und im Geräte-Bericht, wenn ein Mac im DFU- oder Wiederherstellungsmodus angeschlossen ist. Für diesen Mac selbst wird sie nicht mehr angezeigt.</li><li><b>Automatische Updates:</b> Neue Versionen werden im Hintergrund geladen, geprüft und installiert, sobald kein Vorgang läuft.</li><li><b>Etikett drucken:</b> Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste – Brother- und Dymo-Größen.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 73.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.1 — Activation Lock for connected Macs</h3>
+<ul><li><b>Activation Lock for connected Macs:</b> A notice on &quot;Gerät&quot;, in the erase dialog and in the device report when a Mac is connected in DFU or recovery mode. No longer shown for this Mac itself.</li><li><b>Automatic updates:</b> New versions are downloaded, verified and installed in the background as soon as no task is running.</li><li><b>Print labels:</b> Customer, order, model, serial number and QR code for the device or its box – Brother and Dymo sizes.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 73.</p>]]></description>
+      <sparkle:version>73</sparkle:version>
+      <sparkle:shortVersionString>1.15.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.14.0/OS-Studio-1.14.0-Universal.zip" sparkle:edSignature="DriAm1E1Rp+dLqEXMJB0TVXtb2h07n7SIFYQ6UUmd48CUG8RmDHdb+op+N0vw5mjUcLOohrpej5ZgNonTiPVDw==" length="8452063" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.15.1/OS-Studio-1.15.1-Universal.zip" sparkle:edSignature="3YNVGKM8Fgf2U8f30yhoqbTgRFMLQKmeezlpFkrpTUbFWduLavupT0ZZRsQ171NPRW/yUORW9pnCq8M6QH23Cg==" length="8551910" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: pq6MdRwQSG1jOkcU+U43uLS3DLFryY2ldE6D6rzzYdI/vLCRlST711oBvWzTHR0zady4g0Mn6r3hciSwD1JWCw==
-length: 2442
+edSignature: If6nfABfYhq5sP9pK6oxYLs3v7+yN0Wkvuk65r8HJSk1NvbzpdNoKPJRbOzewuTU5pih+Rw5ixjpD89+FQZmDA==
+length: 2615
 -->
