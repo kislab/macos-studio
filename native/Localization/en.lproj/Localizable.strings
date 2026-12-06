@@ -16,13 +16,11 @@
 "Installer in den Papierkorb verschieben?" = "Move installer to the Trash?";
 "USB-Erstellung abbrechen?" = "Cancel USB creation?";
 "USB-Laufwerk vollständig löschen?" = "Completely erase the USB drive?";
-"Öffnet dein E-Mail-Programm mit einer Nachricht an Kevin" = "Opens your email app with a message to Kevin";
 "Installer laden" = "Download Installers";
 "Installer lokal" = "Local Installers";
 "Mac suchen" = "Find a Mac";
 "USB erstellen" = "Create USB";
 "iPhone & iPad" = "iPhone & iPad";
-"Update verfügbar" = "Update available";
 "Update öffnen …" = "Open Update …";
 "Datenschutzeinstellungen öffnen" = "Open Privacy Settings";
 "OK" = "OK";
@@ -660,7 +658,6 @@
 "Update" = "Update";
 "Updates kommen automatisch, sobald eine neue Version erscheint." = "Updates arrive automatically as soon as a new version is out.";
 "Vorgang" = "Task";
-"Werkzeuge" = "Tools";
 "Wiederh." = "Recovery";
 "iPhone oder iPad" = "iPhone or iPad";
 "iPhone oder iPad flashen" = "Flash iPhone or iPad";
@@ -926,3 +923,6 @@
 /* 1.15.3 */
 "Die Website" = "Website";
 "Website mit Download, Anleitung und „Was ist neu“ öffnen" = "Open the website with download, guide and What’s New";
+
+/* 1.16.0 */
+"Update auf %@ installieren" = "Install update to %@";

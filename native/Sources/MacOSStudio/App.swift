@@ -144,11 +144,16 @@ struct StudioView: View {
     @StateObject private var flasher = FlasherStore.shared
     @StateObject private var photos = DevicePhotoStore()
     @StateObject private var monitor = DeviceMonitor.shared
+    /// Name of the dock symbol under the pointer; nil shows the open page's name.
+    @State private var dockHover: String?
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
+        ZStack(alignment: .bottom) {
             detail
+            VStack(spacing: 8) {
+                dockLabel
+                dock
+            }
+            .padding(.bottom, 14)
         }
         .tint(.blue)
         .task { await photos.refresh() }   // Apple's device photos, cached locally; loaded once at launch
@@ -212,42 +217,6 @@ struct StudioView: View {
         guard let url = mail.url else { return }
         NSWorkspace.shared.open(url)
     }
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 32, height: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("OS Studio").font(.headline)
-                    Text("Installer, USB & Firmware").font(.caption).foregroundStyle(.secondary)
-                }
-            }.padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 12)
-            ScrollView { sidebarLinks }
-            if let version = updates.availableVersion {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Update verfügbar", systemImage: "arrow.down.circle.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.blue)
-                    Text("Version " + version).font(.caption).foregroundStyle(.secondary)
-                    Button("Update öffnen …") { updates.check() }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                        .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.bottom, 6)
-            }
-            Divider().padding(.vertical, 6)
-            navigation(.settings, String(localized: "Einstellungen"), "gearshape")
-            Button { Self.sendFeedback() } label: {
-                Label("Feedback senden …", systemImage: "envelope")
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Öffnet dein E-Mail-Programm mit einer Nachricht an Kevin")
-        }.padding(.horizontal, 10).padding(.bottom, 12)
-            .navigationSplitViewColumnWidth(min: 250, ideal: 256)
-    }
     private var detail: some View {
         VStack(alignment: .leading, spacing: 20) {
             if model.section == "home" { HomeView(model: model, updates: updates, monitor: monitor, open: go) }
@@ -264,29 +233,74 @@ struct StudioView: View {
             if !model.activeTitle.isEmpty { activity }
         }
         .padding(28)
+        .padding(.bottom, 96)   // room for the dock and its label
         .background(Color(nsColor: .windowBackgroundColor))
     }
-    private var sidebarLinks: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            navigation(.home, String(localized: "Übersicht"), "house")
-            sidebarGroup("Mac")
-            navigation(.download, String(localized: "Installer laden"), "arrow.down.circle", count: model.installers.isEmpty ? nil : model.filteredInstallers.count)
-            navigation(.local, String(localized: "Installer lokal"), "internaldrive", count: model.localItems.isEmpty ? nil : model.localItems.count)
-            navigation(.findMac, String(localized: "Mac suchen"), "laptopcomputer")
-            navigation(.usb, String(localized: "USB erstellen"), "externaldrive")
-            navigation(.macHealth, String(localized: "Mac-Zustand"), "heart.text.square")
-            sidebarGroup(String(localized: "iPhone & iPad"))
-            navigation(.device, String(localized: "Gerät"), "iphone", badge: deviceBadge)
-            navigation(.firmware, String(localized: "Firmware laden"), "arrow.down.app")
-            navigation(.flasher, String(localized: "Flasher (IPSW)"), "bolt")
-            sidebarGroup(String(localized: "Werkzeuge"))
-            navigation(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
-            navigation(.tweaks, "MacTweaks", "wrench.and.screwdriver")
-            navigation(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension")
-            navigation(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
+    /// Floating dock at the bottom: one symbol per page, name on hover, groups split by thin lines.
+    private var dock: some View {
+        HStack(spacing: 2) {
+            dockItem(.home, String(localized: "Übersicht"), "house")
+            dockDivider
+            dockItem(.download, String(localized: "Installer laden"), "arrow.down.circle", count: model.installers.isEmpty ? nil : model.filteredInstallers.count)
+            dockItem(.local, String(localized: "Installer lokal"), "internaldrive", count: model.localItems.isEmpty ? nil : model.localItems.count)
+            dockItem(.findMac, String(localized: "Mac suchen"), "laptopcomputer")
+            dockItem(.usb, String(localized: "USB erstellen"), "externaldrive")
+            dockItem(.macHealth, String(localized: "Mac-Zustand"), "heart.text.square")
+            dockDivider
+            dockItem(.device, String(localized: "Gerät"), "iphone", badge: deviceBadge)
+            dockItem(.firmware, String(localized: "Firmware laden"), "arrow.down.app")
+            dockItem(.flasher, String(localized: "Flasher (IPSW)"), "bolt")
+            dockDivider
+            dockItem(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
+            dockItem(.tweaks, "MacTweaks", "wrench.and.screwdriver")
+            dockItem(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension")
+            dockItem(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
+            dockDivider
+            if let version = updates.availableVersion {
+                DockButton(title: String(localized: "Update auf \(version) installieren"), symbol: "arrow.down.circle.fill", active: false,
+                           badge: ("●", .blue), onHover: hover) { updates.check() }
+                    .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
+            }
+            dockItem(.settings, String(localized: "Einstellungen"), "gearshape")
+            DockButton(title: String(localized: "Feedback senden …"), symbol: "envelope", active: false, onHover: hover) { Self.sendFeedback() }
         }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+        .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
     }
-    /// Opens a page: from the sidebar, the home page or other buttons.
+    /// Where you are: the open page's name, or the name of the symbol under the pointer.
+    private var dockLabel: some View {
+        let hovering = dockHover != nil
+        return Text(verbatim: dockHover ?? currentPageTitle)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(hovering ? Color.primary : Color.accentColor)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(hovering ? Color.primary.opacity(0.12) : Color.accentColor.opacity(0.35)))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .animation(.easeOut(duration: 0.12), value: dockHover)
+            .allowsHitTesting(false)
+    }
+    private var dockPages: [(Destination, String)] {
+        [(.home, String(localized: "Übersicht")), (.download, String(localized: "Installer laden")), (.local, String(localized: "Installer lokal")),
+         (.findMac, String(localized: "Mac suchen")), (.usb, String(localized: "USB erstellen")), (.macHealth, String(localized: "Mac-Zustand")),
+         (.device, String(localized: "Gerät")), (.firmware, String(localized: "Firmware laden")), (.flasher, String(localized: "Flasher (IPSW)")),
+         (.modes, String(localized: "DFU & Wiederherstellung")), (.tweaks, "MacTweaks"), (.chrome, String(localized: "Chrome-Erweiterungen")),
+         (.history, String(localized: "Verlauf")), (.settings, String(localized: "Einstellungen"))]
+    }
+    private var currentPageTitle: String { dockPages.first { isActive($0.0) }?.1 ?? "OS Studio" }
+    private var dockDivider: some View {
+        Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 28).padding(.horizontal, 5)
+    }
+    private func hover(_ title: String, _ inside: Bool) {
+        if inside { dockHover = title } else if dockHover == title { dockHover = nil }
+    }
+    private func dockItem(_ target: Destination, _ title: String, _ symbol: String, count: Int? = nil, badge: (String, Color)? = nil) -> some View {
+        DockButton(title: title, symbol: symbol, active: isActive(target), count: count, badge: badge, onHover: hover) { go(target) }
+    }
+    /// Opens a page: from the dock, the home page or other buttons.
     private func go(_ target: Destination) {
         switch target {
         case .home: model.section = "home"
@@ -329,30 +343,6 @@ struct StudioView: View {
         if monitor.usbDevices.contains(where: { $0.mode == .recovery }) { return (String(localized: "Wiederh."), .orange) }
         if !monitor.devices.isEmpty { return ("●", .green) }
         return nil
-    }
-    private func sidebarGroup(_ title: String) -> some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
-    }
-    private func navigation(_ target: Destination, _ title: String, _ symbol: String, count: Int? = nil, badge: (String, Color)? = nil) -> some View {
-        let active = isActive(target)
-        return Button { go(target) } label: {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(width: 20)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 4)
-                if let badge { StatusBadge(text: badge.0, color: badge.1) }
-                else if let count {
-                    Text(verbatim: "\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 7).padding(.vertical, 1).background(.quaternary, in: Capsule())
-                }
-            }
-            .fontWeight(active ? .semibold : .regular)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(active ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
     }
     private func heading(_ title: String, _ subtitle: String) -> some View {
         PageHeader(title: title, subtitle: subtitle)
@@ -922,5 +912,52 @@ struct MacModelCard: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .card()
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(detected ? Color.green.opacity(0.6) : .clear, lineWidth: 1.5))
+    }
+}
+
+/// One symbol in the dock: grows a little on hover like the macOS Dock, reports its name for the label above the dock,
+/// a dot below when its page is open, and a count or status badge in the corner.
+private struct DockButton: View {
+    let title: String
+    let symbol: String
+    let active: Bool
+    var count: Int? = nil
+    var badge: (String, Color)? = nil
+    var onHover: (String, Bool) -> Void = { _, _ in }
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? Color.white : Color.accentColor)
+                    .frame(width: 38, height: 38)
+                    .background(active ? Color.accentColor : Color.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(alignment: .topTrailing) { corner.offset(x: 4, y: -2) }
+                Circle().fill(active ? Color.accentColor : .clear).frame(width: 4, height: 4)
+            }
+            .scaleEffect(hovering ? 1.14 : 1, anchor: .bottom)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .zIndex(hovering ? 1 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
+        .onHover { inside in hovering = inside; onHover(title, inside) }
+        .accessibilityLabel(Text(verbatim: title))
+    }
+
+    @ViewBuilder private var corner: some View {
+        if let badge {
+            if badge.0 == "●" { Circle().fill(badge.1).frame(width: 9, height: 9).overlay(Circle().strokeBorder(.background, lineWidth: 1.5)) }
+            else {
+                Text(verbatim: badge.0).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 4).padding(.vertical, 1).background(badge.1, in: Capsule())
+            }
+        } else if let count, count > 0 {
+            Text(verbatim: count > 99 ? "99+" : "\(count)").font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                .padding(.horizontal, 4).padding(.vertical, 1).background(Color.secondary, in: Capsule())
+        }
     }
 }

@@ -1,3 +1,9 @@
+Version 1.16.0
+
+• Neues Dock statt Seitenleiste: Alle Bereiche sind jetzt Symbole in einem schwebenden Dock unten in der Mitte – wie das Dock vom Mac. Über dem Dock steht immer, wo du gerade bist. Beim Drüberfahren wird ein Symbol etwas größer und die Beschriftung zeigt seinen Namen; ein Punkt markiert die geöffnete Seite. Der Inhalt nutzt dadurch die volle Fensterbreite.
+
+• Gruppen bleiben erhalten: Trennlinien teilen Mac, iPhone & iPad, Werkzeuge und Einstellungen. Ein angestecktes Gerät (DFU, Wiederherstellung) und ein verfügbares Update zeigen sich direkt im Dock.
+
 Version 1.15.4
 
 • Kurze Website-Adresse: Die Website ist jetzt unter kislab.github.io erreichbar – leichter zu teilen. Die App verlinkt die neue Adresse, der alte Link funktioniert weiter.
