@@ -7,20 +7,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.17.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.17.0 — Dock aus Liquid Glass</h3>
-<ul><li><b>Liquid Glass:</b> Ab macOS 26 ist das Dock aus Apples Liquid Glass; die geöffnete Seite ist ein blauer Glastropfen, der beim Seitenwechsel mitfließt.</li><li><b>Mehr Platz:</b> Listen laufen unter dem Dock durch.</li><li>Auf macOS 13 bis 15 bleibt das bisherige Dock.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 80.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.17.0 — Liquid Glass dock</h3>
-<ul><li><b>Liquid Glass:</b> On macOS 26 and later the dock is made of Apple&#x27;s Liquid Glass; the open page is a blue drop of glass that flows along when you switch pages.</li><li><b>More room:</b> Lists scroll underneath the dock.</li><li>On macOS 13 to 15 the previous dock stays.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 80.</p>]]></description>
-      <sparkle:version>80</sparkle:version>
-      <sparkle:shortVersionString>1.17.0</sparkle:shortVersionString>
+      <title>OS Studio 1.18.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.18.0 — Firmware im Netzwerk teilen</h3>
+<ul><li><b>Firmware im Netzwerk teilen:</b> Mehrere Macs mit OS Studio im selben Netzwerk laden jede Firmware nur einmal von Apple – die anderen holen sie über das lokale Netzwerk. „Im Netzwerk“ an der Kachel zeigt, wo das klappt.</li><li><b>Sicher:</b> Nur IPSW-Dateien aus dem Firmware-Ordner, nur lesen; jede Kopie wird mit Apples Prüfsumme geprüft, sonst lädt OS Studio von Apple.</li><li><b>Helles Design:</b> Dock, Etiketten und Einstellungen geprüft, Zahl am Dock besser lesbar.</li></ul>
+<p>Beim ersten Start fragt macOS, ob OS Studio Geräte im lokalen Netzwerk finden darf – dafür „Erlauben“ wählen.</p>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 81.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.18.0 — Share firmware on the network</h3>
+<ul><li><b>Share firmware on the network:</b> Several Macs with OS Studio on the same network download each firmware from Apple only once – the others fetch it over the local network. &quot;On network&quot; on a tile shows where that works.</li><li><b>Safe:</b> Only IPSW files from the firmware folder, read-only; every copy is checked against Apple&#x27;s checksum, otherwise OS Studio downloads from Apple.</li><li><b>Light mode:</b> Dock, labels and settings checked, dock count easier to read.</li></ul>
+<p>On first launch macOS asks whether OS Studio may find devices on the local network – choose &quot;Allow&quot;.</p>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 81.</p>]]></description>
+      <sparkle:version>81</sparkle:version>
+      <sparkle:shortVersionString>1.18.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.17.0/OS-Studio-1.17.0-Universal.zip" sparkle:edSignature="WwZynmI1vFk7WektIU8AsUaB9CqVkiLwqAUYguG6Kk+pUE2XDu87vHgWkeIbKCMkkOFZYjpCWClSlQ8BUBf8AA==" length="8611601" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.18.0/OS-Studio-1.18.0-Universal.zip" sparkle:edSignature="eAWPsCD473rRmWYrYu0XoWT9vbNRr2Y72BjR/3iXKWlYQ1KJUUWMsuEild8Emz6odY4WA6Jl7PbAQs3lUGb0Dg==" length="8718968" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: guBFZNGpqmpPlaOSB6thM6dsQj61m9o/hoxJcJOnU3tTJl1Y2h5IbpLW2vxXhTfdVCN7cKQvH3bj8WltVyW1CQ==
-length: 2137
+edSignature: lpus9JJXRrROuW0gR/WbRB3oVkk2cj3cCuNjLGxDHukGDMJ65dUBBNVO/7mAIwt+YhyIsYfXXumeeKSjt2qwBw==
+length: 2831
 -->
