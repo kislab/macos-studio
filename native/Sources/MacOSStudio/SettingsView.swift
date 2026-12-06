@@ -48,7 +48,7 @@ struct SettingsView: View {
                 Image(systemName: "globe").font(.title3).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Die Website").font(.headline).foregroundStyle(.primary)
-                    Text(verbatim: "kislab.github.io/macos-studio").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: "kislab.github.io").font(.caption).foregroundStyle(.secondary)
                 }
                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
             }
@@ -250,6 +250,6 @@ struct SettingsView: View {
 
 /// Project website (GitHub Pages); "Was ist neu" fills itself from CHANGELOG.md.
 enum AppLinks {
-    static let website = URL(string: "https://kislab.github.io/macos-studio/")!
-    static let whatsNew = URL(string: "https://kislab.github.io/macos-studio/neu.html")!
+    static let website = URL(string: "https://kislab.github.io/")!
+    static let whatsNew = URL(string: "https://kislab.github.io/neu.html")!
 }

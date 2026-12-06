@@ -4,11 +4,11 @@
 
 **macOS-Installer laden, lokale Installer verwalten und bootfähige USB-Sticks erstellen.** Eine native macOS-App mit SwiftUI, Gerätebildern und einer übersichtlichen Mac-Modellauswahl.
 
-**[DMG herunterladen](https://github.com/kislab/macos-studio/releases/latest)** · **[Fehler melden](https://github.com/kislab/macos-studio/issues)**
+**[Website](https://kislab.github.io/)** · **[DMG herunterladen](https://github.com/kislab/macos-studio/releases/latest)** · **[Was ist neu](https://kislab.github.io/neu.html)** · **[Fehler melden](https://github.com/kislab/macos-studio/issues)**
 
 ## Installation
 
-1. Die **OS-Studio-1.2.0-Universal.dmg** unter [Releases](https://github.com/kislab/macos-studio/releases) herunterladen.
+1. Die aktuelle **OS-Studio-…-Universal.dmg** unter [Releases](https://github.com/kislab/macos-studio/releases) herunterladen.
 2. Die DMG öffnen und **OS Studio** auf **Programme** ziehen.
 3. Die DMG auswerfen und die App aus Programme starten.
 

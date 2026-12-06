@@ -1,3 +1,7 @@
+Version 1.15.4
+
+• Kurze Website-Adresse: Die Website ist jetzt unter kislab.github.io erreichbar – leichter zu teilen. Die App verlinkt die neue Adresse, der alte Link funktioniert weiter.
+
 Version 1.15.3
 
 • Website-Kästchen: In den Einstellungen steht unten neben der Version ein eigenes Kästchen „Die Website“, das die Website mit einem Klick öffnet.
