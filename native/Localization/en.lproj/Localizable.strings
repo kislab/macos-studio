@@ -780,3 +780,43 @@
 "Zeigt laufende Vorgänge mit Fortschritt und angeschlossene Geräte – auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters in der Menüleiste weiter." = "Shows running tasks with progress and connected devices – also in DFU or recovery mode. With the icon on, OS Studio keeps running in the menu bar after the window is closed.";
 "lädt" = "charging";
 "„Wo ist?“" = "Find My";
+
+
+/* 1.12.0 */
+"%@ repariert (Daten bleiben)" = "%@ repaired (data kept)";
+"%@ · neueste Software" = "%@ · latest software";
+"%@: Verbindung unterbrochen – automatischer Neuversuch\n" = "%@: connection lost – retrying automatically\n";
+"Alle %lld Einträge werden entfernt. Das lässt sich nicht rückgängig machen." = "All %lld entries will be removed. This can't be undone.";
+"Als CSV exportieren …" = "Export as CSV …";
+"Art" = "Type";
+"Datum" = "Date";
+"Details" = "Details";
+"Eintrag entfernen" = "Remove entry";
+"Eintrag kopieren" = "Copy entry";
+"Erfolgreich" = "Succeeded";
+"Ergebnis" = "Result";
+"Export fehlgeschlagen" = "Export failed";
+"Fehlgeschlagen: %@" = "Failed: %@";
+"Fertig: %@" = "Done: %@";
+"Fertige und fehlgeschlagene Vorgänge erscheinen hier automatisch." = "Finished and failed tasks appear here automatically.";
+"Firmware" = "Firmware";
+"Ganzen Verlauf anzeigen" = "Show full history";
+"Gerät, Version …" = "Device, version …";
+"Gesamten Verlauf löschen?" = "Delete the entire history?";
+"Gestern" = "Yesterday";
+"Heute" = "Today";
+"Keine Einträge für diesen Filter" = "No entries for this filter";
+"Leeren …" = "Clear …";
+"Mitteilung, wenn ein Vorgang fertig ist" = "Notify when a task finishes";
+"Mitteilungen sind für OS Studio in den Systemeinstellungen ausgeschaltet." = "Notifications for OS Studio are turned off in System Settings.";
+"Noch nichts erledigt" = "Nothing done yet";
+"OS Studio Verlauf %@.csv" = "OS Studio History %@.csv";
+"Systemeinstellungen öffnen" = "Open System Settings";
+"Time-Machine-Backups von „%@“ löschen" = "Delete Time Machine backups of “%@”";
+"USB-Stick" = "USB drive";
+"Verbindung unterbrochen – weiter in %lld s (Versuch %lld von %lld) …" = "Connection lost – continuing in %lld s (attempt %lld of %lld) …";
+"Verlauf" = "History";
+"Verlauf löschen" = "Delete history";
+"Was wann gemacht wurde – Downloads, USB-Sticks, Flashen und MacTweaks." = "What was done and when – downloads, USB drives, flashing and MacTweaks.";
+"Zuletzt" = "Recent";
+"macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist oder fehlschlägt – nur wenn das Fenster von OS Studio gerade nicht vorne ist." = "macOS lets you know when a download, USB drive, flashing or MacTweaks finishes or fails – only when the OS Studio window is not in front.";

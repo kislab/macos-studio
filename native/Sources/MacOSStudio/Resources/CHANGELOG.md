@@ -1,3 +1,11 @@
+Version 1.12.0
+
+• Neue Seite „Verlauf“ unter Werkzeuge: Was wann gemacht wurde – macOS-Downloads, USB-Sticks, Firmware, Flashen, Reparieren und MacTweaks, jeweils mit Ergebnis. Filtern, suchen und als CSV-Tabelle exportieren (z. B. als Nachweis für Kunden). Die letzten Einträge stehen auch im Menüleisten-Fenster.
+
+• Mitteilungen: macOS meldet sich, wenn ein Vorgang fertig ist oder fehlschlägt – nur wenn das Fenster von OS Studio gerade nicht vorne ist. Ein Klick darauf öffnet den Verlauf. Abschaltbar unter Einstellungen › Allgemein.
+
+• Downloads laufen nach einem kurzen Verbindungsabbruch (WLAN-Wechsel, Router-Neustart) von selbst an der Abbruchstelle weiter – bis zu fünf Versuche, ohne „Fortsetzen“ drücken zu müssen. Gilt für Firmware und für macOS-Installer, die OS Studio selbst lädt.
+
 Version 1.11.0
 
 • Firmware: Jede Firmware zeigt jetzt „Signiert“ oder „Nicht signiert“ – also ob Apple sie noch zur Installation freigibt. Die Angabe kommt von ipsw.me (nur die iOS-Versionsnummer wird abgefragt) und lässt sich in den Einstellungen abschalten.

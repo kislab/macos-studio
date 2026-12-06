@@ -448,7 +448,11 @@ import StudioCore
             }
             completedPath = path; selectedInstaller = path; progress = 100; amount = total > 0 ? total : nil
             status = String(localized: "Installer geladen und geprüft")
-        } catch { status = String(localized: "Download fehlgeschlagen"); self.error = error.localizedDescription }
+            recordDownload(item, success: true, detail: path)
+        } catch {
+            status = String(localized: "Download fehlgeschlagen"); self.error = error.localizedDescription
+            recordDownload(item, success: false, detail: error.localizedDescription)
+        }
     }
     /// Catalog-only installers: download Apple's InstallAssistant.pkg, verify it and let macOS' installer
     /// create "Install macOS ….app" in /Applications. Works on Macs that cannot run this macOS themselves.
@@ -499,6 +503,7 @@ import StudioCore
             localItems = found
             completedPath = installed.path; selectedInstaller = installed.path; progress = 100; amount = total
             status = String(localized: "Installer geladen und geprüft")
+            recordDownload(item, success: true, detail: installed.path)
         } catch { reportPackageFailure(error, item) }
     }
 
@@ -615,7 +620,7 @@ import StudioCore
 
     /// Downloads one file. A complete file is kept and skipped; after an interruption the download continues
     /// from the resume data saved next to it (`<file>.resume`), even after the app was restarted.
-    private func fetch(_ url: URL, expected: Int64, to target: URL, offset: Int64, total: Int64, label: String) async throws {
+    private func fetch(_ url: URL, expected: Int64, to target: URL, offset: Int64, total: Int64, label: String, retry: Int = 0) async throws {
         let fileManager = FileManager.default
         let resume = URL(fileURLWithPath: target.path + ".resume")
         if expected > 0, ((try? fileManager.attributesOfItem(atPath: target.path)[.size]) as? NSNumber)?.int64Value == expected {
@@ -637,6 +642,19 @@ import StudioCore
             // PackageDownload only reports a cancellation once its resume data has been handed over.
             if let data = downloader.resumeData {
                 try? data.write(to: resume, options: .atomic)
+                // Short network drop: wait and continue by itself where it stopped.
+                if !packageCancelled.value, retry < DownloadRetry.delays.count, DownloadRetry.isTransient(error) {
+                    let delay = DownloadRetry.delays[retry]
+                    appendLog(String(localized: "\(target.lastPathComponent): Verbindung unterbrochen – automatischer Neuversuch\n"))
+                    mbits = nil
+                    for left in stride(from: delay, to: 0, by: -1) {
+                        status = String(localized: "Verbindung unterbrochen – weiter in \(left) s (Versuch \(retry + 1) von \(DownloadRetry.delays.count)) …")
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if packageCancelled.value { throw CancellationError() }
+                    }
+                    try await fetch(url, expected: expected, to: target, offset: offset, total: total, label: label, retry: retry + 1)
+                    return
+                }
             } else if resumeData != nil {
                 // Stale resume data (e.g. the partial temp file was purged) fails every time: start this file fresh.
                 try? fileManager.removeItem(at: resume)
@@ -651,6 +669,12 @@ import StudioCore
         }
     }
 
+    /// History entry (and notification) for a finished or failed macOS download.
+    private func recordDownload(_ item: Installer, success: Bool, detail: String) {
+        ActivityLog.shared.record(.macOS, "\(item.title) \(item.version) (\(item.build))",
+                                  detail: success ? detail : ActivityLog.firstLine(detail), success: success)
+    }
+
     private func reportPackageFailure(_ error: Error, _ item: Installer) {
         let resumable = canResume(item)
         if (error as? URLError)?.code == .cancelled || error is CancellationError {
@@ -658,6 +682,7 @@ import StudioCore
             return
         }
         status = String(localized: "Download fehlgeschlagen")
+        recordDownload(item, success: false, detail: error.localizedDescription)
         self.error = error.localizedDescription + (resumable ? String(localized: "\n\nBereits geladene Daten bleiben erhalten. „Fortsetzen“ lädt ab der Abbruchstelle weiter.") : "")
     }
 
@@ -722,6 +747,7 @@ import StudioCore
         Self.removeWorkFolder(folder)
         completedPath = installed.path; selectedInstaller = installed.path; progress = 100; amount = total
         status = String(localized: "Installer geladen und geprüft")
+        recordDownload(item, success: true, detail: installed.path)
     }
 
     /// /Applications when writable, otherwise ~/Applications. Never replaces an existing app.
@@ -872,6 +898,8 @@ import StudioCore
         privacyPane = nil
         completedPath = ""
         activeTitle = String(localized: "USB-Stick erstellen"); log = ""; status = String(localized: "Ziel-Laufwerk erneut prüfen …")
+        let installerName = URL(fileURLWithPath: selectedInstaller).deletingPathExtension().lastPathComponent
+        let usbTitle = "\(installerName) → \(target.name) (\(String(format: "%.0f", target.bytes / 1e9)) GB)"
         defer { busy = false; flashing = false }
         do {
             let checked = try await diskInfo(target.identifier)
@@ -1013,7 +1041,11 @@ import StudioCore
                 throw failure(output.isEmpty ? String(localized: "USB-Erstellung fehlgeschlagen (Code \(String(exit ?? -1))).") : output)
             }
             progress = 100; status = String(localized: "Bootfähiger USB-Stick ist bereit")
-        } catch { status = String(localized: "USB-Erstellung nicht abgeschlossen"); self.error = error.localizedDescription }
+            ActivityLog.shared.record(.usb, usbTitle, detail: String(localized: "Bootfähiger USB-Stick ist bereit"), success: true)
+        } catch {
+            status = String(localized: "USB-Erstellung nicht abgeschlossen"); self.error = error.localizedDescription
+            ActivityLog.shared.record(.usb, usbTitle, detail: ActivityLog.firstLine(error.localizedDescription), success: false)
+        }
     }
     /// Bundles app/system info and the recent log into a text file for bug reports (#9).
     func exportDiagnostics() {

@@ -22,6 +22,7 @@ struct MenuBarContent: View {
     @ObservedObject var flasher = FlasherStore.shared
     @ObservedObject var monitor = DeviceMonitor.shared
     @ObservedObject var maintenance = MaintenanceStore.shared
+    @ObservedObject var history = ActivityLog.shared
     @Environment(\.openWindow) private var openWindow
 
     private var dfu: Int { monitor.usbDevices.filter { $0.mode == .dfu }.count }
@@ -60,6 +61,17 @@ struct MenuBarContent: View {
                 if recovery > 0 { row("laptopcomputer.and.iphone", String(localized: "iPhone oder iPad"), badge: (String(localized: "Wiederherstellung"), .orange), detail: nil) }
                 if monitor.devices.isEmpty && dfu + recovery == 0 {
                     Text("Kein Gerät angeschlossen").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if !history.entries.isEmpty {
+                section(String(localized: "Zuletzt")) {
+                    ForEach(history.entries.prefix(3)) { entry in
+                        row(ActivityLog.symbol(entry.kind), entry.title,
+                            badge: entry.success ? (String(localized: "Erfolgreich"), .green) : (String(localized: "Fehlgeschlagen"), .red),
+                            detail: entry.date.formatted(.relative(presentation: .named)))
+                    }
+                    Button("Ganzen Verlauf anzeigen") { model.section = "history"; showWindow() }
+                        .buttonStyle(.link).font(.caption)
                 }
             }
             Divider()

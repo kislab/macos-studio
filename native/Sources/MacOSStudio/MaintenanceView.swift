@@ -50,6 +50,8 @@ import StudioCore
             self.progress = Double(step - 1) / 3
         }
         if ok { repairFinished = true; status = String(localized: "Reparatur abgeschlossen. Bitte den Mac jetzt neu starten.") }
+        ActivityLog.shared.record(.tweaks, String(localized: "Spotlight & LaunchServices reparieren"),
+                                  detail: ok ? status : ActivityLog.firstLine(message ?? ""), success: ok)
     }
 
     // MARK: Time Machine
@@ -116,6 +118,8 @@ import StudioCore
         } else if TimeMachineBackups.progress(in: log).noAccess {
             message = String(localized: "Terminal hat keinen Zugriff auf die Time-Machine-Backups. Erlaube Terminal unter Systemeinstellungen › Datenschutz & Sicherheit › Festplattenvollzugriff, beende Terminal und versuche es erneut. Es wurde nichts gelöscht.")
         }
+        ActivityLog.shared.record(.tweaks, String(localized: "Time-Machine-Backups von „\(machine.name)“ löschen"),
+                                  detail: ok ? status : ActivityLog.firstLine(message ?? ""), success: ok)
         loadMachines()
     }
 

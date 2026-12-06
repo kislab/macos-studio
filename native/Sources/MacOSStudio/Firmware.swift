@@ -231,13 +231,34 @@ import StudioCore
         let target = destination.appendingPathComponent(item.fileName)
         let partial = destination.appendingPathComponent(item.fileName + ".download")
         let resume = resumeFile(item)
-        let resumeData = try? Data(contentsOf: resume)
-        let downloader = PackageDownload(); download = downloader
+        var resumeData = try? Data(contentsOf: resume)
+        var downloader = PackageDownload(); download = downloader
         sample = (ProcessInfo.processInfo.systemUptime, 0)
         phase = resumeData != nil ? String(localized: "Download wird fortgesetzt …") : String(localized: "IPSW wird geladen …")
         do {
-            _ = try await downloader.run(item.url, to: partial, resumeFrom: resumeData) { [weak self] written, expected in
-                Task { @MainActor in self?.report(written: written, expected: expected) }
+            var retry = 0
+            while true {
+                do {
+                    _ = try await downloader.run(item.url, to: partial, resumeFrom: resumeData) { [weak self] written, expected in
+                        Task { @MainActor in self?.report(written: written, expected: expected) }
+                    }
+                    break
+                } catch {
+                    // Short network drop: wait and continue where it stopped, without the user having to press anything.
+                    guard !cancelled, retry < DownloadRetry.delays.count, DownloadRetry.isTransient(error),
+                          let data = downloader.resumeData else { throw error }
+                    try? data.write(to: resume, options: .atomic)
+                    resumeData = data; mbits = nil
+                    let delay = DownloadRetry.delays[retry]; retry += 1
+                    for left in stride(from: delay, to: 0, by: -1) {
+                        phase = String(localized: "Verbindung unterbrochen – weiter in \(left) s (Versuch \(retry) von \(DownloadRetry.delays.count)) …")
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if cancelled { throw URLError(.cancelled) }
+                    }
+                    phase = String(localized: "Download wird fortgesetzt …")
+                    downloader = PackageDownload(); download = downloader
+                    sample = (ProcessInfo.processInfo.systemUptime, Int64(written))
+                }
             }
             try? FileManager.default.removeItem(at: resume)
             mbits = nil
@@ -254,6 +275,7 @@ import StudioCore
             if item.sha1 != nil { markConfirmed(target) }
             let place = destination.lastPathComponent
             phase = item.sha1 == nil ? String(localized: "Fertig · gespeichert in „\(place)“") : String(localized: "Fertig · Prüfsumme bestätigt · gespeichert in „\(place)“")
+            ActivityLog.shared.record(.firmware, Self.historyTitle(item), detail: phase, success: true)
         } catch {
             try? FileManager.default.removeItem(at: partial)
             // Keep resume data so the user can continue instead of restarting the multi-GB download (#4).
@@ -267,10 +289,16 @@ import StudioCore
                 phase = downloader.resumeData != nil ? String(localized: "Abgebrochen · kann fortgesetzt werden") : ""
                 return
             }
+            ActivityLog.shared.record(.firmware, Self.historyTitle(item), detail: ActivityLog.firstLine(error.localizedDescription), success: false)
             self.error = String(localized: "Download fehlgeschlagen.\n\(error.localizedDescription)") + (downloader.resumeData != nil ? String(localized: "\n\nDer Download kann fortgesetzt werden.") : "")
         }
     }
     func cancel() { cancelled = true; download?.cancel() }
+    /// "iOS 27.2.1 (24C…) · iPhone 16, iPhone 16 Plus …"
+    static func historyTitle(_ item: Firmware) -> String {
+        let names = item.deviceNames
+        return "\(item.platform) \(item.version) (\(item.build)) · " + names.prefix(2).joined(separator: ", ") + (names.count > 2 ? " …" : "")
+    }
     func dismiss() { active = nil; finished = nil; progress = nil; phase = "" }
 
     private func report(written: Int64, expected: Int64) {

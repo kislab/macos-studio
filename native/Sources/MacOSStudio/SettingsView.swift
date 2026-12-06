@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import StudioCore
 
@@ -8,9 +9,10 @@ enum AppSettings {
     static let discoveryKey = "discoverNewDevices"
     static let signingKey = "checkFirmwareSigning"
     static let menuBarKey = "showMenuBarExtra"
+    static let notifyKey = "notifyWhenDone"
     /// Preferences "Alle Einstellungen zurücksetzen" removes. Update bookkeeping stays.
     static let resettable = ["selectedTargetMac", "macCategoryFilter", "macYearFilter", "firmwareFolder",
-                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey]
+                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey, notifyKey]
 }
 
 @MainActor final class SettingsState: ObservableObject {
@@ -27,6 +29,8 @@ struct SettingsView: View {
     @ObservedObject var discovery: DeviceDiscoveryStore
     @StateObject private var state = SettingsState()
     @AppStorage(AppSettings.menuBarKey) private var showMenuBar = true
+    @AppStorage(AppSettings.notifyKey) private var notify = true
+    @State private var notificationsDenied = false
 
     private var showChangelog: Binding<Bool> {
         Binding(get: { UserDefaults.standard.object(forKey: AppSettings.showChangelogKey) as? Bool ?? true },
@@ -60,6 +64,7 @@ struct SettingsView: View {
                         Divider()
                         selectedSection
                     }
+                    .task(id: notify) { notificationsDenied = await Notifier.shared.authorization() == .denied }
                     .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                     .card()
                 }
@@ -126,6 +131,19 @@ struct SettingsView: View {
         Toggle("Symbol in der Menüleiste anzeigen", isOn: $showMenuBar)
         Text("Zeigt laufende Vorgänge mit Fortschritt und angeschlossene Geräte – auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters in der Menüleiste weiter.")
             .font(.caption).foregroundStyle(.secondary)
+        Divider()
+        Toggle("Mitteilung, wenn ein Vorgang fertig ist", isOn: $notify)
+        Text("macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist oder fehlschlägt – nur wenn das Fenster von OS Studio gerade nicht vorne ist.")
+            .font(.caption).foregroundStyle(.secondary)
+        if notify && notificationsDenied {
+            HStack(spacing: 8) {
+                Label("Mitteilungen sind für OS Studio in den Systemeinstellungen ausgeschaltet.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                Button("Systemeinstellungen öffnen") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                }.controlSize(.small)
+            }
+        }
         Divider()
         Toggle("Automatisch nach Updates suchen", isOn: Binding(get: { updates.automaticChecks }, set: { updates.automaticChecks = $0 }))
         Toggle("Neuigkeiten nach einem Update anzeigen", isOn: showChangelog)

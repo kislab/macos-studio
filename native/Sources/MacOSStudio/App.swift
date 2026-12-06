@@ -43,6 +43,7 @@ struct MacOSStudioApp: App {
                     guard !startup.started else { return }
                     startup.started = true
                     delegate.model = model
+                    Notifier.shared.setUp(model)
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
                     await model.loadCatalog()
                     Task { await model.refreshDevices() }        // new iPhones/iPads/Macs, at most once a day, in the background
@@ -252,6 +253,7 @@ struct StudioView: View {
             else if model.section == "firmware" { FirmwareView(store: firmware, flasher: flasher, studio: model, photos: photos) }
             else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
                                                                refreshDevices: { Task { await flasher.refresh() } }, tab: $ui.extrasTab) }
+            else if model.section == "history" { HistoryView() }
             else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }
             else { usb }
             if !model.activeTitle.isEmpty { activity }
@@ -275,6 +277,7 @@ struct StudioView: View {
             navigation(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
             navigation(.tweaks, "MacTweaks", "wrench.and.screwdriver")
             navigation(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension")
+            navigation(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
         }
     }
     /// Opens a page: from the sidebar, the home page or other buttons.
@@ -291,6 +294,7 @@ struct StudioView: View {
         case .modes: if ui.extrasTab > 1 { ui.extrasTab = 0 }; model.section = "extras"
         case .tweaks: ui.extrasTab = 2; model.section = "extras"
         case .chrome: ui.extrasTab = 3; model.section = "extras"
+        case .history: model.section = "history"
         case .settings: model.section = "settings"
         }
     }
@@ -307,6 +311,7 @@ struct StudioView: View {
         case .modes: model.section == "extras" && ui.extrasTab <= 1
         case .tweaks: model.section == "extras" && ui.extrasTab == 2
         case .chrome: model.section == "extras" && ui.extrasTab == 3
+        case .history: model.section == "history"
         case .settings: model.section == "settings"
         }
     }

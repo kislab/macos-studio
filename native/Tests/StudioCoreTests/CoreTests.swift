@@ -1050,6 +1050,25 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(SigningStatus.url(version: "27.2.1")?.absoluteString, "https://api.ipsw.me/v4/ipsw/27.2.1")
         XCTAssertNil(SigningStatus.url(version: "27.2/../x"))
         XCTAssertTrue(SigningStatus.parse(Data("nope".utf8)).isEmpty)
-        print("28 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status")
+        // History: newest first, capped, survives a round trip; CSV escapes separators, quotes and formulas.
+        let older = HistoryEntry(date: Date(timeIntervalSince1970: 100), kind: .usb, title: "USB-Stick", success: true)
+        let newer = HistoryEntry(date: Date(timeIntervalSince1970: 200), kind: .flash, title: "iPhone; 15", detail: "=1+1 \"x\"", success: false)
+        var history = HistoryLog.adding(older, to: [])
+        history = HistoryLog.adding(newer, to: history)
+        XCTAssertEqual(history.map(\.id), [newer.id, older.id])
+        XCTAssertEqual(HistoryLog.decode(HistoryLog.encode(history)), history)
+        XCTAssertTrue(HistoryLog.decode(Data("kaputt".utf8)).isEmpty)
+        var many: [HistoryEntry] = []
+        for index in 0..<(HistoryLog.limit + 5) { many = HistoryLog.adding(HistoryEntry(date: Date(timeIntervalSince1970: Double(index)), kind: .tweaks, title: "\(index)", success: true), to: many) }
+        XCTAssertEqual(many.count, HistoryLog.limit)
+        XCTAssertEqual(many.first?.title, "\(HistoryLog.limit + 4)")
+        let csv = HistoryLog.csv([newer], header: ["Datum", "Art", "Vorgang", "Details", "Ergebnis"], kindName: { $0.rawValue },
+                                 resultName: { $0 ? "ok" : "Fehler" }, date: { _ in "d" })
+        XCTAssertEqual(csv, "\u{FEFF}Datum;Art;Vorgang;Details;Ergebnis\r\nd;flash;\"iPhone; 15\";\"'=1+1 \"\"x\"\"\";Fehler\r\n")
+        XCTAssertTrue(DownloadRetry.isTransient(URLError(.networkConnectionLost)))
+        XCTAssertTrue(DownloadRetry.isTransient(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(DownloadRetry.isTransient(URLError(.cancelled)))
+        XCTAssertFalse(DownloadRetry.isTransient(NSError(domain: "PackageDownload", code: 404)))
+        print("29 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry")
     }
 }

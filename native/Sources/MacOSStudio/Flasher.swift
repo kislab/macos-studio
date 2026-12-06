@@ -115,6 +115,7 @@ import StudioCore
         await execute(args, studio: studio, ecid: device.ecid, start: String(localized: "Wiederherstellung wird gestartet …"),
                       done: String(localized: "Fertig · \(device.modelName) mit \(info?.platform ?? "iOS") \(info?.version ?? "") wiederhergestellt"),
                       failure: String(localized: "Die Wiederherstellung ist fehlgeschlagen."),
+                      history: (.flash, "\(device.modelName) · \(info?.platform ?? "iOS") \(info?.version ?? "")\(info.map { " (\($0.build))" } ?? "")"),
                       preflight: { [weak self] in try await self?.checkIPSW(ipsw, firmware: firmware) })
     }
 
@@ -196,15 +197,18 @@ import StudioCore
         case .revive:
             await execute(args, studio: studio, ecid: device.ecid, start: String(localized: "Reparieren wird gestartet – das System wird neu installiert, Daten bleiben …"),
                           done: String(localized: "Fertig · \(device.modelName) repariert. Das Gerät startet neu."),
-                          failure: String(localized: "Reparieren hat nicht geklappt. Als Nächstes „Wiederherstellen“ versuchen (löscht alle Daten)."))
+                          failure: String(localized: "Reparieren hat nicht geklappt. Als Nächstes „Wiederherstellen“ versuchen (löscht alle Daten)."),
+                          history: (.repair, String(localized: "\(device.modelName) repariert (Daten bleiben)")))
         case .restoreLatest:
             await execute(args, studio: studio, ecid: device.ecid, start: String(localized: "Neueste Software wird von Apple geladen und installiert …"),
                           done: String(localized: "Fertig · \(device.modelName) mit der neuesten Software wiederhergestellt."),
-                          failure: String(localized: "Die Wiederherstellung ist fehlgeschlagen."))
+                          failure: String(localized: "Die Wiederherstellung ist fehlgeschlagen."),
+                          history: (.flash, String(localized: "\(device.modelName) · neueste Software")))
         }
     }
 
     private func execute(_ args: [String], studio: StudioModel, ecid: String, start: String, done: String, failure: String,
+                         history: (kind: HistoryEntry.Kind, title: String),
                          preflight: (() async throws -> Void)? = nil) async {
         guard let tool, !running, !studio.busy, !studio.loading else { return }
         studio.busy = true; running = true; result = nil; progress = nil; log = ""; activeECID = ecid; lastLogFile = nil
@@ -217,6 +221,10 @@ import StudioCore
         defer { studio.busy = false; running = false; command = nil; activeECID = nil; DockProgress.clear(); ProcessInfo.processInfo.endActivity(activity) }
         let attempts = 3
         userCancelled = false; checkCancelled.reset(); preflightNote = nil
+        defer {
+            // Only real outcomes: a run stopped before it started (guard above) never gets here.
+            if let result { ActivityLog.shared.record(history.kind, history.title, detail: "ECID \(ecid) · " + ActivityLog.firstLine(phase), success: result) }
+        }
         do {
             if let preflight {
                 try await preflight()

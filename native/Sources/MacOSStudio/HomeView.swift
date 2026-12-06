@@ -6,7 +6,7 @@ import StudioCore
 enum Destination: Hashable {
     case home, download, local, findMac, usb
     case device, firmware, flasher
-    case modes, tweaks, chrome
+    case modes, tweaks, chrome, history
     case settings
 }
 
