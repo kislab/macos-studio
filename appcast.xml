@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.15.2</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.2 — Website-Links in der App</h3>
-<ul><li><b>Website in der App:</b> Einstellungen › Allgemein und das Hilfe-Menü verlinken die Website und „Was ist neu“.</li><li><b>Was ist neu:</b> Die neue Seite auf der Website füllt sich bei jedem Release automatisch aus dem Änderungsprotokoll.</li><li>Enthält alles aus 1.15.0 und 1.15.1: automatische Updates, Etiketten mit QR-Code, Aktivierungssperre-Hinweis bei angeschlossenen Macs.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 74.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.2 — Website links in the app</h3>
-<ul><li><b>Website in the app:</b> Settings › General and the Help menu link to the website and &quot;What&#x27;s new&quot;.</li><li><b>What&#x27;s new:</b> The new website page fills itself from the changelog on every release.</li><li>Includes everything from 1.15.0 and 1.15.1: automatic updates, labels with QR code, Activation Lock notice for connected Macs.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 74.</p>]]></description>
-      <sparkle:version>74</sparkle:version>
-      <sparkle:shortVersionString>1.15.2</sparkle:shortVersionString>
+      <title>OS Studio 1.15.3</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.3 — Website-Kästchen in den Einstellungen</h3>
+<ul><li><b>Website-Kästchen:</b> In den Einstellungen unten neben der Version öffnet „Die Website“ die Website mit einem Klick.</li><li>Enthält alles aus 1.15.0–1.15.2: automatische Updates, Etiketten mit QR-Code, Aktivierungssperre-Hinweis bei angeschlossenen Macs, „Was ist neu“.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 75.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.15.3 — Website card in Settings</h3>
+<ul><li><b>Website card:</b> In Settings, next to the version box, &quot;Website&quot; opens the website with one click.</li><li>Includes everything from 1.15.0–1.15.2: automatic updates, labels with QR code, Activation Lock notice for connected Macs, &quot;What&#x27;s new&quot;.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 75.</p>]]></description>
+      <sparkle:version>75</sparkle:version>
+      <sparkle:shortVersionString>1.15.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.15.2/OS-Studio-1.15.2-Universal.zip" sparkle:edSignature="3NH1dUNl6PLlinrTsvo+VYVF6Y/AU5eMuwS6SvGYY/rxGSkINRXhBejK1rCSGYZXqV4Dgx0aIBwu4hcbRcBMBw==" length="8557673" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.15.3/OS-Studio-1.15.3-Universal.zip" sparkle:edSignature="IRz7NUnqCGAbLRxiT1YTwJdLL08SMwhZ5hJPuPpy8zjeDgwTYX4o4FvJ3RgK1ZjMXBWhYrLgz/GBQxd2zSe2DA==" length="8571530" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 5u/THYxIGh2BoDT629GuCve2AgD08Bc5jpOrTtgArcn3+TcvWUbBvynOhPJINWQp6j9ET75gcai5Qwc3fehiBA==
-length: 2346
+edSignature: DKEXJ6lUr5rLs2sz3IipmoBQqym+zvdxlBrDr76XIuxXuIVgb8Bk3ZF+7lTnjdrWSHpdggtz5jNdyxJa56bUDQ==
+length: 2171
 -->
