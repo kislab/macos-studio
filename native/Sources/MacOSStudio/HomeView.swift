@@ -4,7 +4,7 @@ import StudioCore
 
 /// Places the home page and the sidebar can jump to.
 enum Destination: Hashable {
-    case home, download, local, findMac, usb
+    case home, download, local, findMac, usb, macHealth
     case device, firmware, flasher
     case modes, tweaks, chrome, history
     case settings

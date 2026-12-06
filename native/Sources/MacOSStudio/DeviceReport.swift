@@ -6,26 +6,43 @@ import UniformTypeIdentifiers
 /// One-page A4 PDF about an iPhone/iPad for the customer: device facts, Find My, work done (from the history),
 /// plus space for notes and a signature. Built from what OS Studio already knows – nothing is sent anywhere.
 @MainActor enum DeviceReport {
-    static func save(device: FlashDevice, known: DeviceMonitor.Device?, photo: NSImage?) {
-        let work = Array(HistoryLog.entries(forECID: device.ecid, in: ActivityLog.shared.entries).prefix(12))
-        let page = ReportPage(device: device, known: known, photo: photo, work: work, created: Date())
+    static func save(device: FlashDevice, known: DeviceMonitor.Device?, photo: NSImage?, job: ReportJob) {
+        let work = Array(HistoryLog.entries(forECID: device.ecid, in: ActivityLog.shared.entries).filter { $0.kind != .report }.prefix(job.isEmpty ? 12 : 8))
+        let page = ReportPage(device: device, known: known, photo: photo, work: work, job: job, created: Date())
+        let name = (known?.details?.serial ?? device.modelName).replacingOccurrences(of: "/", with: "-")
+        guard export(page, fileName: String(localized: "Geräte-Bericht \(name) \(Date().formatted(.iso8601.year().month().day())).pdf")) else { return }
+        ActivityLog.shared.record(.report, String(localized: "Geräte-Bericht · \(device.modelName)"),
+                                  detail: (job.summary + ["ECID \(device.ecid)"]).joined(separator: " · "), success: true)
+    }
+
+    static func saveMac(_ health: MacHealth, job: ReportJob) {
+        let page = MacReportPage(health: health, job: job, created: Date())
+        let name = (health.serial ?? health.modelName ?? "Mac").replacingOccurrences(of: "/", with: "-")
+        guard export(page, fileName: String(localized: "Mac-Bericht \(name) \(Date().formatted(.iso8601.year().month().day())).pdf")) else { return }
+        ActivityLog.shared.record(.report, String(localized: "Mac-Bericht · \(health.modelName ?? "Mac")"),
+                                  detail: (job.summary + [health.serial.map { String(localized: "Seriennummer \($0)") }].compactMap { $0 }).joined(separator: " · "), success: true)
+    }
+
+    /// Asks where to save, writes the PDF and opens it. false = cancelled or failed.
+    private static func export<Page: View>(_ page: Page, fileName: String) -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
-        let name = (known?.details?.serial ?? device.modelName).replacingOccurrences(of: "/", with: "-")
-        panel.nameFieldStringValue = String(localized: "Geräte-Bericht \(name) \(Date().formatted(.iso8601.year().month().day())).pdf")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        panel.nameFieldStringValue = fileName
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
             try render(page, to: url)
             NSWorkspace.shared.open(url)
+            return true
         } catch {
             let alert = NSAlert(); alert.messageText = String(localized: "Bericht konnte nicht gespeichert werden")
             alert.informativeText = error.localizedDescription; alert.runModal()
+            return false
         }
     }
 
     static let size = CGSize(width: 595, height: 842)      // A4 in points
 
-    private static func render(_ page: ReportPage, to url: URL) throws {
+    private static func render<Page: View>(_ page: Page, to url: URL) throws {
         let renderer = ImageRenderer(content: page.frame(width: size.width, height: size.height).environment(\.colorScheme, .light))
         var failed = true
         renderer.render { _, draw in
@@ -38,38 +55,75 @@ import UniformTypeIdentifiers
     }
 }
 
-private struct ReportPage: View {
-    let device: FlashDevice
-    let known: DeviceMonitor.Device?
-    let photo: NSImage?
-    let work: [HistoryEntry]
-    let created: Date
-
-    private var details: DeviceMonitor.Details? { known?.details }
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+/// Customer and order printed at the top of a report (all optional).
+struct ReportJob: Equatable {
+    var customer = ""
+    var order = ""
+    var problem = ""
+    var isEmpty: Bool { [customer, order, problem].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+    /// "Kunde: …", "Auftrag: …" for the history, so it can be searched later.
+    var summary: [String] {
+        var parts: [String] = []
+        let customer = customer.trimmingCharacters(in: .whitespacesAndNewlines), order = order.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !customer.isEmpty { parts.append(String(localized: "Kunde: \(customer)")) }
+        if !order.isEmpty { parts.append(String(localized: "Auftrag: \(order)")) }
+        return parts
     }
+    /// Last entries per device for this app session, so a second report needs no retyping.
+    @MainActor static var remembered: [String: ReportJob] = [:]
+}
+
+/// Asked before a report is saved: customer, order number and the reported problem.
+struct ReportJobSheet: View {
+    let title: String
+    let subject: String
+    @State var job: ReportJob
+    let onCreate: (ReportJob) -> Void
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            header
-            deviceBlock
-            findMyBlock
-            workBlock
-            Spacer(minLength: 0)
-            notesBlock
-            footer
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                IconTile(symbol: "doc.richtext", color: .accentColor, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.title3.bold())
+                    Text(verbatim: subject).foregroundStyle(.secondary)
+                }
+            }
+            Text("Alle Felder sind freiwillig. Sie stehen oben im Bericht und im Verlauf – dort lässt sich später nach Kunde oder Auftrag suchen.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Form {
+                TextField("Kunde", text: $job.customer, prompt: Text("Name oder Firma"))
+                TextField("Auftrag", text: $job.order, prompt: Text("z. B. 2026-0412"))
+                TextField("Fehlerbeschreibung", text: $job.problem, prompt: Text("Was hat der Kunde gemeldet?"), axis: .vertical)
+                    .lineLimit(3...6)
+            }
+            .formStyle(.grouped).scrollDisabled(true)
+            HStack {
+                Spacer()
+                Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("PDF erstellen …") {
+                    let filled = job
+                    dismiss()
+                    // Let the sheet close before the save panel opens.
+                    DispatchQueue.main.async { onCreate(filled) }
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            }
         }
-        .padding(40)
-        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
-        .background(Color.white)
-        .foregroundStyle(Color.black)
+        .padding(24).frame(width: 480)
     }
+}
 
-    private var header: some View {
+// MARK: Shared report parts
+
+private struct ReportHeader: View {
+    let title: String
+    let created: Date
+    var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Geräte-Bericht").font(.system(size: 24, weight: .bold))
+                Text(verbatim: title).font(.system(size: 24, weight: .bold))
                 Text(verbatim: created.formatted(date: .long, time: .shortened)).font(.system(size: 11)).foregroundStyle(.gray)
             }
             Spacer()
@@ -80,6 +134,107 @@ private struct ReportPage: View {
         }
         .padding(.bottom, 6)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.gray.opacity(0.3)).frame(height: 1) }
+    }
+}
+
+/// Customer, order and problem; nothing when all are empty.
+private struct ReportJobBlock: View {
+    let job: ReportJob
+    var body: some View {
+        if !job.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .top, spacing: 30) {
+                    if !job.customer.isEmpty { labeled(String(localized: "Kunde"), job.customer) }
+                    if !job.order.isEmpty { labeled(String(localized: "Auftrag"), job.order) }
+                }
+                if !job.problem.isEmpty { labeled(String(localized: "Fehlerbeschreibung"), job.problem) }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+    private func labeled(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: label).font(.system(size: 9)).foregroundStyle(.gray)
+            Text(verbatim: value).font(.system(size: 11, weight: .medium)).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct ReportNotes: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Bemerkungen").font(.system(size: 13, weight: .semibold))
+            VStack(spacing: 24) {
+                ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Color.gray.opacity(0.45)).frame(height: 0.8) }
+            }.padding(.top, 14)
+            HStack(spacing: 30) {
+                signature(String(localized: "Datum, Unterschrift Werkstatt"))
+                signature(String(localized: "Datum, Unterschrift Kunde"))
+            }.padding(.top, 14)
+        }
+    }
+    private func signature(_ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Color.gray.opacity(0.6)).frame(height: 0.7)
+            Text(verbatim: label).font(.system(size: 9)).foregroundStyle(.gray)
+        }
+    }
+}
+
+private struct ReportFooter: View {
+    var body: some View {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        Text(verbatim: "OS Studio \(version) · Licensed by kislab").font(.system(size: 8)).foregroundStyle(.gray)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+private func reportRow(_ label: String, _ value: String) -> some View {
+    GridRow {
+        Text(verbatim: label).foregroundStyle(.gray)
+        Text(verbatim: value).fontWeight(.medium)
+    }.font(.system(size: 11))
+}
+
+/// Coloured status line (Find My, battery, SSD).
+private func statusBox(_ symbol: String, _ color: Color, _ title: String, _ detail: String? = nil) -> some View {
+    HStack(spacing: 10) {
+        Image(systemName: symbol).foregroundStyle(color)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title).font(.system(size: 12, weight: .semibold))
+            if let detail { Text(verbatim: detail).font(.system(size: 10)).foregroundStyle(.gray) }
+        }
+    }
+    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+    .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+}
+
+private struct ReportPage: View {
+    let device: FlashDevice
+    let known: DeviceMonitor.Device?
+    let photo: NSImage?
+    let work: [HistoryEntry]
+    let job: ReportJob
+    let created: Date
+
+    private var details: DeviceMonitor.Details? { known?.details }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ReportHeader(title: String(localized: "Geräte-Bericht"), created: created)
+            ReportJobBlock(job: job)
+            deviceBlock
+            findMyBlock
+            workBlock
+            Spacer(minLength: 0)
+            ReportNotes()
+            ReportFooter()
+        }
+        .padding(40)
+        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
     }
 
     private var deviceBlock: some View {
@@ -94,18 +249,18 @@ private struct ReportPage: View {
                     Text(verbatim: name).font(.system(size: 11)).foregroundStyle(.gray)
                 }
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                    row(String(localized: "Modell-ID"), device.productType.isEmpty ? "–" : device.productType)
-                    row("ECID", device.ecid)
-                    row(String(localized: "Seriennummer"), details?.serial ?? "–")
+                    reportRow(String(localized: "Modell-ID"), device.productType.isEmpty ? "–" : device.productType)
+                    reportRow("ECID", device.ecid)
+                    reportRow(String(localized: "Seriennummer"), details?.serial ?? "–")
                     if let known, !known.version.isEmpty {
-                        row(known.productType.hasPrefix("iPad") ? "iPadOS" : "iOS", [known.version, details?.build.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
+                        reportRow(known.productType.hasPrefix("iPad") ? "iPadOS" : "iOS", [known.version, details?.build.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
                     }
-                    if let battery = details?.battery { row(String(localized: "Akku"), "\(battery) %") }
+                    if let battery = details?.battery { reportRow(String(localized: "Akku"), "\(battery) %") }
                     if let total = details?.totalBytes, total > 0 {
-                        row(String(localized: "Speicher"), String(localized: "\(ByteCountFormatter.string(fromByteCount: details?.freeBytes ?? 0, countStyle: .file)) frei von \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"))
+                        reportRow(String(localized: "Speicher"), String(localized: "\(ByteCountFormatter.string(fromByteCount: details?.freeBytes ?? 0, countStyle: .file)) frei von \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"))
                     }
                     if let activation = details?.activation {
-                        row(String(localized: "Aktivierung"), activation == "Activated" ? String(localized: "Aktiviert") : activation == "Unactivated" ? String(localized: "Nicht aktiviert") : activation)
+                        reportRow(String(localized: "Aktivierung"), activation == "Activated" ? String(localized: "Aktiviert") : activation == "Unactivated" ? String(localized: "Nicht aktiviert") : activation)
                     }
                 }
                 if let read = details?.read {
@@ -164,34 +319,53 @@ private struct ReportPage: View {
         }
     }
 
-    private var notesBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Bemerkungen").font(.system(size: 13, weight: .semibold))
-            VStack(spacing: 24) {
-                ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Color.gray.opacity(0.45)).frame(height: 0.8) }
-            }.padding(.top, 14)
-            HStack(spacing: 30) {
-                signature(String(localized: "Datum, Unterschrift Werkstatt"))
-                signature(String(localized: "Datum, Unterschrift Kunde"))
-            }.padding(.top, 14)
-        }
-    }
-    private func signature(_ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Color.gray.opacity(0.6)).frame(height: 0.7)
-            Text(verbatim: label).font(.system(size: 9)).foregroundStyle(.gray)
-        }
-    }
+}
 
-    private var footer: some View {
-        Text(verbatim: "OS Studio \(version) · Licensed by kislab").font(.system(size: 8)).foregroundStyle(.gray)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-    }
+/// A4 report about this Mac: model, serial, macOS, battery and SSD state, customer/order and signatures.
+private struct MacReportPage: View {
+    let health: MacHealth
+    let job: ReportJob
+    let created: Date
 
-    private func row(_ label: String, _ value: String) -> some View {
-        GridRow {
-            Text(verbatim: label).foregroundStyle(.gray)
-            Text(verbatim: value).fontWeight(.medium)
-        }.font(.system(size: 11))
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ReportHeader(title: String(localized: "Mac-Bericht"), created: created)
+            ReportJobBlock(job: job)
+            HStack(alignment: .top, spacing: 20) {
+                Image(systemName: health.hasBattery ? "laptopcomputer" : "desktopcomputer").font(.system(size: 50, weight: .light))
+                    .foregroundStyle(.gray).frame(width: 80, height: 80)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: health.modelName ?? "Mac").font(.system(size: 17, weight: .semibold))
+                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                        reportRow(String(localized: "Modell-ID"), health.modelIdentifier ?? "–")
+                        reportRow(String(localized: "Seriennummer"), health.serial ?? "–")
+                        if let chip = health.chip { reportRow(String(localized: "Chip"), chip) }
+                        if let memory = health.memory { reportRow(String(localized: "Arbeitsspeicher"), memory) }
+                        reportRow("macOS", "\(HostSystem.version) (\(HostSystem.build))")
+                        if let disk = MacHealthStore.startVolume() {
+                            reportRow(String(localized: "Startvolume"), String(localized: "\(ByteCountFormatter.string(fromByteCount: disk.free, countStyle: .file)) frei von \(ByteCountFormatter.string(fromByteCount: disk.total, countStyle: .file))"))
+                        }
+                    }
+                }
+            }
+            if health.hasBattery {
+                let ok = health.batteryOK
+                statusBox(ok == false ? "exclamationmark.triangle.fill" : "battery.75percent", ok == false ? .orange : .green,
+                          MacHealthView.batteryTitle(health), MacHealthView.batteryDetail(health))
+            }
+            ForEach(health.drives.indices, id: \.self) { index in
+                let drive = health.drives[index]
+                let ok = drive.smart.map { $0.lowercased() == "verified" }
+                statusBox(ok == false ? "exclamationmark.triangle.fill" : "internaldrive", ok == false ? .red : ok == true ? .green : .gray,
+                          MacHealthView.driveTitle(drive), drive.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) })
+            }
+            Spacer(minLength: 0)
+            ReportNotes()
+            ReportFooter()
+        }
+        .padding(40)
+        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
     }
 }

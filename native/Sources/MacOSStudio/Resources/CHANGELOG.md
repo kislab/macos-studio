@@ -1,3 +1,11 @@
+Version 1.14.0
+
+• Neue Seite „Mac-Zustand“ unter Mac: Akku-Kapazität in Prozent, Ladezyklen und Apples Bewertung, SMART-Status der internen SSD, Speicher, Chip, Arbeitsspeicher und Seriennummer dieses Macs. Mit „Bericht (PDF) …“ entsteht ein Mac-Bericht – praktisch vor dem Neuaufsetzen oder Verkaufen.
+
+• Berichte mit Kunde und Auftrag: Vor dem Erstellen eines Geräte- oder Mac-Berichts lassen sich Kunde, Auftragsnummer und Fehlerbeschreibung eintragen. Sie stehen oben im Bericht und im Verlauf, wo du danach suchen kannst (neuer Filter „Berichte“).
+
+• Kurzanleitung als PDF zum Ausdrucken: Hilfe › Kurzanleitung (PDF).
+
 Version 1.13.0
 
 • Geräte-Bericht als PDF: Auf iPhone & iPad › Gerät erstellt „Bericht (PDF) …“ ein A4-Blatt mit Modell, Seriennummer, ECID, iOS-Version, Akku, Speicher, „Wo ist?“-Status und den mit OS Studio durchgeführten Arbeiten – dazu Platz für Bemerkungen und Unterschriften von Werkstatt und Kunde.

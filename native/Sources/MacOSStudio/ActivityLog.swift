@@ -34,6 +34,7 @@ import UserNotifications
         case .flash: String(localized: "Flashen")
         case .repair: String(localized: "Reparieren")
         case .tweaks: "MacTweaks"
+        case .report: String(localized: "Bericht")
         }
     }
     static func symbol(_ kind: HistoryEntry.Kind) -> String {
@@ -44,6 +45,7 @@ import UserNotifications
         case .flash: "bolt.fill"
         case .repair: "bandage"
         case .tweaks: "wrench.and.screwdriver"
+        case .report: "doc.richtext"
         }
     }
 
@@ -134,7 +136,8 @@ struct HistoryView: View {
             case 1: [.macOS, .usb].contains(entry.kind)
             case 2: [.firmware, .flash, .repair].contains(entry.kind)
             case 3: entry.kind == .tweaks
-            case 4: !entry.success
+            case 4: entry.kind == .report
+            case 5: !entry.success
             default: true
             }
             return kindOK && (query.isEmpty || "\(entry.title) \(entry.detail)".localizedCaseInsensitiveContains(query))
@@ -144,7 +147,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
-                PageHeader(title: String(localized: "Verlauf"), subtitle: String(localized: "Was wann gemacht wurde – Downloads, USB-Sticks, Flashen und MacTweaks."))
+                PageHeader(title: String(localized: "Verlauf"), subtitle: String(localized: "Was wann gemacht wurde – Downloads, USB-Sticks, Flashen, MacTweaks und Berichte."))
                 Spacer()
                 Button { log.export(shown) } label: { Label("Als CSV exportieren …", systemImage: "square.and.arrow.up") }
                     .disabled(shown.isEmpty)
@@ -152,9 +155,9 @@ struct HistoryView: View {
                     .disabled(log.entries.isEmpty)
             }
             HStack(spacing: 12) {
-                FilterChips(options: [String(localized: "Alle"), "Mac", String(localized: "iPhone & iPad"), "MacTweaks", String(localized: "Fehlgeschlagen")], selection: $filter)
+                FilterChips(options: [String(localized: "Alle"), "Mac", String(localized: "iPhone & iPad"), "MacTweaks", String(localized: "Berichte"), String(localized: "Fehlgeschlagen")], selection: $filter)
                 Spacer()
-                SearchField(prompt: String(localized: "Gerät, Version …"), text: $query).frame(maxWidth: 260)
+                SearchField(prompt: String(localized: "Kunde, Auftrag, Gerät …"), text: $query).frame(maxWidth: 260)
             }
             if shown.isEmpty {
                 VStack(spacing: 10) {

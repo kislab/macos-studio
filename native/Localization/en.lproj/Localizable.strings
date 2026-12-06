@@ -800,7 +800,6 @@
 "Fertige und fehlgeschlagene Vorgänge erscheinen hier automatisch." = "Finished and failed tasks appear here automatically.";
 "Firmware" = "Firmware";
 "Ganzen Verlauf anzeigen" = "Show full history";
-"Gerät, Version …" = "Device, version …";
 "Gesamten Verlauf löschen?" = "Delete the entire history?";
 "Gestern" = "Yesterday";
 "Heute" = "Today";
@@ -816,7 +815,6 @@
 "Verbindung unterbrochen – weiter in %lld s (Versuch %lld von %lld) …" = "Connection lost – continuing in %lld s (attempt %lld of %lld) …";
 "Verlauf" = "History";
 "Verlauf löschen" = "Delete history";
-"Was wann gemacht wurde – Downloads, USB-Sticks, Flashen und MacTweaks." = "What was done and when – downloads, USB drives, flashing and MacTweaks.";
 "Zuletzt" = "Recent";
 "macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist oder fehlschlägt – nur wenn das Fenster von OS Studio gerade nicht vorne ist." = "macOS lets you know when a download, USB drive, flashing or MacTweaks finishes or fails – only when the OS Studio window is not in front.";
 
@@ -846,3 +844,52 @@
 "„Wo ist?“ ist aus – nach dem Flashen gibt es keine Aktivierungssperre." = "Find My is off – there will be no Activation Lock after flashing.";
 "„Wo ist?“ war an – trotz Warnung geflasht" = "Find My was on – flashed despite the warning";
 "„Wo ist?“ – Status nicht bekannt" = "Find My – status unknown";
+
+
+/* 1.14.0 */
+"%lld %% der ursprünglichen Kapazität" = "%lld %% of original capacity";
+"%lld Ladezyklen" = "%lld charge cycles";
+"Akku, SSD und Ausstattung dieses Macs – praktisch vor dem Neuaufsetzen oder Verkaufen." = "Battery, SSD and hardware of this Mac – handy before setting it up again or selling it.";
+"Akku-Zustand" = "Battery condition";
+"Akku: %lld %% der ursprünglichen Kapazität" = "Battery: %lld %% of original capacity";
+"Alle Felder sind freiwillig. Sie stehen oben im Bericht und im Verlauf – dort lässt sich später nach Kunde oder Auftrag suchen." = "All fields are optional. They appear at the top of the report and in the history, where you can later search by customer or order.";
+"Alle Werte stammen aus dem Systembericht von macOS. Es wird nichts verändert und nichts gesendet." = "All values come from the macOS System Report. Nothing is changed and nothing is sent.";
+"Apple nennt 1000 Zyklen als Richtwert für MacBooks" = "Apple rates MacBook batteries for 1000 cycles";
+"Apple-Bewertung: %@" = "Apple rating: %@";
+"Apple-Bewertung: Gut" = "Apple rating: Good";
+"Apple-Bewertung: Service empfohlen" = "Apple rating: Service recommended";
+"Arbeitsspeicher" = "Memory";
+"Auftrag" = "Order";
+"Auftrag: %@" = "Order: %@";
+"Bericht" = "Report";
+"Berichte" = "Reports";
+"Chip" = "Chip";
+"Fehlerbeschreibung" = "Problem description";
+"Geräte-Bericht erstellen" = "Create device report";
+"Geräte-Bericht · %@" = "Device report · %@";
+"Interne SSD" = "Internal SSD";
+"Keine Bewertung" = "No rating";
+"Kunde" = "Customer";
+"Kunde, Auftrag, Gerät …" = "Customer, order, device …";
+"Kunde: %@" = "Customer: %@";
+"Ladezyklen" = "Charge cycles";
+"Mac-Bericht" = "Mac report";
+"Mac-Bericht %@ %@.pdf" = "Mac report %@ %@.pdf";
+"Mac-Bericht erstellen" = "Create Mac report";
+"Mac-Bericht · %@" = "Mac report · %@";
+"Mac-Zustand" = "Mac health";
+"Name oder Firma" = "Name or company";
+"PDF erstellen …" = "Create PDF …";
+"SSD in Ordnung (SMART: bestätigt)" = "SSD OK (SMART: verified)";
+"SSD meldet Probleme (SMART: %@)" = "SSD reports problems (SMART: %@)";
+"SSD meldet keinen SMART-Status" = "SSD reports no SMART status";
+"Seriennummer %@" = "Serial number %@";
+"Startvolume" = "Startup volume";
+"Systembericht wird gelesen …" = "Reading System Report …";
+"Was hat der Kunde gemeldet?" = "What did the customer report?";
+"Was wann gemacht wurde – Downloads, USB-Sticks, Flashen, MacTweaks und Berichte." = "What was done and when – downloads, USB drives, flashing, MacTweaks and reports.";
+"Werte neu lesen" = "Read values again";
+"geladen %lld %%" = "charged %lld %%";
+"z. B. 2026-0412" = "e.g. 2026-0412";
+"%@ GB frei von %@ GB" = "%@ GB free of %@ GB";
+"Kurzanleitung (PDF)" = "Quick guide (PDF, German)";

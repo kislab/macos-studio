@@ -3,7 +3,7 @@ import Foundation
 /// One finished task in the history ("Verlauf"): what was done, when, and whether it worked.
 public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case macOS, usb, firmware, flash, repair, tweaks
+        case macOS, usb, firmware, flash, repair, tweaks, report
     }
     public var id: UUID
     public var date: Date

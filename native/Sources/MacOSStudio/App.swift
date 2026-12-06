@@ -76,6 +76,9 @@ struct MacOSStudioApp: App {
                     .disabled(!updates.canCheck || model.busy)
             }
             CommandGroup(after: .help) {
+                Button("Kurzanleitung (PDF)") {
+                    if let url = Bundle.module.url(forResource: "Kurzanleitung", withExtension: "pdf") { NSWorkspace.shared.open(url) }
+                }
                 Button("Feedback senden …") { StudioView.sendFeedback() }
                 Button("Diagnose exportieren …") { model.exportDiagnostics() }
             }
@@ -254,6 +257,7 @@ struct StudioView: View {
             else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
                                                                refreshDevices: { Task { await flasher.refresh() } }, tab: $ui.extrasTab) }
             else if model.section == "history" { HistoryView() }
+            else if model.section == "macHealth" { MacHealthView() }
             else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }
             else { usb }
             if !model.activeTitle.isEmpty { activity }
@@ -269,6 +273,7 @@ struct StudioView: View {
             navigation(.local, String(localized: "Installer lokal"), "internaldrive", count: model.localItems.isEmpty ? nil : model.localItems.count)
             navigation(.findMac, String(localized: "Mac suchen"), "laptopcomputer")
             navigation(.usb, String(localized: "USB erstellen"), "externaldrive")
+            navigation(.macHealth, String(localized: "Mac-Zustand"), "heart.text.square")
             sidebarGroup(String(localized: "iPhone & iPad"))
             navigation(.device, String(localized: "Gerät"), "iphone", badge: deviceBadge)
             navigation(.firmware, String(localized: "Firmware laden"), "arrow.down.app")
@@ -288,6 +293,7 @@ struct StudioView: View {
         case .local: model.section = "local"
         case .findMac: model.section = "compatibility"
         case .usb: model.section = "usb"
+        case .macHealth: model.section = "macHealth"
         case .device: firmware.section = .device; model.section = "firmware"
         case .firmware: firmware.section = .download; model.section = "firmware"
         case .flasher: firmware.section = .flasher; model.section = "firmware"
@@ -305,6 +311,7 @@ struct StudioView: View {
         case .local: model.section == "local"
         case .findMac: model.section == "compatibility"
         case .usb: model.section == "usb"
+        case .macHealth: model.section == "macHealth"
         case .device: model.section == "firmware" && firmware.section == .device
         case .firmware: model.section == "firmware" && firmware.section == .download
         case .flasher: model.section == "firmware" && firmware.section == .flasher

@@ -12,6 +12,7 @@ struct DeviceView: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var photos: DevicePhotoStore
     @ObservedObject var monitor = DeviceMonitor.shared
+    @State private var reportDevice: FlashDevice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -57,6 +58,13 @@ struct DeviceView: View {
             if let pick = store.confirmFlash {
                 Text(verbatim: String(localized: "\(pick.device.modelName) (ECID \(pick.device.ecid)) wird vollständig gelöscht und mit \(pick.item.platform) \(pick.item.version) (\(pick.item.build)) neu installiert. Kabel nicht trennen.")
                      + "\n\n" + FindMyCheck.message(monitor.findMy(pick.device)))
+            }
+        }
+        .sheet(item: $reportDevice) { device in
+            ReportJobSheet(title: String(localized: "Geräte-Bericht erstellen"), subject: device.modelName,
+                           job: ReportJob.remembered[device.ecid] ?? ReportJob()) { job in
+                ReportJob.remembered[device.ecid] = job
+                DeviceReport.save(device: device, known: monitor.lastKnown(ecid: device.ecid), photo: photos.image(for: device.productType), job: job)
             }
         }
         .confirmationDialog("Gerät reparieren?", isPresented: Binding(get: { store.confirmRevive != nil }, set: { if !$0 { store.confirmRevive = nil } }), titleVisibility: .visible) {
@@ -259,7 +267,7 @@ struct DeviceView: View {
             }
             Spacer(minLength: 0)
             VStack {
-                Button { DeviceReport.save(device: device, known: monitor.lastKnown(ecid: device.ecid), photo: photos.image(for: device.productType)) } label: {
+                Button { reportDevice = device } label: {
                     Label("Bericht (PDF) …", systemImage: "doc.richtext")
                 }
                 .help("Geräte-Bericht für Kunden: Modell, Seriennummer, Akku, „Wo ist?“ und durchgeführte Arbeiten – mit Platz für Unterschriften")

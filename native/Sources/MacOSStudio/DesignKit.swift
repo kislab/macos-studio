@@ -124,6 +124,8 @@ struct SearchField: View {
 /// Disk usage of the start volume with the share taken by macOS installers.
 struct StorageBar: View {
     let installerBytes: Int64
+    /// Off on pages that are not about installers (e.g. "Mac-Zustand").
+    var showsInstallers = true
     private var volume: (total: Double, free: Double)? {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
         guard let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: keys),
@@ -138,7 +140,8 @@ struct StorageBar: View {
                 HStack {
                     Text("Speicher").font(.headline)
                     Spacer()
-                    Text(String(localized: "\(String(format: "%.1f", installers / 1e9)) GB Installer · \(String(format: "%.0f", volume.free / 1e9)) GB frei von \(String(format: "%.0f", volume.total / 1e9)) GB"))
+                    Text(showsInstallers ? String(localized: "\(String(format: "%.1f", installers / 1e9)) GB Installer · \(String(format: "%.0f", volume.free / 1e9)) GB frei von \(String(format: "%.0f", volume.total / 1e9)) GB")
+                                         : String(localized: "\(String(format: "%.0f", volume.free / 1e9)) GB frei von \(String(format: "%.0f", volume.total / 1e9)) GB"))
                         .font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 GeometryReader { geo in
@@ -152,7 +155,7 @@ struct StorageBar: View {
                 }.frame(height: 10)
                 HStack(spacing: 14) {
                     legend(.indigo, String(localized: "System & Daten"))
-                    legend(.orange, String(localized: "Installer"))
+                    if showsInstallers { legend(.orange, String(localized: "Installer")) }
                     legend(.secondary.opacity(0.4), String(localized: "Frei"))
                 }.font(.caption).foregroundStyle(.secondary)
             }
