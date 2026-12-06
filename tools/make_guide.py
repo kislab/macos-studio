@@ -87,7 +87,7 @@ s += [P("1. Installieren und erster Start", h2),
       steps(["DMG von der OS-Studio-Seite laden und öffnen, <b>OS Studio</b> auf <b>Programme</b> ziehen.",
              "OS Studio öffnen. Meldet macOS, dass die App nicht geprüft werden kann: <b>Systemeinstellungen › Datenschutz &amp; Sicherheit</b> öffnen, "
              "nach unten scrollen und bei OS Studio <b>„Dennoch öffnen“</b> klicken.",
-             "Updates kommen danach automatisch – OS Studio fragt, bevor es eine neue Version installiert."]),
+             "Updates kommen danach automatisch: OS Studio lädt und installiert sie im Hintergrund, sobald kein Vorgang läuft."]),
       Spacer(1, 6),
       box("Die App ist nicht von Apple notarisiert. Die Warnung beim ersten Start ist deshalb normal und erscheint nur einmal."),
       shot("home", "Übersicht: dieser Mac, angeschlossene Geräte, USB-Sticks und laufende Vorgänge auf einen Blick")]
@@ -140,14 +140,16 @@ s += [P("5. Mac-Zustand und Mac-Bericht", h2),
         "der ursprünglichen, Ladezyklen, Apples Bewertung) und den <b>SMART-Status der SSD</b>. Apple nennt 1000 Ladezyklen als Richtwert für MacBooks. "
         "Mit <b>Bericht (PDF) …</b> entsteht ein Mac-Bericht mit Kunde und Auftrag – praktisch vor dem Neuaufsetzen oder Verkaufen."),
       P("6. Weitere Werkzeuge", h2)]
-tools = [["<b>MacTweaks</b>", "Spotlight und LaunchServices reparieren (z. B. wenn die Suche nichts findet oder Programme doppelt erscheinen) "
+tools = [["<b>Dock</b>", "Unten in der Mitte: alle Bereiche als Symbole. Darüber steht, wo du gerade bist; beim Drüberfahren der Name des Symbols."],
+         ["<b>Etikett</b>", "<b>Etikett …</b> unter Gerät und Mac-Zustand: Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste."],
+         ["<b>MacTweaks</b>", "Spotlight und LaunchServices reparieren (z. B. wenn die Suche nichts findet oder Programme doppelt erscheinen) "
           "und alte Time-Machine-Backups löschen. Läuft im Terminal mit Mac-Passwort."],
          ["<b>Verlauf</b>", "Jeder Vorgang mit Datum und Ergebnis. Filtern, nach Kunde oder Auftrag suchen, als CSV für Excel/Numbers exportieren."],
          ["<b>Menüleiste</b>", "Symbol oben rechts: laufende Vorgänge und angeschlossene Geräte. Bei geschlossenem Fenster läuft OS Studio dort weiter."],
          ["<b>Mitteilungen</b>", "macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist – auch wenn du in einem anderen Programm bist."],
          ["<b>Chrome-Erweiterungen</b>", "Basel Begleitschein und GSX Termine › Kalender in Chrome einrichten."],
-         ["<b>Einstellungen</b>", "Menüleiste, Mitteilungen, Updates, Speicherort für Firmware und mehr."]]
-t = Table([[P(a, cell), P(b, cell)] for a, b in tools], colWidths=[3.6 * cm, 12.4 * cm])
+         ["<b>Einstellungen</b>", "Menüleiste, Mitteilungen, automatische Updates, Speicherort für Firmware und mehr. Website: kislab.github.io"]]
+t = Table([[P(a, cell), P(b, cell)] for a, b in tools], colWidths=[4.2 * cm, 11.8 * cm])
 t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.5, colors.HexColor("#E5E7EB")),
                        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
 s += [t]

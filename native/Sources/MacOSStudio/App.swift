@@ -271,15 +271,14 @@ struct StudioView: View {
     }
     /// Where you are: the open page's name, or the name of the symbol under the pointer.
     private var dockLabel: some View {
-        let hovering = dockHover != nil
-        return Text(verbatim: dockHover ?? currentPageTitle)
+        Text(verbatim: dockHover ?? currentPageTitle)
             .font(.callout.weight(.semibold))
-            .foregroundStyle(hovering ? Color.primary : Color.accentColor)
+            .foregroundStyle(Color.white)
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(hovering ? Color.primary.opacity(0.12) : Color.accentColor.opacity(0.35)))
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.15)))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             .animation(.easeOut(duration: 0.12), value: dockHover)
             .allowsHitTesting(false)
     }

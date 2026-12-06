@@ -1,3 +1,9 @@
+Version 1.16.1
+
+• Dock-Beschriftung in Schwarz: Der Name über dem Dock steht jetzt in weißer Schrift auf einem schwarzen Kästchen – gut lesbar auf jedem Hintergrund.
+
+• Kurzanleitung und Website zeigen das neue Dock (Hilfe › Kurzanleitung (PDF)).
+
 Version 1.16.0
 
 • Neues Dock statt Seitenleiste: Alle Bereiche sind jetzt Symbole in einem schwebenden Dock unten in der Mitte – wie das Dock vom Mac. Über dem Dock steht immer, wo du gerade bist. Beim Drüberfahren wird ein Symbol etwas größer und die Beschriftung zeigt seinen Namen; ein Punkt markiert die geöffnete Seite. Der Inhalt nutzt dadurch die volle Fensterbreite.
