@@ -57,7 +57,11 @@ def box(text, warn=False):
 
 
 def shot(name, caption, width=12.5 * cm):
-    img = Image(f"{shots}/{name}.jpg", width=width, height=width * 836 / 1456)
+    # Same height on the page whatever the window size; the width follows the picture.
+    from reportlab.lib.utils import ImageReader
+    w, h = ImageReader(f"{shots}/{name}.jpg").getSize()
+    height = width * 836 / 1456
+    img = Image(f"{shots}/{name}.jpg", width=height * w / h, height=height)
     return KeepTogether([Spacer(1, 4), img, P(caption, ParagraphStyle("cap", parent=small, alignment=1)), Spacer(1, 6)])
 
 
@@ -87,7 +91,7 @@ s += [P("1. Installieren und erster Start", h2),
       steps(["DMG von der OS-Studio-Seite laden und öffnen, <b>OS Studio</b> auf <b>Programme</b> ziehen.",
              "OS Studio öffnen. Meldet macOS, dass die App nicht geprüft werden kann: <b>Systemeinstellungen › Datenschutz &amp; Sicherheit</b> öffnen, "
              "nach unten scrollen und bei OS Studio <b>„Dennoch öffnen“</b> klicken.",
-             "Updates kommen danach automatisch: OS Studio lädt und installiert sie im Hintergrund, sobald kein Vorgang läuft."]),
+             "Updates kommen danach automatisch: Gibt es eine neue Version, lädt OS Studio sie schon im Startbildschirm, installiert sie und startet neu."]),
       Spacer(1, 6),
       box("Die App ist nicht von Apple notarisiert. Die Warnung beim ersten Start ist deshalb normal und erscheint nur einmal."),
       shot("home", "Übersicht: dieser Mac, angeschlossene Geräte, USB-Sticks und laufende Vorgänge auf einen Blick")]
