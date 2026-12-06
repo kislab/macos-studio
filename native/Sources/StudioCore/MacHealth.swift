@@ -8,6 +8,8 @@ public struct MacHealth: Equatable, Sendable {
     public var chip: String?
     public var memory: String?
     public var serial: String?
+    /// Activation Lock ("Wo ist?" / Apple-ID) from the hardware overview; nil when macOS doesn't report it (Intel without T2).
+    public var activationLock: Bool?
 
     public var hasBattery = false
     public var cycleCount: Int?
@@ -48,6 +50,9 @@ public struct MacHealth: Equatable, Sendable {
             health.chip = (item["chip_type"] as? String) ?? (item["cpu_type"] as? String)
             health.memory = item["physical_memory"] as? String
             health.serial = item["serial_number"] as? String
+            if let lock = (item["activation_lock_status"] as? String)?.lowercased() {
+                health.activationLock = lock.hasSuffix("disabled") ? false : lock.hasSuffix("enabled") ? true : nil
+            }
         }
         for item in items(power, "SPPowerDataType") {
             guard let info = item["sppower_battery_health_info"] as? [String: Any] else { continue }

@@ -893,3 +893,28 @@
 "z. B. 2026-0412" = "e.g. 2026-0412";
 "%@ GB frei von %@ GB" = "%@ GB free of %@ GB";
 "Kurzanleitung (PDF)" = "Quick guide (PDF, German)";
+
+
+/* 1.15.0 */
+"Aktivierungssperre" = "Activation Lock";
+"Aktivierungssperre an" = "Activation Lock on";
+"Aktivierungssperre aus" = "Activation Lock off";
+"Aktivierungssperre ist an" = "Activation Lock is on";
+"Alle Angaben" = "All details";
+"Apple Account öffnen" = "Open Apple Account";
+"Bereit für Verkauf oder Neuaufsetzen" = "Ready to sell or set up again";
+"Drucken …" = "Print …";
+"Etikett %@" = "Label %@";
+"Etikett drucken" = "Print label";
+"Etikett · %@" = "Label · %@";
+"Etikett …" = "Label …";
+"Etikettengröße" = "Label size";
+"Kleines Etikett mit Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste drucken" = "Print a small label with customer, order, model, serial number and QR code for the device or its box";
+"Mit dem Handy oder einem Barcode-Scanner lesen – der Inhalt lässt sich direkt im Verlauf suchen." = "Scan it with a phone or barcode scanner – the content can be searched directly in the history.";
+"Modell" = "Model";
+"Neue Versionen werden im Hintergrund geladen, geprüft und installiert, sobald kein Vorgang läuft. OS Studio startet danach kurz neu." = "New versions are downloaded, verified and installed in the background as soon as no task is running. OS Studio then restarts briefly.";
+"QR-Code enthält" = "QR code contains";
+"Updates automatisch installieren" = "Install updates automatically";
+"Vor Verkauf oder Neuaufsetzen „Wo ist?“ ausschalten" = "Turn off Find My before selling or setting up again";
+"Vor dem Verkauf oder Neuaufsetzen „Wo ist?“ ausschalten und den Mac vom Apple Account abmelden. Sonst kann ihn niemand ohne dein Passwort einrichten." = "Before selling or setting it up again, turn off Find My and sign this Mac out of its Apple Account. Otherwise nobody can set it up without your password.";
+"Vorschau" = "Preview";

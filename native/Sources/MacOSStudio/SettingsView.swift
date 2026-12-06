@@ -82,6 +82,7 @@ struct SettingsView: View {
     private func reset() {
         AppSettings.resettable.forEach { UserDefaults.standard.removeObject(forKey: $0) }
         updates.automaticChecks = true
+        updates.automaticInstall = true
         model.showOtherMacInstallers = true
         model.selectedMac = ""
         firmware.resetFolder()
@@ -146,6 +147,10 @@ struct SettingsView: View {
         }
         Divider()
         Toggle("Automatisch nach Updates suchen", isOn: Binding(get: { updates.automaticChecks }, set: { updates.automaticChecks = $0 }))
+        Toggle("Updates automatisch installieren", isOn: Binding(get: { updates.automaticInstall }, set: { updates.automaticInstall = $0 }))
+            .disabled(!updates.automaticChecks)
+        Text("Neue Versionen werden im Hintergrund geladen, geprüft und installiert, sobald kein Vorgang läuft. OS Studio startet danach kurz neu.")
+            .font(.caption).foregroundStyle(.secondary)
         Toggle("Neuigkeiten nach einem Update anzeigen", isOn: showChangelog)
         HStack {
             Text("Installierte Version: \(version)").foregroundStyle(.secondary)

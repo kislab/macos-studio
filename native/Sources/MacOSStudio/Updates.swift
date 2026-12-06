@@ -19,6 +19,11 @@ import Foundation
         get { updater.automaticallyChecksForUpdates }
         set { objectWillChange.send(); updater.automaticallyChecksForUpdates = newValue }
     }
+    /// Download updates silently and install them as soon as nothing is running.
+    var automaticInstall: Bool {
+        get { updater.automaticallyDownloadsUpdates }
+        set { objectWillChange.send(); updater.automaticallyDownloadsUpdates = newValue }
+    }
     private func startUpdater() {
         guard !updaterStarted else { return }
         do { try updater.start(); updaterStarted = true }
@@ -121,6 +126,21 @@ import Foundation
                           userInfo: [NSLocalizedDescriptionKey: String(localized: "Bitte den laufenden Vorgang zuerst abschließen oder abbrechen.")])
         }
     }
+
+    /// A silently downloaded update would wait for the next quit; install it right away instead,
+    /// or as soon as the running download/flash/USB task is done.
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock: @escaping () -> Void) -> Bool {
+        pendingInstall?.cancel()
+        pendingInstall = Task { [weak self] in
+            while self?.isBusy() ?? false {
+                do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+            }
+            guard self != nil, !Task.isCancelled else { return }
+            immediateInstallationBlock()
+        }
+        return true
+    }
+    private var pendingInstall: Task<Void, Never>?
 
     func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
         // Never replace/relaunch the app while downloading, flashing or deleting.

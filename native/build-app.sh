@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>OS Studio</string>
 <key>CFBundleDisplayName</key><string>OS Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.14.0</string>
-<key>CFBundleVersion</key><string>71</string>
+<key>CFBundleShortVersionString</key><string>1.15.0</string>
+<key>CFBundleVersion</key><string>72</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
@@ -43,8 +43,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>SUPublicEDKey</key><string>xq0tRuG4Ddn5HYNr0SUqQ4eW4J7rtJhQq1P8BcAqfNs=</string>
 <key>SUEnableAutomaticChecks</key><true/>
 <key>SUScheduledCheckInterval</key><integer>21600</integer>
-<key>SUAutomaticallyUpdate</key><false/>
-<key>SUAllowsAutomaticUpdates</key><false/>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SUAllowsAutomaticUpdates</key><true/>
 <key>SUEnableSystemProfiling</key><false/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>SURequireSignedFeed</key><true/>

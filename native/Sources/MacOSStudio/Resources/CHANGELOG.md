@@ -1,3 +1,11 @@
+Version 1.15.0
+
+• Automatische Updates: Neue Versionen werden im Hintergrund geladen, mit der Signatur geprüft und installiert, sobald kein Download, Flash- oder USB-Vorgang läuft. OS Studio startet danach kurz neu. Abschaltbar in den Einstellungen.
+
+• Aktivierungssperre beim Mac: „Mac-Zustand“ zeigt, ob die Aktivierungssperre an ist, und warnt vor dem Verkauf oder Neuaufsetzen – mit Knopf zum Apple Account. Der Status steht auch im Mac-Bericht.
+
+• Etikett drucken: „Etikett …“ unter Gerät und Mac-Zustand druckt ein kleines Etikett mit Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste – für Brother- und Dymo-Rollen, auch als PDF.
+
 Version 1.14.0
 
 • Neue Seite „Mac-Zustand“ unter Mac: Akku-Kapazität in Prozent, Ladezyklen und Apples Bewertung, SMART-Status der internen SSD, Speicher, Chip, Arbeitsspeicher und Seriennummer dieses Macs. Mit „Bericht (PDF) …“ entsteht ein Mac-Bericht – praktisch vor dem Neuaufsetzen oder Verkaufen.

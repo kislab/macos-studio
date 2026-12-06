@@ -41,6 +41,7 @@ import StudioCore
 struct MacHealthView: View {
     @ObservedObject var store = MacHealthStore.shared
     @State private var askJob = false
+    @State private var askLabel = false
 
     var body: some View {
         ScrollView {
@@ -51,12 +52,19 @@ struct MacHealthView: View {
                     if store.loading { ProgressView().controlSize(.small).padding(.top, 8) }
                     Button { Task { await store.load() } } label: { Image(systemName: "arrow.clockwise") }
                         .help("Werte neu lesen").disabled(store.loading)
+                    Button { askLabel = true } label: { Label("Etikett …", systemImage: "qrcode") }
+                        .disabled(store.health == nil)
                     Button { askJob = true } label: { Label("Bericht (PDF) …", systemImage: "doc.richtext") }
                         .buttonStyle(.borderedProminent).disabled(store.health == nil)
                 }
                 if let health = store.health {
                     hero(health)
+                    if health.activationLock == true { lockBanner }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], alignment: .leading, spacing: 14) {
+                        if let lock = health.activationLock {
+                            tile(lock ? "lock.fill" : "lock.open", lock ? .orange : .green, String(localized: "Aktivierungssperre"),
+                                 Self.lockTitle(lock), detail: Self.lockDetail(lock))
+                        }
                         if health.hasBattery { batteryTile(health); cyclesTile(health) }
                         ForEach(health.drives.indices, id: \.self) { driveTile(health.drives[$0]) }
                     }
@@ -73,6 +81,15 @@ struct MacHealthView: View {
             .padding(.bottom, 8)
         }
         .task { if store.health == nil { await store.load() } }
+        .sheet(isPresented: $askLabel) {
+            let job = ReportJob.remembered["mac"] ?? ReportJob()
+            LabelSheet(subject: store.health?.modelName ?? "Mac",
+                       info: LabelInfo(job: job, model: [store.health?.modelName, store.health?.modelIdentifier].compactMap { $0 }.joined(separator: " · "),
+                                       serial: store.health?.serial)) { info in
+                ReportJob.remembered["mac"] = info.updating(job)
+                info.record()
+            }
+        }
         .sheet(isPresented: $askJob) {
             ReportJobSheet(title: String(localized: "Mac-Bericht erstellen"), subject: store.health?.modelName ?? "Mac",
                            job: ReportJob.remembered["mac"] ?? ReportJob()) { job in
@@ -105,6 +122,25 @@ struct MacHealthView: View {
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+
+    /// Like "Wo ist?" on an iPhone: a locked Mac can't be set up by a buyer.
+    private var lockBanner: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Aktivierungssperre ist an").font(.headline)
+                Text("Vor dem Verkauf oder Neuaufsetzen „Wo ist?“ ausschalten und den Mac vom Apple Account abmelden. Sonst kann ihn niemand ohne dein Passwort einrichten.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Apple Account öffnen") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")!)
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.35)))
     }
 
     private func batteryTile(_ health: MacHealth) -> some View {
@@ -156,6 +192,12 @@ struct MacHealthView: View {
     static func batteryTitle(_ health: MacHealth) -> String {
         let capacity = health.maxCapacity.map { String(localized: "Akku: \($0) % der ursprünglichen Kapazität") } ?? String(localized: "Akku")
         return capacity + (health.cycleCount.map { " · " + String(localized: "\($0) Ladezyklen") } ?? "")
+    }
+    static func lockTitle(_ on: Bool) -> String {
+        on ? String(localized: "Aktivierungssperre an") : String(localized: "Aktivierungssperre aus")
+    }
+    static func lockDetail(_ on: Bool) -> String {
+        on ? String(localized: "Vor Verkauf oder Neuaufsetzen „Wo ist?“ ausschalten") : String(localized: "Bereit für Verkauf oder Neuaufsetzen")
     }
     static func batteryDetail(_ health: MacHealth) -> String { ratingText(health.batteryHealth) }
     static func driveTitle(_ drive: MacHealth.Drive) -> String {

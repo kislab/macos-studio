@@ -348,6 +348,10 @@ private struct MacReportPage: View {
                     }
                 }
             }
+            if let lock = health.activationLock {
+                statusBox(lock ? "lock.fill" : "lock.open", lock ? .orange : .green,
+                          MacHealthView.lockTitle(lock), MacHealthView.lockDetail(lock))
+            }
             if health.hasBattery {
                 let ok = health.batteryOK
                 statusBox(ok == false ? "exclamationmark.triangle.fill" : "battery.75percent", ok == false ? .orange : .green,

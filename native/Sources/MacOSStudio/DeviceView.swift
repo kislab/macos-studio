@@ -13,6 +13,7 @@ struct DeviceView: View {
     @ObservedObject var photos: DevicePhotoStore
     @ObservedObject var monitor = DeviceMonitor.shared
     @State private var reportDevice: FlashDevice?
+    @State private var labelDevice: FlashDevice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -65,6 +66,15 @@ struct DeviceView: View {
                            job: ReportJob.remembered[device.ecid] ?? ReportJob()) { job in
                 ReportJob.remembered[device.ecid] = job
                 DeviceReport.save(device: device, known: monitor.lastKnown(ecid: device.ecid), photo: photos.image(for: device.productType), job: job)
+            }
+        }
+        .sheet(item: $labelDevice) { device in
+            let job = ReportJob.remembered[device.ecid] ?? ReportJob()
+            LabelSheet(subject: device.modelName,
+                       info: LabelInfo(job: job, model: device.modelName, serial: monitor.lastKnown(ecid: device.ecid)?.details?.serial,
+                                       extra: "ECID \(device.ecid)")) { info in
+                ReportJob.remembered[device.ecid] = info.updating(job)
+                info.record()
             }
         }
         .confirmationDialog("Gerät reparieren?", isPresented: Binding(get: { store.confirmRevive != nil }, set: { if !$0 { store.confirmRevive = nil } }), titleVisibility: .visible) {
@@ -271,6 +281,10 @@ struct DeviceView: View {
                     Label("Bericht (PDF) …", systemImage: "doc.richtext")
                 }
                 .help("Geräte-Bericht für Kunden: Modell, Seriennummer, Akku, „Wo ist?“ und durchgeführte Arbeiten – mit Platz für Unterschriften")
+                Button { labelDevice = device } label: {
+                    Label("Etikett …", systemImage: "qrcode")
+                }
+                .help("Kleines Etikett mit Kunde, Auftrag, Modell, Seriennummer und QR-Code für Gerät oder Kiste drucken")
                 Spacer(minLength: 0)
             }
         }
