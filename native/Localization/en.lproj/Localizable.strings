@@ -968,3 +968,10 @@
 "Dieser Mac: macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk. Unter Datenschutz & Sicherheit › Lokales Netzwerk „OS Studio“ einschalten." = "This Mac: macOS does not allow OS Studio to access the local network. Turn on “OS Studio” under Privacy & Security › Local Network.";
 "macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk." = "macOS does not allow OS Studio to access the local network.";
 "„Nicht erreichbar“: Auf dem anderen Mac OS Studio auf die neueste Version bringen und dort unter „Installer lokal“ nachsehen – meist blockiert dort die Firewall oder die Freigabe „Lokales Netzwerk“ fehlt." = "“Not reachable”: Update OS Studio on the other Mac to the latest version and look under “Local Installers” there – usually its firewall blocks or the “Local Network” permission is missing.";
+
+/* 1.19.2 */
+"%@ von „%@“" = "%1$@ from “%2$@”";
+"An „%@“ senden" = "Sending to “%@”";
+"Installer übernehmen" = "Taking over installer";
+"Wird an „%@“ übertragen" = "Being sent to “%@”";
+"einen anderen Mac" = "another Mac";

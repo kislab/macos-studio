@@ -1,3 +1,9 @@
+Version 1.19.2
+
+• Sehen, wer gerade etwas holt: Übernimmt ein anderer Mac einen Installer, steht auf dem gebenden Mac unter „Installer lokal“ bei diesem Installer „Wird an „…“ übertragen“ mit Fortschrittsbalken.
+
+• Übertragungen im Menü oben: Das Menüleistensymbol zeigt beim Senden einen Pfeil nach oben, beim Übernehmen einen Pfeil nach unten. Im Menü stehen unter „Vorgänge“ „An „…“ senden“ und „Installer übernehmen“ mit Prozent – auch für Firmware, die ein anderer Mac gerade holt.
+
 Version 1.19.1
 
 • Installer sofort sichtbar: OS Studio teilt fertige Installer schon beim Start – vorher erst, nachdem „Installer lokal“ einmal geöffnet wurde. Die Seite fragt die anderen Macs alle 15 Sekunden neu.

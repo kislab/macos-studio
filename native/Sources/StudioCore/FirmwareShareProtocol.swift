@@ -66,8 +66,20 @@ public enum FirmwareShareProtocol {
         return name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name
     }
 
-    public static func request(method: String = "GET", path: String) -> Data {
-        Data("\(method) \(path) HTTP/1.1\r\nHost: os-studio\r\nUser-Agent: OS-Studio\r\nConnection: close\r\n\r\n".utf8)
+    public static func request(method: String = "GET", path: String, from client: String? = nil) -> Data {
+        let name = client.map { "X-OS-Studio-Name: \(cleanName($0))\r\n" } ?? ""
+        return Data("\(method) \(path) HTTP/1.1\r\nHost: os-studio\r\nUser-Agent: OS-Studio\r\n\(name)Connection: close\r\n\r\n".utf8)
+    }
+
+    /// The asking Mac's name (shown on the sharing Mac); nil when missing or empty.
+    public static func clientName(in head: String) -> String? {
+        header("X-OS-Studio-Name", in: head).map(cleanName).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// A Mac name safe for one header line: no control characters, at most 64 characters.
+    public static func cleanName(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }).prefix(64))
+            .trimmingCharacters(in: .whitespaces)
     }
 
     public static func responseHead(status: Int, length: Int64, type: String = "application/octet-stream") -> Data {

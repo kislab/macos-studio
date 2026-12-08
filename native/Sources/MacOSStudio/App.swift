@@ -683,7 +683,17 @@ struct StudioView: View {
                 Text(item.bytes.map { String(format: "%.1f GB", Double($0) / 1e9) } ?? String(localized: "Größe nicht vollständig lesbar"))
                     .font(.callout).foregroundStyle(.secondary)
                 Label(folder, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(item.path)
-                if share.enabled && share.offered.contains(item.path) {
+                if let upload = share.upload(ofInstaller: URL(fileURLWithPath: item.path).lastPathComponent) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Label(String(localized: "Wird an „\(upload.client)“ übertragen"), systemImage: "arrow.up.circle.fill")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.teal).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(verbatim: "\(Int(upload.percent)) %").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: upload.percent, total: 100).tint(.teal)
+                    }
+                } else if share.enabled && share.offered.contains(item.path) {
                     Label("Im Netzwerk geteilt", systemImage: "antenna.radiowaves.left.and.right").font(.caption).foregroundStyle(.teal)
                         .help(String(localized: "Andere Macs mit OS Studio im selben Netzwerk können diesen Installer übernehmen."))
                 }

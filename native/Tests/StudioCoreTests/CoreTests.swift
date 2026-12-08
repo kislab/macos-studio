@@ -1135,6 +1135,10 @@ final class LockedFlag: @unchecked Sendable {
         let stream = String(decoding: Share.streamHead(contentSize: 12_345), as: UTF8.self)
         XCTAssertNil(Share.parseResponseHead(String(stream.dropLast(4)))?.length)
         XCTAssertEqual(Share.header("x-content-size", in: String(stream.dropLast(4))), "12345")
+        let asked = String(decoding: Share.request(path: "/installers", from: "Mac mini\r\nEvil: 1"), as: UTF8.self)
+        XCTAssertEqual(Share.clientName(in: String(asked.dropLast(4))), "Mac miniEvil: 1")
+        XCTAssertFalse(asked.contains("\r\nEvil"))
+        XCTAssertNil(Share.clientName(in: String(String(decoding: Share.request(path: "/list"), as: UTF8.self).dropLast(4))))
         print("31 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing")
     }
 }

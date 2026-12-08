@@ -6,13 +6,14 @@ import StudioCore
 /// recovery mode) – visible even with the window closed. Can be switched off in Einstellungen.
 struct MenuBarLabel: View {
     @ObservedObject var model: StudioModel
+    @ObservedObject var share = FirmwareShare.shared
     @ObservedObject var firmware = FirmwareStore.shared
     @ObservedObject var flasher = FlasherStore.shared
     @ObservedObject var monitor = DeviceMonitor.shared
     var body: some View {
-        let busy = !model.activeTitle.isEmpty || firmware.downloading || flasher.running || MaintenanceStore.shared.working
+        let busy = !model.activeTitle.isEmpty || firmware.downloading || flasher.running || MaintenanceStore.shared.working || share.installerTransfer != nil
         let special = monitor.usbDevices.contains { $0.mode == .dfu || $0.mode == .recovery }
-        Image(systemName: busy ? "arrow.down.circle.fill" : special ? "bolt.horizontal.circle.fill" : "laptopcomputer.and.iphone")
+        Image(systemName: busy ? "arrow.down.circle.fill" : !share.uploads.isEmpty ? "arrow.up.circle.fill" : special ? "bolt.horizontal.circle.fill" : "laptopcomputer.and.iphone")
     }
 }
 
@@ -23,6 +24,7 @@ struct MenuBarContent: View {
     @ObservedObject var monitor = DeviceMonitor.shared
     @ObservedObject var maintenance = MaintenanceStore.shared
     @ObservedObject var history = ActivityLog.shared
+    @ObservedObject var share = FirmwareShare.shared
     @Environment(\.openWindow) private var openWindow
 
     private var dfu: Int { monitor.usbDevices.filter { $0.mode == .dfu }.count }
@@ -37,6 +39,7 @@ struct MenuBarContent: View {
             }
             section(String(localized: "Vorgänge")) {
                 let none = model.activeTitle.isEmpty && !firmware.downloading && !flasher.running && !maintenance.working
+                    && share.installerTransfer == nil && share.uploads.isEmpty
                 if !model.activeTitle.isEmpty {
                     task("externaldrive", model.activeTitle, model.status, progress: model.progress)
                 }
@@ -45,6 +48,15 @@ struct MenuBarContent: View {
                 }
                 if flasher.running {
                     task("bolt.fill", String(localized: "Flashen"), flasher.phase, progress: flasher.progress)
+                }
+                if let transfer = share.installerTransfer {
+                    task("arrow.down.circle", String(localized: "Installer übernehmen"),
+                         String(localized: "\(transfer.name.replacingOccurrences(of: ".app", with: "")) von „\(transfer.peer)“"),
+                         progress: transfer.total > 0 ? min(100, Double(transfer.received) / Double(transfer.total) * 100) : nil)
+                }
+                ForEach(share.uploads) { upload in
+                    task("arrow.up.circle", String(localized: "An „\(upload.client)“ senden"),
+                         upload.name.replacingOccurrences(of: ".app", with: ""), progress: upload.percent)
                 }
                 if maintenance.working {
                     task("wrench.and.screwdriver", "MacTweaks", maintenance.status, progress: maintenance.progress.map { $0 * 100 })

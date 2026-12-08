@@ -36,6 +36,27 @@ import StudioCore
         var phase: String
     }
     @Published var installerTransfer: InstallerTransfer?
+
+    /// A file or installer another Mac is fetching from this Mac right now.
+    struct Upload: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+        let client: String
+        let installer: Bool
+        var sent: Int64
+        let total: Int64
+        /// 0–100, capped (a tar stream is a little larger than the files in it).
+        var percent: Double { total > 0 ? min(100, Double(sent) / Double(total) * 100) : 0 }
+    }
+    @Published private(set) var uploads: [Upload] = []
+
+    fileprivate func report(_ upload: Upload, done: Bool) {
+        if done { uploads.removeAll { $0.id == upload.id; }; return }
+        if let index = uploads.firstIndex(where: { $0.id == upload.id }) { uploads[index] = upload } else { uploads.append(upload) }
+    }
+
+    /// The upload of one installer app to another Mac, if one is running.
+    func upload(ofInstaller name: String) -> Upload? { uploads.first { $0.installer && $0.name == name } }
     /// macOS refused this Mac's connections into the local network (Privacy › Local Network is off for OS Studio).
     @Published private(set) var localNetworkDenied = false
     /// The firewall of this Mac blocks incoming connections for OS Studio: other Macs cannot fetch anything from here.
@@ -191,6 +212,7 @@ import StudioCore
                 return finish(connection, FirmwareShareProtocol.responseHead(status: 400, length: 0))
             }
             let folder = sharedFolder()
+            let client = FirmwareShareProtocol.clientName(in: head) ?? String(localized: "einen anderen Mac")
             switch request {
             case .notFound:
                 finish(connection, FirmwareShareProtocol.responseHead(status: method == "GET" || method == "HEAD" ? 404 : 405, length: 0))
@@ -206,7 +228,7 @@ import StudioCore
                 }
                 connection.send(content: FirmwareShareProtocol.responseHead(status: 200, length: file.size), completion: .contentProcessed { error in
                     guard error == nil, method == "GET" else { try? handle.close(); return connection.cancel() }
-                    sendChunks(connection, handle)
+                    sendChunks(connection, handle, UploadTracker(name: name, client: client, installer: false, total: file.size))
                 })
             case .installers:
                 let list = offers.get().map { FirmwareShareProtocol.InstallerEntry(name: $0.key, size: $0.value.size) }.sorted { $0.name < $1.name }
@@ -221,7 +243,8 @@ import StudioCore
                     return finish(connection, FirmwareShareProtocol.responseHead(status: 404, length: 0))
                 }
                 guard method == "GET" else { return finish(connection, FirmwareShareProtocol.streamHead(contentSize: size)) }
-                streamTar(connection, app: URL(fileURLWithPath: current.path), size: size)
+                streamTar(connection, app: URL(fileURLWithPath: current.path), size: size,
+                          tracker: UploadTracker(name: name, client: client, installer: true, total: size))
             }
         }
     }
@@ -238,19 +261,20 @@ import StudioCore
         }
     }
 
-    nonisolated private static func sendChunks(_ connection: NWConnection, _ handle: FileHandle) {
+    nonisolated private static func sendChunks(_ connection: NWConnection, _ handle: FileHandle, _ tracker: UploadTracker) {
         guard let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty else {
             try? handle.close()
+            tracker.end()
             return connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
         }
         connection.send(content: chunk, completion: .contentProcessed { error in
-            if error != nil { try? handle.close(); connection.cancel() } else { sendChunks(connection, handle) }
+            if error != nil { try? handle.close(); tracker.end(); connection.cancel() } else { tracker.add(chunk.count); sendChunks(connection, handle, tracker) }
         })
     }
 
     /// Sends the installer app as an uncompressed tar stream (symlinks, permissions and extended attributes
     /// kept); the stream ends with the connection. On any problem the connection is reset, never closed cleanly.
-    nonisolated private static func streamTar(_ connection: NWConnection, app: URL, size: Int64) {
+    nonisolated private static func streamTar(_ connection: NWConnection, app: URL, size: Int64, tracker: UploadTracker) {
         let process = Process()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
@@ -262,23 +286,26 @@ import StudioCore
             return finish(connection, FirmwareShareProtocol.responseHead(status: 404, length: 0))
         }
         try? pipe.fileHandleForWriting.close()
+        tracker.add(0)
         connection.send(content: FirmwareShareProtocol.streamHead(contentSize: size), completion: .contentProcessed { error in
-            guard error == nil else { process.terminate(); return connection.forceCancel() }
-            pumpTar(connection, pipe.fileHandleForReading, process)
+            guard error == nil else { process.terminate(); tracker.end(); return connection.forceCancel() }
+            pumpTar(connection, pipe.fileHandleForReading, process, tracker)
         })
     }
 
-    nonisolated private static func pumpTar(_ connection: NWConnection, _ handle: FileHandle, _ process: Process) {
+    nonisolated private static func pumpTar(_ connection: NWConnection, _ handle: FileHandle, _ process: Process, _ tracker: UploadTracker) {
         DispatchQueue.global(qos: .utility).async {
             let chunk = (try? handle.read(upToCount: 1 << 20)) ?? nil
             guard let chunk, !chunk.isEmpty else {
                 process.waitUntilExit()
                 try? handle.close()
+                tracker.end()
                 guard process.terminationStatus == 0 else { return connection.forceCancel() }
                 return connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
             }
             connection.send(content: chunk, completion: .contentProcessed { error in
-                if error != nil { process.terminate(); try? handle.close(); connection.forceCancel() } else { pumpTar(connection, handle, process) }
+                if error != nil { process.terminate(); try? handle.close(); tracker.end(); connection.forceCancel() }
+                else { tracker.add(chunk.count); pumpTar(connection, handle, process, tracker) }
             })
         }
     }
@@ -322,6 +349,37 @@ import StudioCore
     }
 }
 
+/// Counts what one upload has sent and tells the main actor every 32 MB (in order, via the main queue).
+final class UploadTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var upload: FirmwareShare.Upload
+    private var reported: Int64 = -1
+    private var ended = false
+
+    init(name: String, client: String, installer: Bool, total: Int64) {
+        upload = FirmwareShare.Upload(id: UUID(), name: name, client: client, installer: installer, sent: 0, total: total)
+    }
+
+    func add(_ bytes: Int) {
+        lock.lock()
+        upload.sent += Int64(bytes)
+        let due = !ended && (reported < 0 || upload.sent - reported >= 32 << 20)
+        if due { reported = upload.sent }
+        let snapshot = upload
+        lock.unlock()
+        if due { DispatchQueue.main.async { MainActor.assumeIsolated { FirmwareShare.shared.report(snapshot, done: false) } } }
+    }
+
+    func end() {
+        lock.lock()
+        let first = !ended
+        ended = true
+        let snapshot = upload
+        lock.unlock()
+        if first { DispatchQueue.main.async { MainActor.assumeIsolated { FirmwareShare.shared.report(snapshot, done: true) } } }
+    }
+}
+
 /// One HTTP request to another Mac over a Bonjour endpoint; the body goes into memory or straight into a file.
 final class PeerRequest: @unchecked Sendable {
     enum Failure: LocalizedError {
@@ -335,6 +393,9 @@ final class PeerRequest: @unchecked Sendable {
             }
         }
     }
+
+    /// This Mac's name, sent along so the other Mac can show who is fetching.
+    static let localName = Host.current().localizedName ?? "Mac"
 
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "OSStudio.PeerRequest")
@@ -378,7 +439,7 @@ final class PeerRequest: @unchecked Sendable {
                         guard let self else { return }
                         switch state {
                         case .ready:
-                            self.connection.send(content: FirmwareShareProtocol.request(path: path), completion: .contentProcessed { _ in })
+                            self.connection.send(content: FirmwareShareProtocol.request(path: path, from: Self.localName), completion: .contentProcessed { _ in })
                             self.receive()
                         case .failed, .cancelled: self.complete(.failure(Failure.unreachable))
                         case .waiting(let error):
