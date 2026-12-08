@@ -13,7 +13,22 @@ public enum FirmwareShareProtocol {
         public init(name: String, size: Int64) { self.name = name; self.size = size }
     }
 
-    public enum Request: Equatable, Sendable { case list, file(String), notFound }
+    /// One shared macOS installer app; `size` is the sum of its regular files (as `LocalInstaller.inspect` counts).
+    public struct InstallerEntry: Codable, Equatable, Sendable {
+        public let name: String
+        public let size: Int64
+        public init(name: String, size: Int64) { self.name = name; self.size = size }
+    }
+
+    public enum Request: Equatable, Sendable { case list, file(String), installers, installer(String), notFound }
+
+    /// Only "Install ….app" bundle names: no folders, no hidden names, no control characters.
+    public static func isInstallerName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 255
+            && name.hasPrefix("Install ") && name.lowercased().hasSuffix(".app")
+            && !name.contains("/") && !name.contains("\\") && !name.contains("..")
+            && name.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7F }
+    }
 
     /// Only plain IPSW file names: no folders, no hidden files, no control characters.
     public static func isSharable(_ name: String) -> Bool {
@@ -32,16 +47,23 @@ public enum FirmwareShareProtocol {
         let method = String(parts[0]), path = String(parts[1])
         guard method == "GET" || method == "HEAD" else { return (method, .notFound) }
         if path == "/list" { return (method, .list) }
+        if path == "/installers" { return (method, .installers) }
+        if path.hasPrefix("/installer/"), let name = String(path.dropFirst(11)).removingPercentEncoding, isInstallerName(name) {
+            return (method, .installer(name))
+        }
         if path.hasPrefix("/ipsw/"), let name = String(path.dropFirst(6)).removingPercentEncoding, isSharable(name) {
             return (method, .file(name))
         }
         return (method, .notFound)
     }
 
-    public static func path(for name: String) -> String {
+    public static func path(for name: String) -> String { "/ipsw/" + escaped(name) }
+    public static func path(forInstaller name: String) -> String { "/installer/" + escaped(name) }
+
+    private static func escaped(_ name: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/?#%")
-        return "/ipsw/" + (name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name)
+        return name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name
     }
 
     public static func request(method: String = "GET", path: String) -> Data {
@@ -51,6 +73,23 @@ public enum FirmwareShareProtocol {
     public static func responseHead(status: Int, length: Int64, type: String = "application/octet-stream") -> Data {
         let reason = [200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed"][status] ?? "Error"
         return Data("HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(length)\r\nConnection: close\r\n\r\n".utf8)
+    }
+
+    /// Head for a stream whose length is not known in advance (a tar of an installer app):
+    /// the body ends when the connection closes, `X-Content-Size` is the size of the files inside.
+    public static func streamHead(contentSize: Int64) -> Data {
+        Data("HTTP/1.1 200 OK\r\nContent-Type: application/x-tar\r\nX-Content-Size: \(contentSize)\r\nConnection: close\r\n\r\n".utf8)
+    }
+
+    /// Value of one header line, case-insensitive.
+    public static func header(_ name: String, in head: String) -> String? {
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            let pair = line.split(separator: ":", maxSplits: 1)
+            if pair.count == 2, pair[0].trimmingCharacters(in: .whitespaces).lowercased() == name.lowercased() {
+                return pair[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
     }
 
     /// Status and Content-Length of a response head.

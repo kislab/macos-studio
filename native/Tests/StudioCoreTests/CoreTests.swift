@@ -1125,6 +1125,16 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(Share.file(named: "A.ipsw", in: shareDir)?.size, 4)
         XCTAssertNil(Share.file(named: "Link.ipsw", in: shareDir))
         XCTAssertNil(Share.file(named: "notes.txt", in: shareDir))
-        print("31 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware sharing")
+        // Installer sharing: only "Install ….app" names, stream head without Content-Length.
+        XCTAssertTrue(Share.isInstallerName("Install macOS Sequoia.app"))
+        for bad in ["", "Install macOS.pkg", "Safari.app", ".Install macOS.app", "Install ../x.app", "Install a/b.app", "Install a\u{7F}.app"] { XCTAssertFalse(Share.isInstallerName(bad)) }
+        XCTAssertEqual(Share.parseRequest("GET /installers HTTP/1.1")?.request, .installers)
+        XCTAssertEqual(Share.parseRequest("GET \(Share.path(forInstaller: "Install macOS Sequoia.app")) HTTP/1.1")?.request, .installer("Install macOS Sequoia.app"))
+        XCTAssertEqual(Share.parseRequest("GET /installer/Install%20..%2F..%2Fetc.app HTTP/1.1")?.request, .notFound)
+        XCTAssertEqual(Share.parseRequest("GET /installer/Safari.app HTTP/1.1")?.request, .notFound)
+        let stream = String(decoding: Share.streamHead(contentSize: 12_345), as: UTF8.self)
+        XCTAssertNil(Share.parseResponseHead(String(stream.dropLast(4)))?.length)
+        XCTAssertEqual(Share.header("x-content-size", in: String(stream.dropLast(4))), "12345")
+        print("31 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing")
     }
 }

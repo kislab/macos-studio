@@ -199,8 +199,8 @@ struct SettingsView: View {
             Button("Ändern …") { firmware.chooseFolder() }.disabled(firmware.downloading)
             if !firmware.usesDownloads { Button("Downloads verwenden") { firmware.resetFolder() }.disabled(firmware.downloading) }
         }
-        Toggle("Firmware im Netzwerk teilen", isOn: $share.enabled)
-        Text("Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner; jede Kopie wird mit Apples Prüfsumme geprüft.")
+        Toggle("Firmware und Installer im Netzwerk teilen", isOn: $share.enabled)
+        Text("Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware und fertige macOS-Installer von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner und Installer unter „Installer lokal“, nur zum Lesen. Jede Firmware wird mit Apples Prüfsumme geprüft, jeder Installer mit Apples Signatur.")
             .font(.caption).foregroundStyle(.secondary)
         Toggle("Signatur-Status der Firmware anzeigen", isOn: $firmware.checkSigning)
         Text("Zeigt bei jeder Firmware, ob Apple sie noch signiert. Die Angabe kommt von ipsw.me; dabei wird nur die iOS-Versionsnummer abgefragt.")

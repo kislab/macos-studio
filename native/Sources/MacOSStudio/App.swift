@@ -181,6 +181,7 @@ struct StudioView: View {
     @StateObject private var flasher = FlasherStore.shared
     @StateObject private var photos = DevicePhotoStore()
     @StateObject private var monitor = DeviceMonitor.shared
+    @ObservedObject private var share = FirmwareShare.shared
     /// Name of the dock symbol under the pointer; nil shows the open page's name.
     @State private var dockHover: String?
     /// Lets the highlighted symbol flow from one page to the next like liquid (macOS 26+).
@@ -549,7 +550,7 @@ struct StudioView: View {
                 heading(String(localized: "Installer lokal"), String(localized: "Deine macOS-Installer auf diesem Mac – öffnen, für USB verwenden oder entfernen."))
                 Spacer()
                 Button("Suchordner merken …") { model.chooseSearchFolder() }
-                Button("Aktualisieren", systemImage: "arrow.clockwise") { Task { await model.scanLocal() } }
+                Button("Aktualisieren", systemImage: "arrow.clockwise") { Task { await model.scanLocal(); await share.refreshLists() } }
                     .disabled(model.localScanning || model.busy)
             }
             StorageBar(installerBytes: model.localItems.compactMap(\.bytes).reduce(0, +))
@@ -557,6 +558,11 @@ struct StudioView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
                     ForEach(model.localItems) { item in localCard(item) }
+                    if share.enabled {
+                        ForEach(share.networkInstallers(excluding: Set(model.localItems.map { URL(fileURLWithPath: $0.path).lastPathComponent })), id: \.entry.name) { found in
+                            networkCard(found.entry, peer: found.peer)
+                        }
+                    }
                     Button { model.chooseInstaller() } label: {
                         VStack(spacing: 10) {
                             IconTile(symbol: "plus", color: .secondary, size: 46)
@@ -573,7 +579,55 @@ struct StudioView: View {
             if !model.localNotice.isEmpty { Text(model.localNotice).font(.callout).foregroundStyle(.secondary) }
             Text("Suche in Programme und deinen gemerkten Ordnern. Löschen verschiebt nur die Installer-App in den Papierkorb und ist während eines Vorgangs gesperrt.")
                 .font(.caption).foregroundStyle(.secondary)
-        }.task { await model.scanLocal() }
+            networkFooter
+        }.task { await model.scanLocal(); await share.refreshLists() }
+    }
+    /// Sharing state under the installer gallery.
+    @ViewBuilder private var networkFooter: some View {
+        if share.enabled {
+            let macs = share.peers.count
+            Label(macs == 0
+                  ? String(localized: "Fertige Installer werden im Netzwerk geteilt. Noch kein anderer Mac mit OS Studio gefunden.")
+                  : String(localized: "Fertige Installer werden im Netzwerk geteilt. Andere Macs mit OS Studio: \(share.peers.map(\.name).joined(separator: ", "))."),
+                  systemImage: "antenna.radiowaves.left.and.right")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Label("Teilen im Netzwerk ist ausgeschaltet (Einstellungen).", systemImage: "antenna.radiowaves.left.and.right.slash")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    /// An installer that only another Mac in the network has: fetch it from there instead of from Apple.
+    private func networkCard(_ entry: FirmwareShareProtocol.InstallerEntry, peer: FirmwareShare.Peer) -> some View {
+        let title = entry.name.replacingOccurrences(of: "Install ", with: "").replacingOccurrences(of: ".app", with: "")
+        let transfer = share.installerTransfer?.name == entry.name ? share.installerTransfer : nil
+        return VStack(alignment: .leading, spacing: 0) {
+            InstallerArtwork(title: entry.name).frame(width: 84, height: 84).opacity(0.85)
+                .frame(maxWidth: .infinity).frame(height: 118)
+                .background(LinearGradient(colors: [Color.teal.opacity(0.24), Color.blue.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack(alignment: .leading, spacing: 6) {
+                StatusBadge(text: String(localized: "Im Netzwerk"), color: .teal)
+                Text(verbatim: title).font(.headline).lineLimit(1).help(entry.name)
+                Text(String(format: "%.1f GB", Double(entry.size) / 1e9)).font(.callout).foregroundStyle(.secondary)
+                Label(String(localized: "auf „\(peer.name)“"), systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let transfer {
+                    ProgressView(value: Double(transfer.received), total: Double(max(transfer.total, 1)))
+                    HStack {
+                        Text(verbatim: transfer.phase).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button("Abbrechen") { share.cancelInstallerTransfer() }.controlSize(.small)
+                    }
+                } else {
+                    Button("Übernehmen", systemImage: "arrow.down.circle") {
+                        Task { await share.fetchInstaller(entry, from: peer, model: model) }
+                    }
+                    .buttonStyle(.borderedProminent).tint(.teal).disabled(model.busy || share.installerTransfer != nil)
+                    .help(String(localized: "Holt den Installer über das lokale Netzwerk von „\(peer.name)“ statt von Apple und prüft danach Apples Signatur."))
+                    .padding(.top, 4)
+                }
+            }.padding(14)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .card()
     }
     /// Gallery card: large artwork, ready/incomplete status, size, folder and the actions.
     private func localCard(_ item: LocalInstaller) -> some View {
@@ -593,6 +647,10 @@ struct StudioView: View {
                 Text(item.bytes.map { String(format: "%.1f GB", Double($0) / 1e9) } ?? String(localized: "Größe nicht vollständig lesbar"))
                     .font(.callout).foregroundStyle(.secondary)
                 Label(folder, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(item.path)
+                if share.enabled && item.preparationIssue == nil {
+                    Label("Im Netzwerk geteilt", systemImage: "antenna.radiowaves.left.and.right").font(.caption).foregroundStyle(.teal)
+                        .help(String(localized: "Andere Macs mit OS Studio im selben Netzwerk können diesen Installer übernehmen."))
+                }
                 HStack(spacing: 6) {
                     Button("Für USB", systemImage: "externaldrive") { model.selectedInstaller = item.path; model.section = "usb" }
                         .buttonStyle(.borderedProminent).disabled(model.busy || item.preparationIssue != nil)

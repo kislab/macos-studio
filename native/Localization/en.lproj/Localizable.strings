@@ -919,11 +919,9 @@
 "Update wird vorbereitet, einen Moment …" = "Preparing update, one moment …";
 
 /* 1.18.0 */
-"Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner; jede Kopie wird mit Apples Prüfsumme geprüft." = "Other Macs with OS Studio on the same network can fetch downloaded firmware from this Mac – and the other way round. That way each file is downloaded from Apple only once. Only IPSW files from the firmware folder are shared; every copy is checked against Apple's checksum.";
 "Der andere Mac hat die Datei nicht mehr." = "The other Mac no longer has the file.";
 "Der andere Mac ist nicht erreichbar." = "The other Mac cannot be reached.";
 "Die Übertragung vom anderen Mac wurde unterbrochen." = "The transfer from the other Mac was interrupted.";
-"Firmware im Netzwerk teilen" = "Share firmware on the network";
 "Im Netzwerk" = "On network";
 "Im Netzwerk: %@" = "On network: %@";
 "Im Netzwerk: %lld Macs mit OS Studio" = "On network: %lld Macs with OS Studio";
@@ -939,3 +937,26 @@
 "Über einen Hub oder ein Dock angeschlossen. Klappt etwas nicht, das Kabel direkt an den Mac stecken." = "Connected through a hub or dock. If something does not work, plug the cable directly into the Mac.";
 
 "iPhone oder iPad per USB-Kabel anschließen – der Modus wird automatisch erkannt." = "Connect an iPhone or iPad with a USB cable – the mode is detected automatically.";
+
+/* 1.19.0 */
+"Andere Macs mit OS Studio im selben Netzwerk können diesen Installer übernehmen." = "Other Macs running OS Studio on the same network can take over this installer.";
+"Andere Macs mit OS Studio im selben Netzwerk können geladene Firmware und fertige macOS-Installer von diesem Mac holen – und umgekehrt. So wird jede Datei nur einmal von Apple geladen. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner und Installer unter „Installer lokal“, nur zum Lesen. Jede Firmware wird mit Apples Prüfsumme geprüft, jeder Installer mit Apples Signatur." = "Other Macs running OS Studio on the same network can fetch downloaded firmware and complete macOS installers from this Mac – and vice versa. That way every file is downloaded from Apple only once. Only IPSW files from the firmware folder and installers under “Local Installers” are shared, read-only. Every firmware is checked against Apple's checksum, every installer against Apple's signature.";
+"Aus dem Netzwerk übernommen: %@" = "Taken over from the network: %@";
+"Der Installer wurde übernommen, ist aber unvollständig:\n%@" = "The installer was taken over but is incomplete:\n%@";
+"Der übertragene Installer ist nicht gültig von Apple signiert und wurde verworfen.\n\n" = "The transferred installer is not validly signed by Apple and was discarded.\n\n";
+"Der übertragene Installer ist unvollständig und wurde verworfen." = "The transferred installer is incomplete and was discarded.";
+"Die Übertragung enthielt nicht genau den erwarteten Installer und wurde verworfen." = "The transfer did not contain exactly the expected installer and was discarded.";
+"Die Übertragung von „%@“ war unvollständig." = "The transfer from “%@” was incomplete.";
+"Fertige Installer werden im Netzwerk geteilt. Andere Macs mit OS Studio: %@." = "Complete installers are shared on the network. Other Macs running OS Studio: %@.";
+"Fertige Installer werden im Netzwerk geteilt. Noch kein anderer Mac mit OS Studio gefunden." = "Complete installers are shared on the network. No other Mac running OS Studio found yet.";
+"Firmware und Installer im Netzwerk teilen" = "Share firmware and installers on the network";
+"Holt den Installer über das lokale Netzwerk von „%@“ statt von Apple und prüft danach Apples Signatur." = "Fetches the installer over the local network from “%@” instead of from Apple, then checks Apple's signature.";
+"Im Netzwerk geteilt" = "Shared on the network";
+"Nicht genug freier Speicher für „%@“ (%@ plus Reserve)." = "Not enough free space for “%@” (%@ plus reserve).";
+"Teilen im Netzwerk ist ausgeschaltet (Einstellungen)." = "Sharing on the network is turned off (Settings).";
+"Wird von „%@“ übertragen …" = "Transferring from “%@” …";
+"auf „%@“" = "on “%@”";
+"Übernahme abgebrochen. Es wurde nichts gespeichert." = "Transfer cancelled. Nothing was saved.";
+"Übernahme fehlgeschlagen. Es wurde nichts gespeichert." = "Transfer failed. Nothing was saved.";
+"Übernehmen" = "Take Over";
+"„%@“ wurde von „%@“ übernommen und geprüft." = "“%@” was taken over from “%@” and checked.";

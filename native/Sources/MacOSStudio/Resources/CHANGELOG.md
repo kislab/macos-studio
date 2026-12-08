@@ -1,3 +1,7 @@
+Version 1.19.0
+
+• macOS-Installer im Netzwerk teilen: Unter „Installer lokal“ erscheinen jetzt auch Installer, die nur ein anderer Mac mit OS Studio im selben Netzwerk hat – mit „Im Netzwerk“, dem Namen des Macs und „Übernehmen“. Der Installer kommt dann über das lokale Netzwerk statt noch einmal von Apple. Vor dem Ablegen in Programme prüft OS Studio Größe, Vollständigkeit und Apples Signatur; passt etwas nicht, wird nichts gespeichert. Eigene fertige Installer zeigen „Im Netzwerk geteilt“, unten auf der Seite steht, welche Macs gefunden wurden. Abschalten unter Einstellungen › iPhone & iPad („Firmware und Installer im Netzwerk teilen“).
+
 Version 1.18.3
 
 • Modus auf einen Blick: Unter DFU & Wiederherstellung erkennt OS Studio selbst, in welchem Modus ein angeschlossenes iPhone oder iPad ist, und zeigt ihn neben dem Gerät mit farbigem Zeichen und Namen an: grüner Haken „Normal gestartet“, oranger Laptop „Wiederherstellungsmodus“, lila Blitz „DFU-Modus“, Schloss „Gesperrt“. Die Liste ist kompakter und leichter zu lesen.

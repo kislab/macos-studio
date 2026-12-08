@@ -13,7 +13,28 @@ import StudioCore
         let name: String
         let endpoint: NWEndpoint
         var files: [String: Int64] = [:]
+        var installers: [FirmwareShareProtocol.InstallerEntry] = []
     }
+
+    /// macOS installer apps this Mac offers (name → path and size); read by the server off the main actor.
+    final class Offers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: (path: String, size: Int64)] = [:]
+        func set(_ new: [String: (path: String, size: Int64)]) { lock.lock(); items = new; lock.unlock() }
+        func get() -> [String: (path: String, size: Int64)] { lock.lock(); defer { lock.unlock() }; return items }
+    }
+    nonisolated static let offers = Offers()
+
+    /// Running transfer of an installer app from another Mac (shown on "Installer lokal").
+    struct InstallerTransfer: Equatable {
+        let name: String
+        let peer: String
+        var received: Int64 = 0
+        var total: Int64
+        var phase: String
+    }
+    @Published var installerTransfer: InstallerTransfer?
+    var installerRequest: PeerRequest?
 
     @Published private(set) var peers: [Peer] = []
     @Published var enabled = UserDefaults.standard.object(forKey: AppSettings.shareFirmwareKey) as? Bool ?? true {
@@ -43,20 +64,56 @@ import StudioCore
     /// Another Mac that has this file, preferring one that has finished listing.
     func peer(having name: String) -> Peer? { peers.first { $0.files[name] != nil } }
 
-    /// Asks every Mac in the network which IPSW files it has.
+    /// Offers the complete local installers to other Macs (only the ones ready for USB).
+    func offer(_ items: [LocalInstaller]) {
+        var offered: [String: (path: String, size: Int64)] = [:]
+        for item in items where item.preparationIssue == nil {
+            let name = URL(fileURLWithPath: item.path).lastPathComponent
+            guard let size = item.bytes, FirmwareShareProtocol.isInstallerName(name), offered[name] == nil else { continue }
+            offered[name] = (item.path, size)
+        }
+        Self.offers.set(offered)
+    }
+
+    /// Installers on other Macs that this Mac does not have yet (one entry per name).
+    func networkInstallers(excluding local: Set<String>) -> [(peer: Peer, entry: FirmwareShareProtocol.InstallerEntry)] {
+        var seen = local
+        var found: [(peer: Peer, entry: FirmwareShareProtocol.InstallerEntry)] = []
+        for peer in peers {
+            for entry in peer.installers where !seen.contains(entry.name) {
+                seen.insert(entry.name)
+                found.append((peer, entry))
+            }
+        }
+        return found.sorted { $0.entry.name.localizedStandardCompare($1.entry.name) == .orderedAscending }
+    }
+
+    /// Asks every Mac in the network which IPSW files and macOS installers it has.
     func refreshLists() async {
         guard enabled else { return }
-        await withTaskGroup(of: (String, [String: Int64]?).self) { group in
+        typealias Lists = (id: String, files: [String: Int64], installers: [FirmwareShareProtocol.InstallerEntry])
+        await withTaskGroup(of: Lists.self) { group in
             for peer in peers {
                 group.addTask {
-                    let request = PeerRequest(endpoint: peer.endpoint)
-                    guard let data = try? await request.run(path: "/list", maxBody: 1 << 20),
-                          let entries = try? JSONDecoder().decode([FirmwareShareProtocol.Entry].self, from: data) else { return (peer.id, nil) }
-                    return (peer.id, Dictionary(entries.map { ($0.name, $0.size) }, uniquingKeysWith: { first, _ in first }))
+                    var files: [String: Int64] = [:]
+                    if let data = try? await PeerRequest(endpoint: peer.endpoint).run(path: "/list", maxBody: 1 << 20),
+                       let entries = try? JSONDecoder().decode([FirmwareShareProtocol.Entry].self, from: data) {
+                        files = Dictionary(entries.map { ($0.name, $0.size) }, uniquingKeysWith: { first, _ in first })
+                    }
+                    // OS Studio before 1.19 answers 404 here: no installers.
+                    var installers: [FirmwareShareProtocol.InstallerEntry] = []
+                    if let data = try? await PeerRequest(endpoint: peer.endpoint).run(path: "/installers", maxBody: 1 << 20),
+                       let entries = try? JSONDecoder().decode([FirmwareShareProtocol.InstallerEntry].self, from: data) {
+                        installers = entries.filter { FirmwareShareProtocol.isInstallerName($0.name) && $0.size > 0 }
+                    }
+                    return (peer.id, files, installers)
                 }
             }
-            for await (id, files) in group {
-                if let index = peers.firstIndex(where: { $0.id == id }) { peers[index].files = files ?? [:] }
+            for await lists in group {
+                if let index = peers.firstIndex(where: { $0.id == lists.id }) {
+                    peers[index].files = lists.files
+                    peers[index].installers = lists.installers
+                }
             }
         }
     }
@@ -117,6 +174,20 @@ import StudioCore
                     guard error == nil, method == "GET" else { try? handle.close(); return connection.cancel() }
                     sendChunks(connection, handle)
                 })
+            case .installers:
+                let list = offers.get().map { FirmwareShareProtocol.InstallerEntry(name: $0.key, size: $0.value.size) }.sorted { $0.name < $1.name }
+                let body = (try? JSONEncoder().encode(list)) ?? Data("[]".utf8)
+                var data = FirmwareShareProtocol.responseHead(status: 200, length: Int64(body.count), type: "application/json")
+                if method == "GET" { data.append(body) }
+                finish(connection, data)
+            case .installer(let name):
+                // Only an offered installer that is still complete and still the same real folder.
+                guard let offered = offers.get()[name], let current = LocalInstaller.inspect(offered.path),
+                      current.preparationIssue == nil, let size = current.bytes else {
+                    return finish(connection, FirmwareShareProtocol.responseHead(status: 404, length: 0))
+                }
+                guard method == "GET" else { return finish(connection, FirmwareShareProtocol.streamHead(contentSize: size)) }
+                streamTar(connection, app: URL(fileURLWithPath: current.path), size: size)
             }
         }
     }
@@ -141,6 +212,41 @@ import StudioCore
         connection.send(content: chunk, completion: .contentProcessed { error in
             if error != nil { try? handle.close(); connection.cancel() } else { sendChunks(connection, handle) }
         })
+    }
+
+    /// Sends the installer app as an uncompressed tar stream (symlinks, permissions and extended attributes
+    /// kept); the stream ends with the connection. On any problem the connection is reset, never closed cleanly.
+    nonisolated private static func streamTar(_ connection: NWConnection, app: URL, size: Int64) {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        process.arguments = ["-c", "-f", "-", "-C", app.deletingLastPathComponent().path, app.lastPathComponent]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            return finish(connection, FirmwareShareProtocol.responseHead(status: 404, length: 0))
+        }
+        try? pipe.fileHandleForWriting.close()
+        connection.send(content: FirmwareShareProtocol.streamHead(contentSize: size), completion: .contentProcessed { error in
+            guard error == nil else { process.terminate(); return connection.forceCancel() }
+            pumpTar(connection, pipe.fileHandleForReading, process)
+        })
+    }
+
+    nonisolated private static func pumpTar(_ connection: NWConnection, _ handle: FileHandle, _ process: Process) {
+        DispatchQueue.global(qos: .utility).async {
+            let chunk = (try? handle.read(upToCount: 1 << 20)) ?? nil
+            guard let chunk, !chunk.isEmpty else {
+                process.waitUntilExit()
+                try? handle.close()
+                guard process.terminationStatus == 0 else { return connection.forceCancel() }
+                return connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            }
+            connection.send(content: chunk, completion: .contentProcessed { error in
+                if error != nil { process.terminate(); try? handle.close(); connection.forceCancel() } else { pumpTar(connection, handle, process) }
+            })
+        }
     }
 
     nonisolated private static func finish(_ connection: NWConnection, _ data: Data) {
@@ -202,6 +308,9 @@ final class PeerRequest: @unchecked Sendable {
     private var received: Int64 = 0
     private var output: FileHandle?
     private var maxBody = 0
+    private var stream = false
+    private var headDone = false
+    private var announced: Int64 = 0
     private var progress: ((Int64, Int64) -> Void)?
     private var lastActivity = Date()
 
@@ -213,12 +322,15 @@ final class PeerRequest: @unchecked Sendable {
 
     func cancel() { queue.async { self.complete(.failure(CancellationError())) } }
 
-    /// Runs `GET path`. With `file`, the body is written there and an empty Data returned.
-    func run(path: String, to file: URL? = nil, maxBody: Int = 0, progress: ((Int64, Int64) -> Void)? = nil) async throws -> Data {
+    /// Runs `GET path`. With `file` (or `handle`, which is closed at the end), the body is written there and an
+    /// empty Data returned. `stream` accepts a body without Content-Length that ends when the connection closes.
+    func run(path: String, to file: URL? = nil, handle: FileHandle? = nil, stream: Bool = false, maxBody: Int = 0,
+             progress: ((Int64, Int64) -> Void)? = nil) async throws -> Data {
         if let file {
             FileManager.default.createFile(atPath: file.path, contents: nil)
             output = try FileHandle(forWritingTo: file)
-        }
+        } else if let handle { output = handle }
+        self.stream = stream
         self.maxBody = maxBody
         self.progress = progress
         return try await withTaskCancellationHandler {
@@ -257,8 +369,10 @@ final class PeerRequest: @unchecked Sendable {
             self.lastActivity = Date()
             if let data, !data.isEmpty {
                 do { try self.consume(data) } catch { return self.complete(.failure(error)) }
+                self.lastActivity = Date()              // writing may have waited for the disk
             }
             if let expected = self.expected, self.received >= expected { return self.complete(.success(self.body)) }
+            if isComplete, error == nil, self.stream, self.headDone, self.expected == nil { return self.complete(.success(self.body)) }
             if isComplete || error != nil { return self.complete(.failure(Failure.broken)) }
             self.receive()
         }
@@ -266,7 +380,7 @@ final class PeerRequest: @unchecked Sendable {
 
     private func consume(_ data: Data) throws {
         var data = data
-        if expected == nil {
+        if !headDone {
             head.append(data)
             guard let end = head.range(of: Data("\r\n\r\n".utf8)) else {
                 if head.count > 16_384 { throw Failure.broken }
@@ -274,15 +388,22 @@ final class PeerRequest: @unchecked Sendable {
             }
             guard let parsed = FirmwareShareProtocol.parseResponseHead(String(decoding: head[..<end.lowerBound], as: UTF8.self)) else { throw Failure.broken }
             guard parsed.status == 200 else { throw parsed.status == 404 ? Failure.notFound : Failure.broken }
-            guard let length = parsed.length, output != nil || length <= maxBody else { throw Failure.broken }
-            expected = length
+            let headText = String(decoding: head[..<end.lowerBound], as: UTF8.self)
+            if let length = parsed.length {
+                guard output != nil || length <= maxBody else { throw Failure.broken }
+                expected = length
+            } else {
+                guard stream, output != nil else { throw Failure.broken }
+                announced = FirmwareShareProtocol.header("X-Content-Size", in: headText).flatMap { Int64($0) } ?? 0
+            }
+            headDone = true
             data = Data(head[end.upperBound...])
             head = Data()
         }
         guard !data.isEmpty else { return }
         if let output { try output.write(contentsOf: data) } else { body.append(data) }
         received += Int64(data.count)
-        progress?(received, expected ?? 0)
+        progress?(received, expected ?? announced)
     }
 
     private func complete(_ result: Result<Data, Error>) {

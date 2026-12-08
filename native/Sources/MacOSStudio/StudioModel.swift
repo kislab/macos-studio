@@ -9,7 +9,7 @@ import StudioCore
     @Published var models: [MacModel] = []
     @Published var disks: [ExternalDisk] = []
     @Published var localInstallers: [String] = []
-    @Published var localItems: [LocalInstaller] = []
+    @Published var localItems: [LocalInstaller] = [] { didSet { FirmwareShare.shared.offer(localItems) } }
     @Published var localScanning = false
     @Published var localNotice = ""
     private var extraLocalPaths: Set<String> = []
@@ -750,8 +750,17 @@ import StudioCore
         recordDownload(item, success: true, detail: installed.path)
     }
 
+    /// Adds an installer app that arrived from another Mac (already checked) to the local list.
+    func adoptInstaller(_ installed: LocalInstaller) {
+        extraLocalPaths.insert(installed.path)
+        refreshLocal()
+        localItems = (localItems.filter { $0.path != installed.path } + [installed])
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        ActivityLog.shared.record(.macOS, installed.name, detail: String(localized: "Aus dem Netzwerk übernommen: \(installed.path)"), success: true)
+    }
+
     /// /Applications when writable, otherwise ~/Applications. Never replaces an existing app.
-    private func installDestination(for name: String) throws -> URL {
+    func installDestination(for name: String) throws -> URL {
         let fileManager = FileManager.default
         let home = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
         for folder in [URL(fileURLWithPath: "/Applications", isDirectory: true), home] {
