@@ -1,4 +1,4 @@
-Version 1.18.2
+Version 1.18.3
 
 • Modus auf einen Blick: Unter DFU & Wiederherstellung erkennt OS Studio selbst, in welchem Modus ein angeschlossenes iPhone oder iPad ist, und zeigt ihn neben dem Gerät mit farbigem Zeichen und Namen an: grüner Haken „Normal gestartet“, oranger Laptop „Wiederherstellungsmodus“, lila Blitz „DFU-Modus“, Schloss „Gesperrt“. Die Liste ist kompakter und leichter zu lesen.
 
