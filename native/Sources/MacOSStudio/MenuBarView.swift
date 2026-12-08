@@ -82,16 +82,12 @@ struct MenuBarContent: View {
             }
         }
         .padding(14).frame(width: 300)
-        .onAppear { monitor.start() }
+        .onAppear { monitor.start(); if MainWindow.open == nil { MainWindow.open = openWindow } }
     }
 
     private func showWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.identifier?.rawValue.hasPrefix("main") == true }) {
-            window.makeKeyAndOrderFront(nil)
-        } else {
-            openWindow(id: "main")
-        }
+        MainWindow.open = MainWindow.open ?? openWindow
+        MainWindow.show()
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

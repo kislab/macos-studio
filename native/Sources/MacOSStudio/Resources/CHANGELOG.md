@@ -1,3 +1,7 @@
+Version 1.18.1
+
+• Fenster über das Dock öffnen: Läuft OS Studio nach dem Schließen des Fensters nur noch in der Menüleiste weiter, öffnet ein Klick auf das Symbol im Dock das Fenster wieder – wie in der Menüleiste über „Fenster öffnen“.
+
 Version 1.18.0
 
 • Firmware im Netzwerk teilen: Haben mehrere Macs in der Werkstatt OS Studio, holt „Laden“ eine Firmware zuerst von einem anderen Mac im selben Netzwerk statt sie noch einmal von Apple zu laden. Kacheln zeigen „Im Netzwerk“, wenn ein anderer Mac die Datei schon hat. Jede Kopie wird mit Apples Prüfsumme geprüft; passt sie nicht, lädt OS Studio von Apple. Geteilt werden nur IPSW-Dateien aus dem Firmware-Ordner. Abschalten unter Einstellungen › iPhone & iPad.

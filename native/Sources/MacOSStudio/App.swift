@@ -28,6 +28,7 @@ struct MacOSStudioApp: App {
             }
             .animation(.easeInOut(duration: 0.45), value: startup.starting)
             .overlay(alignment: .bottomTrailing) { LicenseMark() }
+            .background(MainWindowOpener())
                 .frame(minWidth: 980, minHeight: 720)
                 .sheet(isPresented: $startup.showChanges) {
                     VStack(alignment: .leading, spacing: 18) {
@@ -125,6 +126,32 @@ struct MacOSStudioApp: App {
         keepsRunning || applicationShouldTerminate(NSApp) == .terminateNow
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !keepsRunning }
+    /// Click on the Dock icon while OS Studio only runs in the menu bar: bring the window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if flag { return true }
+        MainWindow.show()
+        return false
+    }
+}
+
+/// Shows the main window again, from the Dock icon or the menu bar.
+@MainActor enum MainWindow {
+    static var open: OpenWindowAction?
+    static func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) && $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else if let open {
+            open(id: "main")
+        }
+    }
+}
+
+/// Remembers SwiftUI's openWindow so the app delegate can open a new main window.
+struct MainWindowOpener: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Color.clear.frame(width: 0, height: 0).onAppear { MainWindow.open = openWindow } }
 }
 
 @MainActor final class ViewState: ObservableObject {
