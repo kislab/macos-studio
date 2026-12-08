@@ -1,3 +1,9 @@
+Version 1.19.1
+
+• Installer sofort sichtbar: OS Studio teilt fertige Installer schon beim Start – vorher erst, nachdem „Installer lokal“ einmal geöffnet wurde. Die Seite fragt die anderen Macs alle 15 Sekunden neu.
+
+• Klare Ursache, wenn es nicht klappt: Unten auf „Installer lokal“ steht bei jedem gefundenen Mac, wie viele Installer er teilt oder dass er „nicht erreichbar“ ist. Blockiert die Firewall dieses Macs OS Studio oder fehlt die Freigabe „Lokales Netzwerk“, sagt die Seite das und öffnet mit „Öffnen“ die passende Systemeinstellung.
+
 Version 1.19.0
 
 • macOS-Installer im Netzwerk teilen: Unter „Installer lokal“ erscheinen jetzt auch Installer, die nur ein anderer Mac mit OS Studio im selben Netzwerk hat – mit „Im Netzwerk“, dem Namen des Macs und „Übernehmen“. Der Installer kommt dann über das lokale Netzwerk statt noch einmal von Apple. Vor dem Ablegen in Programme prüft OS Studio Größe, Vollständigkeit und Apples Signatur; passt etwas nicht, wird nichts gespeichert. Eigene fertige Installer zeigen „Im Netzwerk geteilt“, unten auf der Seite steht, welche Macs gefunden wurden. Abschalten unter Einstellungen › iPhone & iPad („Firmware und Installer im Netzwerk teilen“).

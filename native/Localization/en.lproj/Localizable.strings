@@ -960,3 +960,11 @@
 "Übernahme fehlgeschlagen. Es wurde nichts gespeichert." = "Transfer failed. Nothing was saved.";
 "Übernehmen" = "Take Over";
 "„%@“ wurde von „%@“ übernommen und geprüft." = "“%@” was taken over from “%@” and checked.";
+
+/* 1.19.1 */
+"%@ (%lld Installer)" = "%1$@ (%2$lld installers)";
+"%@ (nicht erreichbar)" = "%@ (not reachable)";
+"Dieser Mac: Die Firewall blockiert eingehende Verbindungen für OS Studio – andere Macs können nichts von hier holen. Unter Netzwerk › Firewall › Optionen „OS Studio“ auf „Eingehende Verbindungen erlauben“ stellen." = "This Mac: The firewall blocks incoming connections for OS Studio – other Macs cannot fetch anything from here. Under Network › Firewall › Options, set “OS Studio” to “Allow incoming connections”.";
+"Dieser Mac: macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk. Unter Datenschutz & Sicherheit › Lokales Netzwerk „OS Studio“ einschalten." = "This Mac: macOS does not allow OS Studio to access the local network. Turn on “OS Studio” under Privacy & Security › Local Network.";
+"macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk." = "macOS does not allow OS Studio to access the local network.";
+"„Nicht erreichbar“: Auf dem anderen Mac OS Studio auf die neueste Version bringen und dort unter „Installer lokal“ nachsehen – meist blockiert dort die Firewall oder die Freigabe „Lokales Netzwerk“ fehlt." = "“Not reachable”: Update OS Studio on the other Mac to the latest version and look under “Local Installers” there – usually its firewall blocks or the “Local Network” permission is missing.";

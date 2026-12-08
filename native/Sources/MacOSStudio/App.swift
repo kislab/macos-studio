@@ -66,6 +66,7 @@ struct MacOSStudioApp: App {
                     startup.phase = String(localized: "Lade Katalog …")
                     await model.loadCatalog()
                     Task { await model.refreshDevices() }        // new iPhones/iPads/Macs, at most once a day, in the background
+                    Task { await model.scanLocal() }             // so other Macs see this Mac's installers right away
                     startup.step = 2
                     startup.phase = String(localized: "Bereit")
                     try? await Task.sleep(nanoseconds: 450_000_000)   // let the last step tick off
@@ -580,21 +581,56 @@ struct StudioView: View {
             Text("Suche in Programme und deinen gemerkten Ordnern. Löschen verschiebt nur die Installer-App in den Papierkorb und ist während eines Vorgangs gesperrt.")
                 .font(.caption).foregroundStyle(.secondary)
             networkFooter
-        }.task { await model.scanLocal(); await share.refreshLists() }
+        }
+        .task { await share.checkFirewall(); await model.scanLocal(); await share.refreshLists() }
+        .task {
+            // Other Macs may finish or remove an installer at any time: ask again every 15 seconds.
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+                await share.refreshLists()
+            }
+        }
     }
     /// Sharing state under the installer gallery.
     @ViewBuilder private var networkFooter: some View {
         if share.enabled {
-            let macs = share.peers.count
-            Label(macs == 0
+            let macs = share.peers.map { peer -> String in
+                switch peer.reachable {
+                case false: String(localized: "\(peer.name) (nicht erreichbar)")
+                case true: String(localized: "\(peer.name) (\(peer.installers.count) Installer)")
+                default: peer.name
+                }
+            }
+            Label(macs.isEmpty
                   ? String(localized: "Fertige Installer werden im Netzwerk geteilt. Noch kein anderer Mac mit OS Studio gefunden.")
-                  : String(localized: "Fertige Installer werden im Netzwerk geteilt. Andere Macs mit OS Studio: \(share.peers.map(\.name).joined(separator: ", "))."),
+                  : String(localized: "Fertige Installer werden im Netzwerk geteilt. Andere Macs mit OS Studio: \(macs.joined(separator: ", "))."),
                   systemImage: "antenna.radiowaves.left.and.right")
                 .font(.caption).foregroundStyle(.secondary)
+            if share.localNetworkDenied {
+                HStack(spacing: 8) {
+                    Label("Dieser Mac: macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk. Unter Datenschutz & Sicherheit › Lokales Netzwerk „OS Studio“ einschalten.",
+                          systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Button("Öffnen") { openSettings("com.apple.preference.security?Privacy_LocalNetwork") }.controlSize(.small)
+                }
+            } else if share.peers.contains(where: { $0.reachable == false }) {
+                Label("„Nicht erreichbar“: Auf dem anderen Mac OS Studio auf die neueste Version bringen und dort unter „Installer lokal“ nachsehen – meist blockiert dort die Firewall oder die Freigabe „Lokales Netzwerk“ fehlt.",
+                      systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+            }
+            if share.firewallBlocks {
+                HStack(spacing: 8) {
+                    Label("Dieser Mac: Die Firewall blockiert eingehende Verbindungen für OS Studio – andere Macs können nichts von hier holen. Unter Netzwerk › Firewall › Optionen „OS Studio“ auf „Eingehende Verbindungen erlauben“ stellen.",
+                          systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Button("Öffnen") { openSettings("com.apple.Network-Settings.extension?Firewall") }.controlSize(.small)
+                }
+            }
         } else {
             Label("Teilen im Netzwerk ist ausgeschaltet (Einstellungen).", systemImage: "antenna.radiowaves.left.and.right.slash")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+    private func openSettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:" + pane), NSWorkspace.shared.open(url) { return }
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security")!)
     }
     /// An installer that only another Mac in the network has: fetch it from there instead of from Apple.
     private func networkCard(_ entry: FirmwareShareProtocol.InstallerEntry, peer: FirmwareShare.Peer) -> some View {
@@ -647,7 +683,7 @@ struct StudioView: View {
                 Text(item.bytes.map { String(format: "%.1f GB", Double($0) / 1e9) } ?? String(localized: "Größe nicht vollständig lesbar"))
                     .font(.callout).foregroundStyle(.secondary)
                 Label(folder, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(item.path)
-                if share.enabled && item.preparationIssue == nil {
+                if share.enabled && share.offered.contains(item.path) {
                     Label("Im Netzwerk geteilt", systemImage: "antenna.radiowaves.left.and.right").font(.caption).foregroundStyle(.teal)
                         .help(String(localized: "Andere Macs mit OS Studio im selben Netzwerk können diesen Installer übernehmen."))
                 }

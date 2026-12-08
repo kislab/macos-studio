@@ -14,6 +14,8 @@ import StudioCore
         let endpoint: NWEndpoint
         var files: [String: Int64] = [:]
         var installers: [FirmwareShareProtocol.InstallerEntry] = []
+        /// nil until asked; false when the last request did not get through (firewall, old version gone, …).
+        var reachable: Bool?
     }
 
     /// macOS installer apps this Mac offers (name → path and size); read by the server off the main actor.
@@ -34,6 +36,24 @@ import StudioCore
         var phase: String
     }
     @Published var installerTransfer: InstallerTransfer?
+    /// macOS refused this Mac's connections into the local network (Privacy › Local Network is off for OS Studio).
+    @Published private(set) var localNetworkDenied = false
+    /// The firewall of this Mac blocks incoming connections for OS Studio: other Macs cannot fetch anything from here.
+    @Published private(set) var firewallBlocks = false
+
+    /// Reads this Mac's firewall settings (no administrator rights needed).
+    func checkFirewall() async {
+        let tool = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+        guard FileManager.default.isExecutableFile(atPath: tool),
+              let state = try? await Command().run(tool, ["--getglobalstate"], timeout: 10),
+              state.output.contains("State = 1") || state.output.contains("State = 2") else { firewallBlocks = false; return }
+        let all = try? await Command().run(tool, ["--getblockall"], timeout: 10)
+        let app = try? await Command().run(tool, ["--getappblocked", Bundle.main.bundlePath], timeout: 10)
+        firewallBlocks = (all?.output.contains("enabled") ?? false) || (app?.output.contains("is blocked") ?? false)
+    }
+
+    /// Paths of the local installers that are really offered (complete and with a readable size).
+    @Published private(set) var offered: Set<String> = []
     var installerRequest: PeerRequest?
 
     @Published private(set) var peers: [Peer] = []
@@ -73,6 +93,8 @@ import StudioCore
             offered[name] = (item.path, size)
         }
         Self.offers.set(offered)
+        let paths = Set(offered.values.map(\.path))
+        if paths != self.offered { self.offered = paths }
     }
 
     /// Installers on other Macs that this Mac does not have yet (one entry per name).
@@ -91,28 +113,40 @@ import StudioCore
     /// Asks every Mac in the network which IPSW files and macOS installers it has.
     func refreshLists() async {
         guard enabled else { return }
-        typealias Lists = (id: String, files: [String: Int64], installers: [FirmwareShareProtocol.InstallerEntry])
+        typealias Lists = (id: String, files: [String: Int64], installers: [FirmwareShareProtocol.InstallerEntry], reachable: Bool, denied: Bool)
         await withTaskGroup(of: Lists.self) { group in
             for peer in peers {
                 group.addTask {
                     var files: [String: Int64] = [:]
-                    if let data = try? await PeerRequest(endpoint: peer.endpoint).run(path: "/list", maxBody: 1 << 20),
-                       let entries = try? JSONDecoder().decode([FirmwareShareProtocol.Entry].self, from: data) {
-                        files = Dictionary(entries.map { ($0.name, $0.size) }, uniquingKeysWith: { first, _ in first })
-                    }
+                    var reachable = false
+                    do {
+                        let data = try await PeerRequest(endpoint: peer.endpoint).run(path: "/list", maxBody: 1 << 20)
+                        reachable = true
+                        if let entries = try? JSONDecoder().decode([FirmwareShareProtocol.Entry].self, from: data) {
+                            files = Dictionary(entries.map { ($0.name, $0.size) }, uniquingKeysWith: { first, _ in first })
+                        }
+                    } catch PeerRequest.Failure.denied {
+                        return (peer.id, [:], [], false, true)
+                    } catch {}
+                    guard reachable else { return (peer.id, [:], [], false, false) }
                     // OS Studio before 1.19 answers 404 here: no installers.
                     var installers: [FirmwareShareProtocol.InstallerEntry] = []
                     if let data = try? await PeerRequest(endpoint: peer.endpoint).run(path: "/installers", maxBody: 1 << 20),
                        let entries = try? JSONDecoder().decode([FirmwareShareProtocol.InstallerEntry].self, from: data) {
                         installers = entries.filter { FirmwareShareProtocol.isInstallerName($0.name) && $0.size > 0 }
                     }
-                    return (peer.id, files, installers)
+                    return (peer.id, files, installers, true, false)
                 }
             }
+            var denied = false, reached = false
+            defer { if denied && !reached { localNetworkDenied = true } else if reached || peers.isEmpty { localNetworkDenied = false } }
             for await lists in group {
+                denied = denied || lists.denied
+                reached = reached || lists.reachable
                 if let index = peers.firstIndex(where: { $0.id == lists.id }) {
                     peers[index].files = lists.files
                     peers[index].installers = lists.installers
+                    peers[index].reachable = lists.reachable
                 }
             }
         }
@@ -277,7 +311,9 @@ import StudioCore
             if case let .bonjour(txt) = result.metadata, let value = txt["id"] { id = value }
             guard id != instance else { continue }        // this Mac's own OS Studio
             var peer = Peer(id: id, name: name, endpoint: result.endpoint)
-            peer.files = peers.first { $0.id == id }?.files ?? [:]
+            if let known = peers.first(where: { $0.id == id }) {
+                peer.files = known.files; peer.installers = known.installers; peer.reachable = known.reachable
+            }
             found.append(peer)
         }
         let new = found.contains { peer in !peers.contains { $0.id == peer.id } }
@@ -289,12 +325,13 @@ import StudioCore
 /// One HTTP request to another Mac over a Bonjour endpoint; the body goes into memory or straight into a file.
 final class PeerRequest: @unchecked Sendable {
     enum Failure: LocalizedError {
-        case unreachable, notFound, broken
+        case unreachable, notFound, broken, denied
         var errorDescription: String? {
             switch self {
             case .unreachable: String(localized: "Der andere Mac ist nicht erreichbar.")
             case .notFound: String(localized: "Der andere Mac hat die Datei nicht mehr.")
             case .broken: String(localized: "Die Übertragung vom anderen Mac wurde unterbrochen.")
+            case .denied: String(localized: "macOS erlaubt OS Studio keinen Zugriff auf das lokale Netzwerk.")
             }
         }
     }
@@ -344,6 +381,9 @@ final class PeerRequest: @unchecked Sendable {
                             self.connection.send(content: FirmwareShareProtocol.request(path: path), completion: .contentProcessed { _ in })
                             self.receive()
                         case .failed, .cancelled: self.complete(.failure(Failure.unreachable))
+                        case .waiting(let error):
+                            // -65570 = kDNSServiceErr_PolicyDenied: Privacy › Local Network is off for this app.
+                            if case .dns(let code) = error, code == -65570 { self.complete(.failure(Failure.denied)) }
                         default: break
                         }
                     }
