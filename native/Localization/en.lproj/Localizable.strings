@@ -150,7 +150,6 @@
 "Modell unbekannt – Gerät kurz ab- und wieder anstecken." = "Model unknown – unplug the device briefly and plug it in again.";
 "Keine aktuelle Firmware für %@ bei Apple gefunden." = "No current firmware for %@ found at Apple.";
 "Erneut laden" = "Reload";
-"Flashen …" = "Flash …";
 "Löscht das Gerät und installiert die geladene Firmware – nach Rückfrage" = "Erases the device and installs the downloaded firmware – after confirmation";
 "Firmware laden" = "Download Firmware";
 "Lädt nur die Firmware und prüft sie – am Gerät wird nichts verändert" = "Only downloads and checks the firmware – nothing on the device changes";
@@ -177,21 +176,10 @@
 "Wiederherstellungsmodus starten" = "Start Recovery Mode";
 "„%@“ startet neu und zeigt Laptop und Kabel. Dabei wird nichts gelöscht – erst eine Wiederherstellung im Finder würde das Gerät löschen. Mit „Normal starten“ kommt es wieder heraus." = "“%@” restarts and shows the laptop and cable. Nothing is erased – only a restore in Finder would erase the device. “Start Normally” brings it back out.";
 "Apples Gerätedienst ist auf diesem Mac nicht verfügbar. Wiederherstellungs- und DFU-Modus werden trotzdem über USB erkannt." = "Apple’s device service is not available on this Mac. Recovery and DFU mode are still detected via USB.";
-"Gerät im Restore-System" = "Device in restore system";
-"Wird gerade wiederhergestellt – oder ist nach einem Abbruch dort hängen geblieben." = "Being restored right now – or stuck there after a cancelled restore.";
-"Hängt es fest: in den DFU-Modus bringen und erneut flashen." = "If it is stuck: put it into DFU mode and flash again.";
-"iPhone/iPad gesperrt" = "iPhone/iPad locked";
-"Angesteckt, aber das Gerät gibt per USB keine Daten frei." = "Plugged in, but the device does not share data over USB.";
-"Entsperren (ggf. „Erlauben“ bzw. „Vertrauen“ tippen) – dann geht es automatisch weiter. Ohne Code: per Tasten." = "Unlock it (tap “Allow” or “Trust” if asked) – then it continues automatically. Without the passcode: use the buttons.";
-"Kein Gerät angeschlossen – iPhone oder iPad per USB-Kabel verbinden." = "No device connected – connect an iPhone or iPad with a USB cable.";
 "Zum Gerät …" = "Go to Device …";
 "Tasten-Anleitung" = "Button Instructions";
-"Gesperrt oder nicht vertraut" = "Locked or not trusted";
 "Wiederherstellungsmodus" = "Recovery Mode";
-"Gerät im Wiederherstellungsmodus" = "Device in recovery mode";
 "Normal starten" = "Start Normally";
-"Gerät im DFU-Modus" = "Device in DFU mode";
-"Verlassen" = "Leave";
 "DFU geht nur über die Tasten. Die App zählt die Schritte herunter und meldet, sobald es geklappt hat (Bildschirm bleibt schwarz)." = "DFU only works with the buttons. The app counts down the steps and reports as soon as it worked (the screen stays black).";
 "Apple-Logo? Zu lange gehalten – neu versuchen. Laptop und Kabel? Das ist der Wiederherstellungsmodus." = "Apple logo? Held too long – try again. Laptop and cable? That is recovery mode.";
 "Gerät ist im DFU-Modus" = "Device is in DFU mode";
@@ -499,7 +487,6 @@
 "Neue iPhones, iPads und Macs automatisch erkennen" = "Detect new iPhones, iPads and Macs automatically";
 "Noch nicht geprüft" = "Not checked yet";
 "Normal" = "Normal";
-"Restore" = "Restore";
 "Restore-System" = "Restore system";
 "Updates" = "Updates";
 "Wiederherstellung" = "Recovery";
@@ -682,7 +669,6 @@
 "1 Erweiterung" = "1 extension";
 "Andere Installer-App …" = "Other installer app …";
 "Angeschlossenes iPhone oder iPad – reparieren (Daten bleiben) oder neu flashen." = "Connected iPhone or iPad – repair (data stays) or flash it again.";
-"Angesteckt, aber nichts erscheint? Ein länger gesperrtes Gerät gibt per USB keine Daten frei. Entsperren – oder per Tasten in den Wiederherstellungsmodus (rechts)." = "Plugged in but nothing shows up? A device locked for a while shares no data over USB. Unlock it – or use the buttons to enter recovery mode (right).";
 "Bereit für USB" = "Ready for USB";
 "Datei" = "File";
 "Datei auswählen …" = "Choose file …";
@@ -736,7 +722,6 @@
 "Welches macOS passt auf welchen Mac?" = "Which macOS fits which Mac?";
 "Ziel" = "Target";
 "Zuletzt %@" = "Last run %@";
-"Zum Verlassen per Tasten neu starten (rechts)" = "To exit, restart using the buttons (right)";
 "löscht alles" = "erases everything";
 "macOS %@" = "macOS %@";
 "oder" = "or";
@@ -946,3 +931,11 @@
 "Netzwerk-Kopie nicht verwendbar – lade von Apple …" = "Network copy not usable – downloading from Apple …";
 "Wird von „%@“ im Netzwerk geladen …" = "Loading from “%@” on the network …";
 "aus dem Netzwerk von „%@“" = "from “%@” on the network";
+
+/* 1.18.2 */
+"DFU-Modus" = "DFU mode";
+"Normal gestartet" = "Started normally";
+"Verlassen …" = "Exit …";
+"Über einen Hub oder ein Dock angeschlossen. Klappt etwas nicht, das Kabel direkt an den Mac stecken." = "Connected through a hub or dock. If something does not work, plug the cable directly into the Mac.";
+
+"iPhone oder iPad per USB-Kabel anschließen – der Modus wird automatisch erkannt." = "Connect an iPhone or iPad with a USB cable – the mode is detected automatically.";

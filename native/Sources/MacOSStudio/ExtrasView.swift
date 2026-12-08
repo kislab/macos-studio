@@ -59,8 +59,8 @@ struct ExtrasView: View {
                     } else if tab == 1 {
                         macDFUCard
                     } else {
-                        AutoRecoveryPanel(monitor: monitor, disabled: monitor.working)
                         connectedCard
+                        AutoRecoveryPanel(monitor: monitor, disabled: monitor.working)
                         HStack(alignment: .top, spacing: 16) {
                             dfuCard
                             buttonCards
@@ -95,84 +95,129 @@ struct ExtrasView: View {
         .onDisappear { stopGuide() }
     }
 
-    // MARK: Connected devices (normal, recovery, DFU in one list)
+    // MARK: Detected mode – one large, colour-coded card per connected device
+
+    enum DetectedMode {
+        case none, normal, locked, recovery, dfu, restore
+        var title: String {
+            switch self {
+            case .none: String(localized: "Kein Gerät angeschlossen")
+            case .normal: String(localized: "Normal gestartet")
+            case .locked: String(localized: "Gesperrt")
+            case .recovery: String(localized: "Wiederherstellungsmodus")
+            case .dfu: String(localized: "DFU-Modus")
+            case .restore: String(localized: "Restore-System")
+            }
+        }
+        var color: Color {
+            switch self {
+            case .none: .secondary
+            case .normal: .green
+            case .locked, .recovery: .orange
+            case .dfu: .purple
+            case .restore: .red
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .none: "cable.connector"
+            case .normal: "checkmark.circle.fill"
+            case .locked: "lock.fill"
+            case .recovery: "laptopcomputer.and.iphone"
+            case .dfu: "bolt.horizontal.circle.fill"
+            case .restore: "arrow.triangle.2.circlepath"
+            }
+        }
+    }
 
     private var connectedCard: some View {
         card(String(localized: "Angeschlossene Geräte"), "cable.connector") {
             if !monitor.available {
-                Text("Apples Gerätedienst ist auf diesem Mac nicht verfügbar. Wiederherstellungs- und DFU-Modus werden trotzdem über USB erkannt.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Label("Apples Gerätedienst ist auf diesem Mac nicht verfügbar. Wiederherstellungs- und DFU-Modus werden trotzdem über USB erkannt.", systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             if monitor.devices.isEmpty && inRecovery.isEmpty && inDFU.isEmpty && monitor.blockedCount == 0 && monitor.restoringCount == 0 {
-                HStack(spacing: 10) {
+                modeCard(.none, title: String(localized: "Kein Gerät angeschlossen"), detail: String(localized: "iPhone oder iPad per USB-Kabel anschließen – der Modus wird automatisch erkannt."), photo: nil) {
                     ProgressView().controlSize(.small)
-                    Text("Kein Gerät angeschlossen – iPhone oder iPad per USB-Kabel verbinden.").foregroundStyle(.secondary)
-                }
-                Text("Angesteckt, aber nichts erscheint? Ein länger gesperrtes Gerät gibt per USB keine Daten frei. Entsperren – oder per Tasten in den Wiederherstellungsmodus (rechts).")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if monitor.restoringCount > 0 {
-                deviceRow(photo: nil, symbol: "arrow.triangle.2.circlepath", title: String(localized: "Gerät im Restore-System"),
-                          detail: String(localized: "Wird gerade wiederhergestellt – oder ist nach einem Abbruch dort hängen geblieben."), badge: (String(localized: "Restore"), .red),
-                          note: String(localized: "Hängt es fest: in den DFU-Modus bringen und erneut flashen.")) {
-                    Button("Zum Gerät …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
                 }
             }
-            if monitor.blockedCount > 0 {
-                deviceRow(photo: nil, symbol: "lock.iphone", title: String(localized: "iPhone/iPad gesperrt"),
-                          detail: String(localized: "Angesteckt, aber das Gerät gibt per USB keine Daten frei."), badge: (String(localized: "Gesperrt"), .orange),
-                          note: String(localized: "Entsperren (ggf. „Erlauben“ bzw. „Vertrauen“ tippen) – dann geht es automatisch weiter. Ohne Code: per Tasten.")) {
-                    Button("Tasten-Anleitung", systemImage: "hand.point.down") { state.showRestart = true }
-                }
-            }
-            ForEach(monitor.devices) { device in
-                deviceRow(photo: photos.image(for: device.productType), symbol: device.productType.hasPrefix("iPad") ? "ipad" : "iphone",
-                          title: device.name,
-                          detail: [device.modelName, device.version.isEmpty ? nil : "iOS \(device.version)"].compactMap { $0 }.joined(separator: " · "),
-                          badge: (String(localized: "Normal"), .green), note: device.paired ? nil : String(localized: "Gesperrt oder nicht vertraut")) {
-                    Button("Wiederherstellungsmodus", systemImage: "arrow.uturn.down.circle") { state.confirm = device }
-                        .disabled(monitor.working)
+            ForEach(inDFU) { device in
+                modeCard(.dfu, title: usbTitle(device), detail: usbDetail(device), photo: usbPhoto(device), viaHub: device.viaHub) {
+                    Button("Jetzt flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
+                    Button("Verlassen …", systemImage: "power") { state.showRestart = true }
                 }
             }
             ForEach(inRecovery) { device in
-                deviceRow(photo: nil, symbol: "laptopcomputer.and.iphone", title: String(localized: "Gerät im Wiederherstellungsmodus"),
-                          detail: device.cpid.map { "CPID \($0)" } ?? "", badge: (String(localized: "Wiederherstellung"), .orange), note: nil) {
-                    Button("Flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
+                modeCard(.recovery, title: usbTitle(device), detail: usbDetail(device), photo: usbPhoto(device), viaHub: device.viaHub) {
+                    Button("Jetzt flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
                     Button("Normal starten", systemImage: "power") { Task { await monitor.exitRecovery() } }
                         .disabled(monitor.working || !monitor.available)
                 }
             }
-            ForEach(inDFU) { device in
-                deviceRow(photo: nil, symbol: "bolt.horizontal.circle", title: String(localized: "Gerät im DFU-Modus"),
-                          detail: device.cpid.map { "CPID \($0)" } ?? "", badge: ("DFU", .purple), note: String(localized: "Zum Verlassen per Tasten neu starten (rechts)")) {
-                    Button("Flashen …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
-                    Button("Verlassen", systemImage: "hand.point.down") { state.showRestart = true }
+            if monitor.restoringCount > 0 {
+                modeCard(.restore, title: String(localized: "iPhone oder iPad"), detail: "", photo: nil) {
+                    Button("Zum Gerät …", systemImage: "bolt.fill") { openDevice() }.buttonStyle(.borderedProminent)
+                }
+            }
+            if monitor.blockedCount > 0 {
+                modeCard(.locked, title: String(localized: "iPhone oder iPad"), detail: "", photo: nil) {
+                    Button("Tasten-Anleitung", systemImage: "hand.point.down") { state.showRestart = true }
+                }
+            }
+            ForEach(monitor.devices) { device in
+                modeCard(device.paired ? .normal : .locked, title: device.name,
+                         detail: [device.modelName, device.version.isEmpty ? nil : "iOS \(device.version)"].compactMap { $0 }.joined(separator: " · "),
+                         photo: photos.image(for: device.productType)) {
+                    Button("Wiederherstellungsmodus", systemImage: "arrow.uturn.down.circle") { state.confirm = device }
+                        .buttonStyle(.borderedProminent).disabled(monitor.working)
                 }
             }
         }
     }
 
-    private func deviceRow<Actions: View>(photo: NSImage?, symbol: String, title: String, detail: String,
-                                          badge: (String, Color), note: String?, @ViewBuilder actions: () -> Actions) -> some View {
-        HStack(spacing: 14) {
+    /// Name from the last time the device ran normally (same ECID), else the device family.
+    private func usbTitle(_ device: DeviceMonitor.USBDevice) -> String {
+        device.ecid.flatMap { monitor.lastKnown(ecid: $0) }?.name ?? String(localized: "iPhone oder iPad")
+    }
+    private func usbDetail(_ device: DeviceMonitor.USBDevice) -> String {
+        let known = device.ecid.flatMap { monitor.lastKnown(ecid: $0) }
+        return [known?.modelName, device.cpid.map { "CPID \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+    private func usbPhoto(_ device: DeviceMonitor.USBDevice) -> NSImage? {
+        device.ecid.flatMap { monitor.lastKnown(ecid: $0) }.flatMap { photos.image(for: $0.productType) }
+    }
+
+    /// One compact row per device; the coloured symbol shows the detected mode (name on hover).
+    private func modeCard<Actions: View>(_ mode: DetectedMode, title: String, detail: String, photo: NSImage?, viaHub: Bool = false,
+                                         @ViewBuilder actions: () -> Actions) -> some View {
+        HStack(spacing: 12) {
             Group {
                 if let photo {
-                    Image(nsImage: photo).resizable().interpolation(.high).scaledToFit().padding(4)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                    Image(nsImage: photo).resizable().interpolation(.high).scaledToFit().padding(3)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 8))
                 } else {
-                    Image(systemName: symbol).font(.system(size: 28)).foregroundStyle(.blue)
+                    Image(systemName: mode == .none ? "cable.connector" : "iphone").font(.system(size: 22)).foregroundStyle(.secondary)
                 }
-            }.frame(width: 72, height: 50)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(title).font(.headline)
-                    Text(badge.0).font(.caption2.weight(.semibold)).foregroundStyle(badge.1)
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(badge.1.opacity(0.15), in: Capsule())
-                }
-                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
-                if let note { Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary) }
+            }.frame(width: 48, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(.headline).lineLimit(1)
+                if !detail.isEmpty { Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
-            Spacer()
+            if mode != .none {
+                Label {
+                    Text(verbatim: mode.title).font(.callout.weight(.semibold))
+                } icon: {
+                    Image(systemName: mode.symbol).font(.system(size: 18, weight: .semibold))
+                }
+                .foregroundStyle(mode.color)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(mode.color.opacity(0.14), in: Capsule())
+            }
+            if viaHub {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    .help(String(localized: "Über einen Hub oder ein Dock angeschlossen. Klappt etwas nicht, das Kabel direkt an den Mac stecken."))
+            }
+            Spacer(minLength: 8)
             actions()
         }
         .padding(10).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
