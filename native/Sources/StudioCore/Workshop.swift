@@ -182,7 +182,14 @@ public enum Workshop {
         guard !t.isEmpty else { return nil }
         if !t.contains("://") {
             guard !t.lowercased().hasPrefix("http:"), !t.lowercased().hasPrefix("https:") else { return nil }
-            t = "http://" + t
+            // A plain domain (werkstatt.example.com) goes through Cloudflare/HTTPS; an IP, a port,
+            // localhost or a .local name is a server in the shop network or via Tailscale (HTTP).
+            let local = URL(string: "http://" + t).map { url -> Bool in
+                let host = (url.host ?? "").lowercased()
+                return url.port != nil || host == "localhost" || host.hasSuffix(".local") || !host.contains(".")
+                    || host.allSatisfy { $0.isNumber || $0 == "." } || host.contains(":")
+            } ?? true
+            t = (local ? "http://" : "https://") + t
         }
         guard let url = URL(string: t), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty, url.path.isEmpty || url.path == "/" else { return nil }

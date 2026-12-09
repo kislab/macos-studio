@@ -1,3 +1,7 @@
+Version 1.20.1
+
+• Werkstatt über das Internet: Als Server reicht jetzt die Internet-Adresse eures Servers (z. B. werkstatt.example.com) – OS Studio verbindet sich dann automatisch verschlüsselt über HTTPS, im Laden genauso wie unterwegs. LAN- und Tailscale-Adressen mit Port funktionieren weiter.
+
 Version 1.20.0
 
 • Neue Seite „Werkstatt“ im Dock: iPhone-Teile, Leihgeräte und Team-Notizen liegen auf eurem eigenen Server (PocketBase) und sind auf allen Macs eines Standorts gleich. Jeder Standort, z. B. Erlangen oder Nürnberg, hat ein eigenes Konto und sieht nur seine eigenen Daten. Einmal pro Mac mit Server, E-Mail und Passwort anmelden – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund.

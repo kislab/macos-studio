@@ -991,7 +991,7 @@
 "Angeschlossen: %@" = "Connected: %@";
 "Bearbeiten …" = "Edit …";
 "Bestand: %lld" = "Stock: %lld";
-"Bitte eine Server-Adresse wie http://192.168.1.10:8095 eingeben." = "Please enter a server address like http://192.168.1.10:8095.";
+"Bitte eine Server-Adresse wie werkstatt.example.com oder http://192.168.1.10:8095 eingeben." = "Please enter a server address like werkstatt.example.com or http://192.168.1.10:8095.";
 "Das lässt sich nicht rückgängig machen und gilt für alle Macs." = "This can't be undone and applies to all Macs.";
 "Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an." = "After saving, attach the signed loan agreement with “Add Loan Agreement …”.";
 "Die Anmeldung ist abgelaufen. Bitte neu anmelden." = "Your sign-in has expired. Please sign in again.";
@@ -1009,7 +1009,7 @@
 "Entfernen …" = "Remove …";
 "Fehler %@" = "Error %@";
 "Fehlercode" = "Error Code";
-"Im Laden die LAN-Adresse des Servers nehmen, unterwegs die Tailscale-Adresse (100.…). Der Port ist meist 8095." = "In the shop use the server's LAN address, on the road the Tailscale address (100.…). The port is usually 8095.";
+"Am besten die Internet-Adresse eures Servers (über Cloudflare, z. B. werkstatt.example.com) – die geht im Laden und unterwegs. Alternativ die LAN- oder Tailscale-Adresse mit Port, z. B. http://192.168.1.10:8095." = "Best use your server's internet address (via Cloudflare, e.g. werkstatt.example.com) – it works in the shop and on the road. Alternatively the LAN or Tailscale address with port, e.g. http://192.168.1.10:8095.";
 "Leihe bearbeiten" = "Edit Loan";
 "Leihe „%@“ löschen?" = "Delete Loan “%@”?";
 "Leihgerät" = "Loaner";
@@ -1038,7 +1038,7 @@
 "Qualität" = "Quality";
 "Rückgabe bis" = "Return By";
 "Server" = "Server";
-"Server nicht erreichbar. Läuft Tailscale bzw. bist du im Laden-WLAN?" = "Server not reachable. Is Tailscale running, or are you on the shop Wi-Fi?";
+"Server nicht erreichbar. Stimmt die Adresse, und ist der Mac online?" = "Server not reachable. Is the address right, and is the Mac online?";
 "Sichern" = "Save";
 "Standort: %@" = "Location: %@";
 "Team-Notizen" = "Team Notes";

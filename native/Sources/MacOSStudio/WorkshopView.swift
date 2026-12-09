@@ -79,7 +79,7 @@ enum WorkshopKeychain {
 
     func connect(password: String) async {
         guard let server = Workshop.serverURL(serverText) else {
-            message = String(localized: "Bitte eine Server-Adresse wie http://192.168.1.10:8095 eingeben."); return
+            message = String(localized: "Bitte eine Server-Adresse wie werkstatt.example.com oder http://192.168.1.10:8095 eingeben."); return
         }
         loading = true
         defer { loading = false }
@@ -138,7 +138,7 @@ enum WorkshopKeychain {
         if let url = error as? URLError {
             switch url.code {
             case .timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet:
-                return String(localized: "Server nicht erreichbar. Läuft Tailscale bzw. bist du im Laden-WLAN?")
+                return String(localized: "Server nicht erreichbar. Stimmt die Adresse, und ist der Mac online?")
             default: break
             }
         }
@@ -303,7 +303,7 @@ struct WorkshopView: View {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("Server")
-                    TextField(text: $store.serverText, prompt: Text(verbatim: "http://192.168.1.10:8095")) { Text("Server") }
+                    TextField(text: $store.serverText, prompt: Text(verbatim: "werkstatt.example.com")) { Text("Server") }
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 340)
                 }
                 GridRow {
@@ -322,7 +322,7 @@ struct WorkshopView: View {
                     .disabled(store.loading || store.serverText.isEmpty || store.email.isEmpty || password.isEmpty)
                 if store.loading { ProgressView().controlSize(.small) }
             }
-            Text("Im Laden die LAN-Adresse des Servers nehmen, unterwegs die Tailscale-Adresse (100.…). Der Port ist meist 8095.")
+            Text("Am besten die Internet-Adresse eures Servers (über Cloudflare, z. B. werkstatt.example.com) – die geht im Laden und unterwegs. Alternativ die LAN- oder Tailscale-Adresse mit Port, z. B. http://192.168.1.10:8095.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).frame(maxWidth: 620, alignment: .leading).card()

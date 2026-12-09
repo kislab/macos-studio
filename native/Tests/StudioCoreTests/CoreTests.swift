@@ -1174,6 +1174,10 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertNotNil(note.updated)
         XCTAssertEqual(Workshop.serverURL("100.1.2.3:8095/")?.absoluteString, "http://100.1.2.3:8095")
         XCTAssertEqual(Workshop.serverURL(" https://db.example.com ")?.absoluteString, "https://db.example.com")
+        XCTAssertEqual(Workshop.serverURL("werkstatt.example.com")?.absoluteString, "https://werkstatt.example.com")
+        XCTAssertEqual(Workshop.serverURL("macserver.local")?.absoluteString, "http://macserver.local")
+        XCTAssertEqual(Workshop.serverURL("192.168.178.38")?.absoluteString, "http://192.168.178.38")
+        XCTAssertEqual(Workshop.serverURL("example.com:8095")?.absoluteString, "http://example.com:8095")
         for bad in ["", "ftp://x", "http://", "http://x/api", "://x"] { XCTAssertNil(Workshop.serverURL(bad)) }
         XCTAssertEqual(Workshop.errorMessage(Data(#"{"message":"Failed to create record.","data":{"model":{"message":"Cannot be blank."}}}"#.utf8)), "Failed to create record. model: Cannot be blank.")
         XCTAssertNil(Workshop.errorMessage(Data("nope".utf8)))
