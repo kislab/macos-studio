@@ -1,0 +1,254 @@
+import AppKit
+import SwiftUI
+import UserNotifications
+import StudioCore
+
+/// "Beim Drucken aus FileMaker abbuchen": when FileMaker prints a repair order, read the current record
+/// and take the replaced part (battery/display for that iPhone) out of stock – once per order.
+@MainActor final class PrintBooking: ObservableObject {
+    static let shared = PrintBooking()
+    static let enabledKey = "workshopPrintBooking"
+    private static let logKey = "workshopPrintBookings"
+    private static let keysKey = "workshopPrintBookedKeys"
+
+    struct Entry: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var date = Date()
+        var kind: Workshop.PartKind
+        var model: String
+        var order: String?
+        var partId: String?
+        var stockAfter: Int?
+        /// Set when nothing could be booked (no matching part, empty, server error).
+        var problem: String?
+        var undone = false
+        var label: String { "\(kind == .battery ? String(localized: "Akku") : String(localized: "Display")) \(model)" }
+    }
+
+    @Published var enabled = UserDefaults.standard.object(forKey: PrintBooking.enabledKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey); restart() }
+    }
+    @Published private(set) var log: [Entry] = {
+        guard let data = UserDefaults.standard.data(forKey: PrintBooking.logKey) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }()
+    /// Last problem reading FileMaker (e.g. permission denied), shown on the Werkstatt page.
+    @Published private(set) var lastError: String?
+
+    private var booked = Set(UserDefaults.standard.stringArray(forKey: PrintBooking.keysKey) ?? [])
+    private var bookedOrder = UserDefaults.standard.stringArray(forKey: PrintBooking.keysKey) ?? []
+    private var timer: Timer?
+    private var knownJobs: Set<String>?
+    private var fileMakerActiveAt: Date?
+    private var observer: NSObjectProtocol?
+    private let scriptQueue = DispatchQueue(label: "PrintBooking.applescript")
+
+    private init() {
+        observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if Self.isFileMaker(app) { MainActor.assumeIsolated { PrintBooking.shared.fileMakerActiveAt = Date() } }
+        }
+    }
+
+    /// Called at launch: polls the print queue every 2 s while switched on.
+    func start() {
+        restart()
+        // Test copies only: replay a printed order ("name␟value␞…") once the workshop data is loaded.
+        if ProcessInfo.processInfo.environment["OSSTUDIO_WORKSHOP_EPHEMERAL"] == "1",
+           let sample = ProcessInfo.processInfo.environment["OSSTUDIO_PRINT_SAMPLE"] {
+            Task {
+                for _ in 0..<40 where WorkshopStore.shared.parts.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
+                if let repair = Workshop.RepairDetector.analyze(Workshop.RepairDetector.fields(fromScriptOutput: sample)) { await book(repair) }
+            }
+        }
+    }
+    private func restart() {
+        timer?.invalidate(); timer = nil; knownJobs = nil
+        guard enabled else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            MainActor.assumeIsolated { Task { await PrintBooking.shared.poll() } }
+        }
+    }
+
+    nonisolated static func isFileMaker(_ app: NSRunningApplication?) -> Bool {
+        app?.bundleIdentifier?.lowercased().hasPrefix("com.filemaker.client") == true
+    }
+    private var fileMaker: NSRunningApplication? {
+        NSWorkspace.shared.runningApplications.first { Self.isFileMaker($0) }
+    }
+
+    private var polling = false
+    private func poll() async {
+        guard enabled, !polling, WorkshopStore.shared.connected, let app = fileMaker else { knownJobs = nil; return }
+        polling = true; defer { polling = false }
+        let jobs = await Self.printJobs()
+        guard let previous = knownJobs else { knownJobs = jobs; return }   // first look: only remember
+        knownJobs = jobs
+        let new = jobs.subtracting(previous)
+        guard !new.isEmpty else { return }
+        // Only prints made from FileMaker: it is in front, or was a moment ago (its print window just closed).
+        let recent = fileMakerActiveAt.map { Date().timeIntervalSince($0) < 30 } ?? false
+        guard app.isActive || recent else { return }
+        await handlePrint(fileMakerID: app.bundleIdentifier ?? "com.filemaker.client.pro12")
+    }
+
+    /// Job ids of the print queue, including just-finished ones (`lpstat -W all -o`).
+    nonisolated static func printJobs() async -> Set<String> {
+        guard let result = try? await Command().run("/usr/bin/lpstat", ["-W", "all", "-o"], timeout: 10) else { return [] }
+        return Set(result.output.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
+    }
+
+    private func handlePrint(fileMakerID: String) async {
+        let output: String
+        do { output = try await readRecord(fileMakerID) } catch {
+            lastError = error.localizedDescription; return
+        }
+        lastError = nil
+        let fields = Workshop.RepairDetector.fields(fromScriptOutput: output)
+        guard let repair = Workshop.RepairDetector.analyze(fields) else { return }
+        await book(repair)
+    }
+
+    func book(_ repair: Workshop.Repair) async {
+        let store = WorkshopStore.shared
+        for kind in repair.kinds {
+            let key = "\(repair.key)|\(kind.rawValue)"
+            guard !booked.contains(key) else { continue }
+            remember(key)
+            var entry = Entry(kind: kind, model: repair.model ?? String(localized: "unbekanntes Modell"), order: repair.order)
+            if let part = Workshop.RepairDetector.part(for: kind, model: repair.model, in: store.parts) {
+                entry.partId = part.id
+                if part.stock <= 0 {
+                    entry.problem = String(localized: "nicht abgebucht – Bestand ist 0")
+                } else {
+                    await store.adjust(part, by: -1)
+                    entry.stockAfter = store.parts.first { $0.id == part.id }?.stock
+                    if entry.stockAfter == part.stock { entry.problem = String(localized: "nicht abgebucht – Server nicht erreichbar") }
+                }
+            } else {
+                entry.problem = repair.model == nil ? String(localized: "nicht abgebucht – kein iPhone-Modell im Auftrag gefunden")
+                                                    : String(localized: "nicht abgebucht – kein passendes Teil im Lager")
+            }
+            add(entry)
+            notify(entry)
+        }
+    }
+
+    func undo(_ entry: Entry) async {
+        let store = WorkshopStore.shared
+        guard !entry.undone, entry.problem == nil, let id = entry.partId, let part = store.parts.first(where: { $0.id == id }) else { return }
+        await store.adjust(part, by: 1)
+        if let index = log.firstIndex(where: { $0.id == entry.id }) { log[index].undone = true; save() }
+    }
+
+    private func remember(_ key: String) {
+        booked.insert(key); bookedOrder.append(key)
+        if bookedOrder.count > 2000 { let drop = bookedOrder.prefix(bookedOrder.count - 2000); bookedOrder.removeFirst(drop.count); booked.subtract(drop) }
+        UserDefaults.standard.set(bookedOrder, forKey: Self.keysKey)
+    }
+    private func add(_ entry: Entry) { log.insert(entry, at: 0); log = Array(log.prefix(50)); save() }
+    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(log), forKey: Self.logKey) }
+
+    private func notify(_ entry: Entry) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let content = UNMutableNotificationContent()
+        if let problem = entry.problem {
+            content.title = String(localized: "\(entry.label): \(problem)")
+        } else {
+            content.title = String(localized: "\(entry.label) abgebucht")
+            content.body = [entry.order.map { String(localized: "Auftrag \($0)") }, entry.stockAfter.map { String(localized: "noch \($0) auf Lager") }]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
+        content.sound = .default
+        content.userInfo = ["section": "workshop"]
+        let request = UNNotificationRequest(identifier: "workshop-\(entry.id.uuidString)", content: content, trigger: nil)
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            try? await center.add(request)
+        }
+    }
+
+    /// All fields of FileMaker's current record as "name␟value␞…" via AppleScript (asks once for permission).
+    private func readRecord(_ bundleID: String) async throws -> String {
+        let source = """
+        set sep to (ASCII character 31)
+        set rs to (ASCII character 30)
+        set out to ""
+        tell application id "\(bundleID)"
+            try
+                set theNames to name of every cell of current record of window 1
+                set theValues to cellValue of every cell of current record of window 1
+            on error
+                set theNames to name of every cell of current record of document 1
+                set theValues to cellValue of every cell of current record of document 1
+            end try
+        end tell
+        repeat with i from 1 to count of theValues
+            set v to item i of theValues
+            try
+                set v to v as text
+            on error
+                set v to ""
+            end try
+            set n to ""
+            try
+                set n to item i of theNames as text
+            end try
+            set out to out & n & sep & v & rs
+        end repeat
+        return out
+        """
+        return try await withCheckedThrowingContinuation { continuation in
+            scriptQueue.async {
+                var error: NSDictionary?
+                let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+                if let text = result?.stringValue { continuation.resume(returning: text); return }
+                let number = error?[NSAppleScript.errorNumber] as? Int ?? 0
+                let message = number == -1743
+                    ? String(localized: "OS Studio darf FileMaker nicht abfragen. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation → OS Studio → FileMaker.")
+                    : String(localized: "FileMaker-Auftrag konnte nicht gelesen werden (\(number)).")
+                continuation.resume(throwing: NSError(domain: "PrintBooking", code: number, userInfo: [NSLocalizedDescriptionKey: message]))
+            }
+        }
+    }
+}
+
+/// Werkstatt page, parts tab: switch and the last bookings with Undo.
+struct PrintBookingCard: View {
+    @ObservedObject var booking = PrintBooking.shared
+    @ObservedObject var store = WorkshopStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $booking.enabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Beim Drucken aus FileMaker abbuchen").font(.callout.weight(.semibold))
+                    Text("Druckst du einen Auftrag mit „Akkutausch“ oder „Displaytausch“, nimmt OS Studio ein passendes Teil für das iPhone-Modell aus dem Lager – einmal pro Auftrag.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }.toggleStyle(.switch)
+            if let error = booking.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
+            ForEach(booking.log.prefix(5)) { entry in
+                HStack(spacing: 8) {
+                    Image(systemName: entry.problem != nil ? "exclamationmark.circle" : entry.undone ? "arrow.uturn.backward.circle" : "printer")
+                        .foregroundStyle(entry.problem != nil ? Color.orange : Color.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: entry.label).font(.callout.weight(.medium)).strikethrough(entry.undone)
+                        Text(verbatim: [entry.date.formatted(date: .abbreviated, time: .shortened), entry.order.map { String(localized: "Auftrag \($0)") },
+                                        entry.problem ?? (entry.undone ? String(localized: "rückgängig gemacht") : entry.stockAfter.map { String(localized: "noch \($0) auf Lager") })]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(entry.problem != nil ? Color.orange : Color.secondary)
+                    }
+                    Spacer()
+                    if entry.problem == nil && !entry.undone {
+                        Button("Rückgängig") { Task { await booking.undo(entry) } }.controlSize(.small)
+                    }
+                }
+            }
+        }
+        .padding(12).card(radius: 12)
+    }
+}

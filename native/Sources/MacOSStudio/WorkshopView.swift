@@ -395,6 +395,7 @@ struct WorkshopView: View {
             empty(store.parts.isEmpty ? String(localized: "Noch keine Teile. Lege Displays und Akkus mit „Teil hinzufügen“ an.") : String(localized: "Nichts gefunden."))
         }
         ForEach(shown) { part in partRow(part) }
+        PrintBookingCard().padding(.top, 6)
     }
     private func deviceMatch(_ model: String) -> some View {
         let display = store.parts.filter { $0.kind == .display && $0.fits(model) }.reduce(0) { $0 + $1.stock }

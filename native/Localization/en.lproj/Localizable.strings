@@ -1078,3 +1078,19 @@
 "Original" = "Original";
 "Warnen ab" = "Warn At";
 "↑ ↓ ändern" = "↑ ↓ to change";
+/* Print booking (1.21.0) */
+"%@ abgebucht" = "%@ taken from stock";
+"%@: %@" = "%1$@: %2$@";
+"Auftrag %@" = "Order %@";
+"Beim Drucken aus FileMaker abbuchen" = "Take from Stock When Printing from FileMaker";
+"Druckst du einen Auftrag mit „Akkutausch“ oder „Displaytausch“, nimmt OS Studio ein passendes Teil für das iPhone-Modell aus dem Lager – einmal pro Auftrag." = "When you print an order with “Akkutausch” (battery) or “Displaytausch” (display), OS Studio takes a matching part for that iPhone model from stock – once per order.";
+"FileMaker-Auftrag konnte nicht gelesen werden (%lld)." = "Couldn't read the FileMaker order (%lld).";
+"OS Studio darf FileMaker nicht abfragen. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation → OS Studio → FileMaker." = "OS Studio isn't allowed to read FileMaker. Allow it in System Settings → Privacy & Security → Automation → OS Studio → FileMaker.";
+"Rückgängig" = "Undo";
+"nicht abgebucht – Bestand ist 0" = "not taken – stock is 0";
+"nicht abgebucht – Server nicht erreichbar" = "not taken – server not reachable";
+"nicht abgebucht – kein iPhone-Modell im Auftrag gefunden" = "not taken – no iPhone model found in the order";
+"nicht abgebucht – kein passendes Teil im Lager" = "not taken – no matching part in stock";
+"noch %lld auf Lager" = "%lld left in stock";
+"rückgängig gemacht" = "undone";
+"unbekanntes Modell" = "unknown model";

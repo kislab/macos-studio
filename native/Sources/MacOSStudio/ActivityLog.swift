@@ -118,7 +118,7 @@ import UserNotifications
                 // Re-opening the running app makes SwiftUI create a new main window.
                 NSWorkspace.shared.open(Bundle.main.bundleURL)
             }
-            self.model?.section = "history"
+            self.model?.section = response.notification.request.identifier.hasPrefix("workshop-") ? "workshop" : "history"
         }
     }
 }

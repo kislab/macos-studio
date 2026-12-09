@@ -1176,6 +1176,27 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(Workshop.serverURL(" https://db.example.com ")?.absoluteString, "https://db.example.com")
         XCTAssertEqual(Workshop.serverURL("werkstatt.example.com")?.absoluteString, "https://werkstatt.example.com")
         XCTAssertEqual(Workshop.loginIdentity(" Nürnberg "), "nuernberg@kseitz.com")
+        // Repair detection from a FileMaker record
+        typealias R = Workshop.RepairDetector
+        let rec: [(name: String, value: String)] = [("Auftragsnummer", " 24-1187 "), ("Gerät", "Apple iPhone13 pro max 256GB"), ("Leistung", "Akkutausch inkl. Dichtung")]
+        let rep = try XCTUnwrap(R.analyze(rec))
+        XCTAssertEqual(rep.kinds, [.battery]); XCTAssertEqual(rep.model, "iPhone 13 Pro Max"); XCTAssertEqual(rep.order, "24-1187"); XCTAssertEqual(rep.key, "order:24-1187")
+        let both = try XCTUnwrap(R.analyze([("", "iPhone 12: Display-Tausch und Akku getauscht")]))
+        XCTAssertEqual(both.kinds, [.battery, .display]); XCTAssertEqual(both.model, "iPhone 12"); XCTAssertNil(both.order)
+        XCTAssertEqual(both.key, R.analyze([("", "iPhone 12: Display-Tausch und Akku getauscht")])?.key)
+        XCTAssertNil(R.analyze([("Leistung", "Akku geprüft, Diagnose iPhone 14")]))
+        XCTAssertEqual(R.iPhoneModel(in: "iphone se 2. gen"), "iPhone SE 2. Gen")
+        XCTAssertEqual(R.iPhoneModel(in: "iPhone XS Max defekt"), "iPhone XS Max")
+        XCTAssertEqual(R.iPhoneModel(in: "iPhone 16e"), "iPhone 16 E")
+        XCTAssertEqual(R.iPhoneModel(in: "Model: iPhone 15 Pro, Farbe"), "iPhone 15 Pro")
+        let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),
+                     Workshop.Part(id: "b", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 2),
+                     Workshop.Part(id: "c", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 0),
+                     Workshop.Part(id: "d", kind: .display, model: "iPhone 13 Pro Max", quality: "Original", stock: 4)]
+        XCTAssertEqual(R.part(for: .battery, model: "iPhone 13 Pro Max", in: stock)?.id, "b")
+        XCTAssertNil(R.part(for: .battery, model: "iPhone 12", in: stock)); XCTAssertNil(R.part(for: .battery, model: nil, in: stock))
+        let parsed = R.fields(fromScriptOutput: "Nr\u{1F}5\u{1E}Text\u{1F}a\nb\u{1E}")
+        XCTAssertEqual(parsed.map(\.name), ["Nr", "Text"]); XCTAssertEqual(parsed.map(\.value), ["5", "a\nb"])
         XCTAssertEqual(Workshop.loginIdentity("Erlangen"), "erlangen@kseitz.com")
         XCTAssertEqual(Workshop.loginIdentity("Bad Tölz"), "badtoelz@kseitz.com")
         XCTAssertEqual(Workshop.loginIdentity("Someone@Example.com"), "Someone@Example.com")

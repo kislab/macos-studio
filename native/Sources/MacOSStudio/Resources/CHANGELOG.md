@@ -1,3 +1,7 @@
+Version 1.21.0
+
+• Beim Drucken aus FileMaker abbuchen: Druckst du einen Auftrag mit „Akkutausch“ oder „Displaytausch“, liest OS Studio den aktuellen Auftrag aus FileMaker und nimmt ein passendes Teil für das iPhone-Modell aus dem Lager – Original zuerst, einmal pro Auftrag, auch wenn er nochmal gedruckt wird. Eine Mitteilung zeigt, was abgebucht wurde. Unter Werkstatt → iPhone-Teile stehen die letzten Buchungen mit „Rückgängig“; dort lässt sich das Abbuchen auch ausschalten. Beim ersten Mal fragt macOS einmal, ob OS Studio FileMaker steuern darf.
+
 Version 1.20.3
 
 • Teile schneller erfassen: Neue Teile stehen automatisch auf Qualität „Original“. Nach dem Modell kommst du mit Tab direkt zur Menge und änderst sie mit ↑ und ↓ (mit ⇧ in Zehnerschritten) – oder tippst die Zahl einfach ein. Return sichert.

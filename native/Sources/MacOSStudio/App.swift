@@ -45,6 +45,7 @@ struct MacOSStudioApp: App {
                     startup.started = true
                     delegate.model = model
                     Notifier.shared.setUp(model)
+                    PrintBooking.shared.start()
                     FirmwareShare.shared.start()
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
                     // Update first: if there is a newer version it is loaded and installed right here,
