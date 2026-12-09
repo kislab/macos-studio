@@ -1210,9 +1210,50 @@ final class LockedFlag: @unchecked Sendable {
             precondition(!W.mentions(.display, in: no), "display should not match: \(no)")
         }
         let both2 = try XCTUnwrap(R.analyze([("Fehlerbeschreibung", "Akku defekt, hält nicht"), ("Leistung", "Dispaly getauscht"), ("Modell", "13 Pro")]))
-        XCTAssertEqual(both2.kinds, [.display]); XCTAssertEqual(both2.model, "iPhone 13 Pro")
+        XCTAssertEqual(both2.kinds, [.battery, .display]); XCTAssertEqual(both2.model, "iPhone 13 Pro")
+        // Fault description ("Angaben" on the Fehlerbeschreibung tab): naming the part is enough
+        for yes in ["Akku defekt", "Akku hält nicht", "Akku schwach, Gerät geht aus", "Akkuzustand 71 %", "Aku kaputt", "Batterie bläht sich", "Akkutausch"] {
+            precondition(W.fault(.battery, in: yes), "fault battery: \(yes)")
+        }
+        for yes in ["Display gesprungen", "Displaybruch", "Dispaly kaputt", "Bildschirm schwarz", "Touch geht nicht, Display flackert"] {
+            precondition(W.fault(.display, in: yes), "fault display: \(yes)")
+        }
+        for no in ["Akku ok", "Akku i.O.", "Akku geprüft", "kein Akkutausch", "Akkutest", "KV Akku", "Panzerglas gesprungen", "Lautsprecher kratzt", "Akku einwandfrei"] {
+            precondition(!W.fault(.battery, in: no) && !W.fault(.display, in: no), "fault none: \(no)")
+        }
+        XCTAssertEqual(try XCTUnwrap(R.analyze([("Nummer", "28601293"), ("Angaben", "Display gesprungen, Akku ok"), ("Modellbez.", "iPhone 15 Pro Max")])).kinds, [.display])
+        XCTAssertNil(R.analyze([("Kunde", "Akku Meier"), ("Notiz", "Display gesprungen")]))
         XCTAssertTrue(Workshop.Part(model: "13 Pro").fits("iPhone 13 Pro")); XCTAssertTrue(Workshop.Part(model: "iPhone 13 Pro (A2638)").fits("Apple iPhone13 Pro"))
         XCTAssertFalse(Workshop.Part(model: "iPhone 13").fits("iPhone 13 Pro"))
+        // Reading the FileMaker window from the screen: labels left of / above the fields
+        typealias Item = Workshop.RepairDetector.ScreenItem
+        let screen: [Item] = [
+            Item(role: "AXStaticText", value: "Auftragsnr.:", frame: CGRect(x: 20, y: 100, width: 80, height: 16)),
+            Item(role: "AXTextField", value: "24-3311", frame: CGRect(x: 110, y: 98, width: 120, height: 20)),
+            Item(role: "AXStaticText", value: "Modell", frame: CGRect(x: 20, y: 130, width: 60, height: 16)),
+            Item(role: "AXTextField", value: "13 Pro", frame: CGRect(x: 110, y: 128, width: 120, height: 20)),
+            Item(role: "AXStaticText", value: "Durchgeführte Arbeiten", frame: CGRect(x: 20, y: 170, width: 160, height: 16)),
+            Item(role: "AXTextArea", value: "Akku wurde getauscht\nTest ok", frame: CGRect(x: 20, y: 190, width: 300, height: 60)),
+            Item(role: "AXTextField", label: "Kunde", value: "XXX", frame: CGRect(x: 400, y: 98, width: 120, height: 20)),
+            Item(role: "AXStaticText", value: "Reparaturauftrag", frame: CGRect(x: 20, y: 40, width: 200, height: 24)),
+        ]
+        let screenFields = R.fields(fromScreen: screen)
+        XCTAssertEqual(screenFields.map(\.name), ["Auftragsnr.", "Modell", "Durchgeführte Arbeiten", "Kunde", ""])
+        let fromScreen = try XCTUnwrap(R.analyze(screenFields))
+        XCTAssertEqual(fromScreen.kinds, [.battery]); XCTAssertEqual(fromScreen.model, "iPhone 13 Pro"); XCTAssertEqual(fromScreen.order, "24-3311")
+        // Main window without model + print window of the same order with model
+        let mainWindow: [(name: String, value: String)] = [("Nummer", "28601293"), ("Angaben", "Akkutausch"), ("", "Original Apple Akku")]
+        let printWindow: [(name: String, value: String)] = [("Auftrag", "28601293"), ("Gerät", "Apple iPhone 12 mini")]
+        let otherOrder: [(name: String, value: String)] = [("Nummer", "28600001"), ("Gerät", "iPhone 15")]
+        let best = try XCTUnwrap(R.best([mainWindow, otherOrder, printWindow]))
+        XCTAssertEqual(best.repair.kinds, [.battery]); XCTAssertEqual(best.repair.model, "iPhone 12 Mini"); XCTAssertEqual(best.repair.order, "28601293")
+        XCTAssertNil(R.best([otherOrder]))
+        // FileMaker "Service" layout: the order is "Nummer", not "Seriennummer"/"Kundennummer"; model on the Artikel tab
+        let artikel: [(name: String, value: String)] = [("Kundennummer", "K-5521"), ("Seriennummer", "F2LXX123"), ("Nummer", "28601293"), ("Modellbez.", "iPhone 15 Pro Max"), ("Maximale Kosten", "119,00  €")]
+        let seen = R.orderAndModel(artikel)
+        XCTAssertEqual(seen.order, "28601293"); XCTAssertEqual(seen.model, "iPhone 15 Pro Max")
+        XCTAssertEqual(R.orderAndModel([("Seriennummer", "F2LXX123"), ("Auftrag", "R-77")]).order, "R-77")
+        XCTAssertNil(R.orderAndModel([("Seriennummer", "F2LXX123")]).order)
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 8\nPlus-Kunde"), "iPhone 8")
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 12 mini\n"), "iPhone 12 Mini")
         let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),

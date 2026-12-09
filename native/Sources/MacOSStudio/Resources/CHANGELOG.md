@@ -1,3 +1,15 @@
+Version 1.21.3
+
+• Abbuchen auch ohne FileMaker-Skriptrechte: Lässt FileMaker keine Abfrage per Skript zu (Fehler -10004, fehlendes Zugriffsrecht „fmextscriptaccess“), liest OS Studio den Auftrag über die macOS-Bedienungshilfen direkt vom Bildschirm. Einmal erlauben: Werkstatt → „Bedienungshilfen öffnen …“. Auch das kurz aufgehende Druckfenster wird sofort gelesen.
+
+• Fehlerbeschreibung zählt: Steht im Fehlerfeld (z. B. „Angaben“, „Fehlerbeschreibung“) „Akku defekt“, „Akku hält nicht“, „Display gesprungen“ oder „Displaybruch“, wird das Teil abgebucht – nicht bei „Akku ok“, „Akku i.O.“, „Akku geprüft“ oder „kein Akkutausch“.
+
+• Modell merken: Hat FileMaker das Modell eines Auftrags einmal gezeigt (z. B. „Modellbez.“ im Tab Artikel), weiß OS Studio es beim Drucken, auch wenn gerade ein anderer Tab offen ist.
+
+• Auftragsnummer genauer: „Nummer“ wird jetzt vor „Seriennummer“ oder „Kundennummer“ genommen.
+
+• Hinweis: OS Studio ist ohne Apple-Zertifikat signiert. Nach einem Update kann macOS die Freigabe in den Bedienungshilfen vergessen – dann OS Studio dort entfernen und neu hinzufügen; die Werkstatt-Seite zeigt es an.
+
 Version 1.21.2
 
 • Akku- und Displaytausch werden viel besser erkannt: zusammen oder getrennt geschrieben, in beliebiger Reihenfolge und mit Tippfehlern – z. B. „Akkutausch“, „Akku wurde getauscht“, „neuer Akku“, „Batteriewechsel“, „Battery replacement“, „Akutausch“, „Akkutasch“, „Dispaly getauscht“, „Bildschirmtausch“, „Displayreparatur“. Nicht gezählt werden „kein Akkutausch“, „Akku defekt“, „Akku geprüft“ oder Panzerglas.

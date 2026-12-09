@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 extension Workshop {
     /// What a printed repair order says: which parts were replaced, on which iPhone, under which order number.
@@ -17,14 +18,15 @@ extension Workshop {
         static let display = #"(display|bildschirm|screen|lcd|oled)[\s\-/]*(tausch|wechsel|ersatz|austausch|replacement|swap)|(display|bildschirm|screen)\s+(ge)?(tauschen|wechseln|getauscht|gewechselt|ersetzt|ersetzen|erneuert|erneuern|replaced)"#
         // Spaces/tabs only between the words, so a model at the end of a field doesn't swallow the line break.
         static let model = #"iphone[ \t]*(?:se(?:[ \t]*\(?[ \t]*[1-9]\.?[ \t]*(?:gen(?:eration)?)?[ \t]*\)?)?|1[0-9](?:[ \t]*(?:pro[ \t]*max|pro|plus|mini|e))?|[1-9](?:[ \t]*(?:plus|s[ \t]*plus|s))?|x[sr]?(?:[ \t]*max)?|air)"#
+        static let excludedOrderNames = ["serien", "kunden", "artikel", "imei", "telefon", "mobil", "kd.", "plz", "herstell", "bestell", "kbb", "kgb", "ticket-id"]
         static let orderNames = ["auftrag", "rma", "vorgang", "ticket", "repair", "reparatur-nr", "reparaturnr", "rep-nr", "repnr", "job", "nummer", "nr"]
 
         /// `fields`: name → value of the current record (names may be empty when unknown).
         public static func analyze(_ fields: [(name: String, value: String)]) -> Repair? {
             let text = fields.map(\.value).joined(separator: "\n")
             var kinds: [PartKind] = []
-            if matches(battery, in: text) || fields.contains(where: { RepairWords.mentions(.battery, in: $0.value) }) { kinds.append(.battery) }
-            if matches(display, in: text) || fields.contains(where: { RepairWords.mentions(.display, in: $0.value) }) { kinds.append(.display) }
+            if matches(battery, in: text) || fields.contains(where: { RepairWords.mentions(.battery, in: $0.value) || (RepairWords.isFaultField($0.name) && RepairWords.fault(.battery, in: $0.value)) }) { kinds.append(.battery) }
+            if matches(display, in: text) || fields.contains(where: { RepairWords.mentions(.display, in: $0.value) || (RepairWords.isFaultField($0.name) && RepairWords.fault(.display, in: $0.value)) }) { kinds.append(.display) }
             guard !kinds.isEmpty else { return nil }
             let order = orderNumber(fields)
             let key = order.map { "order:" + $0 } ?? "fields:" + fingerprint(fields.map(\.value))
@@ -47,6 +49,72 @@ extension Workshop {
             return (["iPhone"] + words).joined(separator: " ")
         }
 
+        /// One text element of a FileMaker window as the macOS Accessibility API shows it.
+        public struct ScreenItem: Equatable {
+            public var role: String
+            /// The element's own title/description (FileMaker sometimes puts the field label here).
+            public var label: String
+            public var value: String
+            public var frame: CGRect
+            public init(role: String, label: String = "", value: String, frame: CGRect) {
+                self.role = role; self.label = label; self.value = value; self.frame = frame
+            }
+            var isInput: Bool { ["AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCell"].contains(role) }
+        }
+
+        /// Turns what is on screen into name/value fields: each input field gets the label left of it on the
+        /// same row, or right above it; texts that are no label (e.g. merge fields) come along without a name.
+        public static func fields(fromScreen items: [ScreenItem]) -> [(name: String, value: String)] {
+            let clean = items.map { item -> ScreenItem in
+                var item = item
+                item.value = item.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                item.label = item.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                return item
+            }
+            let texts = clean.enumerated().filter { $0.element.role == "AXStaticText" && !$0.element.value.isEmpty }
+            var usedLabels = Set<Int>()
+            var result: [(name: String, value: String)] = []
+            for input in clean where input.isInput {
+                var name = input.label
+                if name.isEmpty {
+                    let f = input.frame
+                    let tolerance = max(f.height, 12)
+                    let left = texts.filter { $0.element.frame.maxX <= f.minX + 6 && abs($0.element.frame.midY - f.midY) < tolerance && f.minX - $0.element.frame.maxX < 260 }
+                        .min { f.minX - $0.element.frame.maxX < f.minX - $1.element.frame.maxX }
+                    let above = texts.filter { $0.element.frame.maxY <= f.minY + 4 && f.minY - $0.element.frame.maxY < 30
+                                               && $0.element.frame.minX < f.maxX && $0.element.frame.maxX > f.minX }
+                        .min { f.minY - $0.element.frame.maxY < f.minY - $1.element.frame.maxY }
+                    if let label = left ?? above { name = label.element.value; usedLabels.insert(label.offset) }
+                }
+                name = name.trimmingCharacters(in: CharacterSet(charactersIn: ":").union(.whitespaces))
+                guard !input.value.isEmpty else { continue }
+                result.append((name, input.value))
+            }
+            for (index, text) in texts where !usedLabels.contains(index) { result.append(("", text.value)) }
+            return result
+        }
+
+        /// Order number and iPhone model of one reading, for remembering "order → model" while the Artikel tab is shown.
+        public static func orderAndModel(_ fields: [(name: String, value: String)]) -> (order: String?, model: String?) {
+            let text = fields.map(\.value).joined(separator: "\n")
+            return (orderNumber(fields), iPhoneModel(in: text) ?? modelFromDeviceField(fields))
+        }
+
+        /// Several readings of the screen (now, and the windows of the last seconds): the first one with a repair,
+        /// preferring one that also names the iPhone; a missing model may come from another reading of the same order.
+        public static func best(_ readings: [[(name: String, value: String)]]) -> (fields: [(name: String, value: String)], repair: Repair)? {
+            let found = readings.compactMap { fields in analyze(fields).map { (fields: fields, repair: $0) } }
+            guard var chosen = found.first(where: { $0.repair.model != nil }) ?? found.first else { return nil }
+            if chosen.repair.model == nil {
+                for fields in readings {
+                    if let order = chosen.repair.order, let other = orderNumber(fields), other != order { continue }
+                    let text = fields.map(\.value).joined(separator: "\n")
+                    if let model = iPhoneModel(in: text) ?? modelFromDeviceField(fields) { chosen.repair.model = model; break }
+                }
+            }
+            return chosen
+        }
+
         /// "Modell: 13 Pro" / "Gerät: SE 2020" without the word iPhone.
         static func modelFromDeviceField(_ fields: [(name: String, value: String)]) -> String? {
             let names = ["modell", "model", "gerät", "geraet", "device", "typ", "produkt", "artikel"]
@@ -57,8 +125,16 @@ extension Workshop {
         }
 
         static func orderNumber(_ fields: [(name: String, value: String)]) -> String? {
+            // A label that is exactly "Nummer"/"Auftrag" wins over "Seriennummer" or "Kundennummer".
+            let bare = { (name: String) in name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":.#").union(.whitespaces)) }
             for wanted in orderNames {
-                for field in fields where field.name.lowercased().contains(wanted) {
+                for field in fields where bare(field.name) == wanted || bare(field.name) == wanted + "nummer" || bare(field.name) == wanted + "-nr" {
+                    let value = field.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !value.isEmpty, value.count <= 40, !value.contains("\n"), value.contains(where: \.isNumber) { return value }
+                }
+            }
+            for wanted in orderNames {
+                for field in fields where field.name.lowercased().contains(wanted) && !excludedOrderNames.contains(where: { field.name.lowercased().contains($0) }) {
                     let value = field.value.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !value.isEmpty, value.count <= 40, !value.contains("\n"), value.contains(where: \.isNumber) { return value }
                 }
@@ -117,6 +193,32 @@ public enum RepairWords {
                                       "apple", "iphone", "pro", "max", "plus", "mini", "mit", "und", "the", "was", "gb", "hat", "haben", "erfolgreich"]
     /// Never a display swap: screen protectors and glass for sale.
     static let excluded = ["panzerglas", "schutzglas", "schutzfolie", "displayschutz", "displayfolie", "screenprotector"]
+
+    /// Fields that hold the customer's fault ("Fehlerbeschreibung", FileMaker label "Angaben" …).
+    static let faultFieldNames = ["fehler", "angabe", "problem", "beschreibung", "symptom", "defekt", "schaden", "anliegen", "reklamation"]
+    /// In a fault field these mean the part is fine or only to be checked.
+    static let faultNegations: Set<String> = ["kein", "keine", "keinen", "keiner", "ohne", "ok", "okay", "io", "gut", "intakt", "einwandfrei",
+                                              "geprueft", "getestet", "test", "pruefen", "kv", "kostenvoranschlag", "angebot", "abgelehnt", "storniert"]
+
+    public static func isFaultField(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return faultFieldNames.contains { lower.contains($0) }
+    }
+
+    /// The fault description names the part ("Akku defekt", "Display gesprungen", "Akku hält nicht", "Displaybruch").
+    public static func fault(_ kind: Workshop.PartKind, in value: String) -> Bool {
+        let tokens = words(value.replacingOccurrences(of: #"\bi\.\s*o\.?"#, with: " io ", options: [.regularExpression, .caseInsensitive]))
+        let stems = kind == .battery ? batteryStems : displayStems
+        for (index, token) in tokens.enumerated() {
+            guard !excluded.contains(where: { token.contains($0) }) else { continue }
+            let isPart = stems.contains { close(token, $0) || (token.count > $0.count + 2 && $0.count >= 4 && close(String(token.prefix($0.count)), $0)) }
+            guard isPart, !(token.hasSuffix("test") || token.hasSuffix("check")) else { continue }
+            let around = tokens[max(0, index - 2)..<min(tokens.count, index + 3)]
+            if around.contains(where: { faultNegations.contains($0) }) { continue }
+            return true
+        }
+        return false
+    }
 
     public static func mentions(_ kind: Workshop.PartKind, in value: String) -> Bool {
         let tokens = words(value).filter { !filler.contains($0) && !$0.allSatisfy(\.isNumber) }

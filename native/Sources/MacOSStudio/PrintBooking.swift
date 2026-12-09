@@ -44,6 +44,16 @@ import StudioCore
     private var fileMakerActiveAt: Date?
     private var observer: NSObjectProtocol?
     private let scriptQueue = DispatchQueue(label: "PrintBooking.applescript")
+    /// FileMaker answered Apple events with -10004 (no "fmextscriptaccess"): read the screen instead.
+    @Published private(set) var useScreen = UserDefaults.standard.bool(forKey: "workshopPrintBookingScreen") {
+        didSet { UserDefaults.standard.set(useScreen, forKey: "workshopPrintBookingScreen") }
+    }
+    /// What FileMaker showed in the last seconds – its print window may already be closed when the job shows up.
+    private var snapshots: [(date: Date, fields: [(name: String, value: String)])] = []
+    private var snapshotting = false
+    private var watcher: FileMakerWindowWatcher?
+    /// "order → iPhone model", seen while FileMaker showed it (e.g. on the Artikel tab) – the print may not show it.
+    private var knownModels = UserDefaults.standard.dictionary(forKey: "workshopPrintBookingModels") as? [String: String] ?? [:]
 
     private init() {
         observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
@@ -86,6 +96,23 @@ import StudioCore
     private func poll() async {
         guard enabled, !polling, WorkshopStore.shared.connected, let app = fileMaker else { knownJobs = nil; return }
         polling = true; defer { polling = false }
+        if useScreen, FileMakerScreenReader.trusted {
+            let pid = app.processIdentifier
+            if watcher?.pid != pid {
+                // A new FileMaker window (the print layout) is read at once, before the print script closes it again.
+                watcher = FileMakerWindowWatcher(pid: pid) {
+                    Task { @MainActor in
+                        for delay in [300_000_000, 900_000_000] as [UInt64] {
+                            try? await Task.sleep(nanoseconds: delay)
+                            await PrintBooking.shared.snapshot(pid: pid, force: true)
+                        }
+                    }
+                }
+            }
+            if app.isActive { await snapshot(pid: pid, force: false) }
+        } else {
+            watcher = nil
+        }
         let jobs = await Self.printJobs()
         guard let previous = knownJobs else { knownJobs = jobs; return }   // first look: only remember
         knownJobs = jobs
@@ -94,7 +121,22 @@ import StudioCore
         // Only prints made from FileMaker: it is in front, or was a moment ago (its print window just closed).
         let recent = fileMakerActiveAt.map { Date().timeIntervalSince($0) < 30 } ?? false
         guard app.isActive || recent else { return }
-        await handlePrint(fileMakerID: app.bundleIdentifier ?? "com.filemaker.client.pro12")
+        await handlePrint(fileMakerID: app.bundleIdentifier ?? "com.filemaker.client.pro12", pid: app.processIdentifier)
+    }
+
+    /// Remembers what FileMaker shows now (kept 20 s).
+    func snapshot(pid: pid_t, force: Bool) async {
+        guard force || !snapshotting else { return }
+        snapshotting = true; defer { snapshotting = false }
+        let fields = Workshop.RepairDetector.fields(fromScreen: await FileMakerScreenReader.read(pid: pid))
+        if !fields.isEmpty { snapshots.append((Date(), fields)) }
+        let seen = Workshop.RepairDetector.orderAndModel(fields)
+        if let order = seen.order, let model = seen.model, knownModels[order] != model {
+            knownModels[order] = model
+            if knownModels.count > 1000 { knownModels = Dictionary(uniqueKeysWithValues: Array(knownModels).suffix(800)) }
+            UserDefaults.standard.set(knownModels, forKey: "workshopPrintBookingModels")
+        }
+        snapshots = Array(snapshots.filter { Date().timeIntervalSince($0.date) < 20 }.suffix(8))
     }
 
     /// Job ids of the print queue, including just-finished ones (`lpstat -W all -o`).
@@ -103,14 +145,34 @@ import StudioCore
         return Set(result.output.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
     }
 
-    private func handlePrint(fileMakerID: String) async {
-        let output: String
-        do { output = try await readRecord(fileMakerID) } catch {
-            lastError = error.localizedDescription; return
+    private func handlePrint(fileMakerID: String, pid: pid_t) async {
+        var fields: [(name: String, value: String)] = []
+        if !useScreen {
+            do {
+                fields = Workshop.RepairDetector.fields(fromScriptOutput: try await readRecord(fileMakerID))
+            } catch let error as NSError where error.code == -10004 || error.code == -10003 {
+                useScreen = true   // FileMaker's own security blocks Apple events: from now on read the screen
+            } catch {
+                lastError = error.localizedDescription; return
+            }
+        }
+        var repair: Workshop.Repair?
+        if useScreen {
+            guard FileMakerScreenReader.trusted else {
+                lastError = String(localized: "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen.")
+                return
+            }
+            // The order right now, else what FileMaker showed in the seconds before (print window already closed).
+            let now = Workshop.RepairDetector.fields(fromScreen: await FileMakerScreenReader.read(pid: pid))
+            let candidates = [now] + snapshots.reversed().map(\.fields)
+            let found = Workshop.RepairDetector.best(candidates)
+            fields = found?.fields ?? now
+            repair = found?.repair
+            if repair?.model == nil, let order = repair?.order, let model = knownModels[order] { repair?.model = model }
+        } else {
+            repair = Workshop.RepairDetector.analyze(fields)
         }
         lastError = nil
-        let fields = Workshop.RepairDetector.fields(fromScriptOutput: output)
-        let repair = Workshop.RepairDetector.analyze(fields)
         lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
         guard let repair else { return }
         await book(repair)
@@ -226,6 +288,7 @@ import StudioCore
 struct PrintBookingCard: View {
     @ObservedObject var booking = PrintBooking.shared
     @State private var showRead = false
+    @State private var screenTrusted = FileMakerScreenReader.trusted
     @ObservedObject var store = WorkshopStore.shared
 
     var body: some View {
@@ -249,6 +312,19 @@ struct PrintBookingCard: View {
             }
             if let error = booking.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
+            if booking.useScreen {
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.and.text.magnifyingglass").foregroundStyle(.secondary)
+                    Text(screenTrusted ? "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm."
+                                       : "FileMaker erlaubt keine Skript-Abfrage. Erlaube OS Studio unter „Bedienungshilfen“, den Auftrag vom Bildschirm zu lesen.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if !screenTrusted {
+                        Button("Bedienungshilfen öffnen …") { FileMakerScreenReader.requestPermission() }.controlSize(.small)
+                    }
+                }
+                .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in screenTrusted = FileMakerScreenReader.trusted }
             }
             ForEach(booking.log.prefix(5)) { entry in
                 HStack(spacing: 8) {

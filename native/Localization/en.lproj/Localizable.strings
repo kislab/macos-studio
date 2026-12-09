@@ -1102,3 +1102,7 @@
 "Letzter Druck %@: %@" = "Last print %1$@: %2$@";
 "Nur auf diesem Mac, wird nicht gespeichert." = "Only on this Mac, not saved.";
 "kein Modell" = "no model";
+"Bedienungshilfen öffnen …" = "Open Accessibility …";
+"FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen." = "FileMaker doesn't allow script access. OS Studio therefore needs Accessibility to read the order from the screen.";
+"FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm." = "FileMaker doesn't allow script access – OS Studio reads the order from the screen.";
+"FileMaker erlaubt keine Skript-Abfrage. Erlaube OS Studio unter „Bedienungshilfen“, den Auftrag vom Bildschirm zu lesen." = "FileMaker doesn't allow script access. Allow OS Studio under Accessibility to read the order from the screen.";
