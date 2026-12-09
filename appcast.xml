@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.21.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.1 — Kurze Meldung beim Abbuchen</h3>
-<ul><li><b>Meldung:</b> Beim Abbuchen erscheint oben kurz z. B. „iPhone 13 Akku ausgebucht“ – über allen Fenstern, auch über FileMaker.</li><li><b>Modellerkennung:</b> Steht das Modell allein in einem Feld, wird es jetzt sauber erkannt.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 94.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.1 — Short notice when booking parts</h3>
-<ul><li><b>Notice:</b> When a part is taken from stock, a short notice like &quot;iPhone 13 Akku ausgebucht&quot; appears at the top – above all windows, including FileMaker.</li><li><b>Model detection:</b> A model alone in a field is now recognized cleanly.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 94.</p>]]></description>
-      <sparkle:version>94</sparkle:version>
-      <sparkle:shortVersionString>1.21.1</sparkle:shortVersionString>
+      <title>OS Studio 1.21.2</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.2 — Akku- und Displaytausch besser erkennen</h3>
+<ul><li><b>Erkennung:</b> viele Schreibweisen und Tippfehler („Akku wurde getauscht“, „Akutausch“, „Dispaly getauscht“ …); „kein Akkutausch“ und „Akku defekt“ zählen nicht.</li><li><b>Modell:</b> auch ohne das Wort „iPhone“ (z. B. „13 Pro“).</li><li><b>Nachsehen:</b> Die Werkstatt-Seite zeigt, was beim letzten Druck gelesen und erkannt wurde.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 95.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.2 — Better battery and display detection</h3>
+<ul><li><b>Detection:</b> many spellings and typos (&quot;Akku wurde getauscht&quot;, &quot;Akutausch&quot;, &quot;Dispaly getauscht&quot; …); &quot;kein Akkutausch&quot; and &quot;Akku defekt&quot; don&#x27;t count.</li><li><b>Model:</b> also without the word &quot;iPhone&quot; (e.g. &quot;13 Pro&quot;).</li><li><b>Check:</b> The Workshop page shows what was read and recognized at the last print.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 95.</p>]]></description>
+      <sparkle:version>95</sparkle:version>
+      <sparkle:shortVersionString>1.21.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.21.1/OS-Studio-1.21.1-Universal.zip" sparkle:edSignature="dofDeZTXNb4eK6Ar3f1DG9NO1Unrru6leh9KYtWa86PNgpUjLPGqb+3U22CArKJTOCfxukMO8458ZRT+WdyiAg==" length="9725454" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.21.2/OS-Studio-1.21.2-Universal.zip" sparkle:edSignature="yBTrDn5IbrSwpXrLtdkvuJ/fnpWoSCJLFQeLh4utEb7JeTraIQxBUZDUN0Fxct/av5b5jx2LtpDAF4ARPylIBQ==" length="9774842" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: TJ8eoClR5ym9oghWONKf1H2CeEDwBhXhGzCxThcxpabkkZCYCA/smsOdaEyDI02IZNhRu5D+LEReAEc1PwYMAA==
-length: 2095
+edSignature: 70+iqUvT0ICDnBVBxsA7uBm9XQtAb26l/6KozRJxypM13sao3uDpNrIUtqpMdASagzijgZhqkJnlF5VsaJmKDA==
+length: 2385
 -->
