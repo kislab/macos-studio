@@ -1,0 +1,1 @@
+Neu festgelegte Termine werden jetzt übernommen – im Kalender als „Apple Termin (Neu festgelegt), Name, Produkt“. Nur stornierte Termine werden noch ausgelassen.

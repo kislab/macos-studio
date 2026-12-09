@@ -183,6 +183,7 @@ struct StudioView: View {
     @StateObject private var photos = DevicePhotoStore()
     @StateObject private var monitor = DeviceMonitor.shared
     @ObservedObject private var share = FirmwareShare.shared
+    @ObservedObject private var chromeExtensions = ChromeExtensionStore.shared
     /// Name of the dock symbol under the pointer; nil shows the open page's name.
     @State private var dockHover: String?
     /// Lets the highlighted symbol flow from one page to the next like liquid (macOS 26+).
@@ -298,7 +299,8 @@ struct StudioView: View {
             dockDivider
             dockItem(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
             dockItem(.tweaks, "MacTweaks", "wrench.and.screwdriver")
-            dockItem(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension")
+            dockItem(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension",
+                     badge: chromeExtensions.unseenUpdates.isEmpty ? nil : (String(localized: "Neu"), .orange))
             dockItem(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
             dockDivider
             if let version = updates.availableVersion {

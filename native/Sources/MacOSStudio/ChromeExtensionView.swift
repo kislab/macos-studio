@@ -6,6 +6,7 @@ import StudioCore
 /// Self-made Chrome extensions bundled with the app: put them into a lasting folder, refresh it after updates,
 /// export as ZIP and walk through loading them in Chrome.
 @MainActor final class ChromeExtensionStore: ObservableObject {
+    static let shared = ChromeExtensionStore()
     let extensions: [ChromeExtension]
     @Published private(set) var targets: [String: URL] = [:]
     @Published var message: String?
@@ -30,6 +31,19 @@ import StudioCore
     }
     func target(_ ext: ChromeExtension) -> URL { targets[ext.name] ?? defaultTarget(ext) }
     func installedVersion(_ ext: ChromeExtension) -> String? { _ = revision; return ext.installedVersion(at: target(ext)) }
+    /// Extensions whose folder holds an older version: an OS Studio update brought a new one.
+    var outdated: [ChromeExtension] { _ = revision; return extensions.filter { $0.isNewer(than: target($0)) } }
+
+    /// Versions whose update notice was already looked at ("Neu" disappears after opening the page once).
+    @Published private(set) var seen: [String: String] = UserDefaults.standard.dictionary(forKey: "chromeExtensionUpdateSeen") as? [String: String] ?? [:]
+    /// Updates nobody has looked at yet: these get the "Neu" badge in the dock and on the overview.
+    var unseenUpdates: [ChromeExtension] { outdated.filter { seen[$0.name] != $0.version } }
+    func markUpdatesSeen() {
+        let fresh = unseenUpdates
+        guard !fresh.isEmpty else { return }
+        for ext in fresh { seen[ext.name] = ext.version }
+        UserDefaults.standard.set(seen, forKey: "chromeExtensionUpdateSeen")
+    }
 
     func install(_ ext: ChromeExtension, to url: URL? = nil) {
         let destination = url ?? target(ext)
@@ -113,6 +127,7 @@ struct ChromeExtensionView: View {
             }
             guide
         }
+        .onAppear { store.markUpdatesSeen() }
         .alert("Hinweis", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("OK") { store.message = nil }
         } message: { Text(store.message ?? "") }
@@ -139,6 +154,17 @@ struct ChromeExtensionView: View {
                 } else {
                     StatusBadge(text: String(localized: "Noch nicht angelegt"), color: .secondary)
                 }
+            }
+            if !ext.whatsNew.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(outdated ? String(localized: "Update verfügbar – neu in \(ext.version)") : String(localized: "Neu in \(ext.version)"),
+                          systemImage: outdated ? "sparkles" : "info.circle")
+                        .font(.callout.weight(.semibold)).foregroundStyle(outdated ? .orange : .secondary)
+                    Text(verbatim: ext.whatsNew).font(.callout).foregroundStyle(outdated ? .primary : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background((outdated ? Color.orange : Color.secondary).opacity(outdated ? 0.12 : 0.06), in: RoundedRectangle(cornerRadius: 8))
             }
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(.secondary)

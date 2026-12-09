@@ -558,6 +558,7 @@ final class CoreTests {
         let all = ChromeExtension.all(in: bundled)
         XCTAssertEqual(all.map(\.name), ["Basel Begleitschein", "GSX Termine → Kalender"])
         XCTAssertTrue(all.allSatisfy { !$0.version.isEmpty && FileManager.default.fileExists(atPath: $0.folder.appendingPathComponent("img/icon128.png").path) })
+        XCTAssertTrue(all.first { $0.name == "GSX Termine → Kalender" }?.whatsNew.contains("Neu festgelegt") ?? false)
         let ext = try XCTUnwrap(all.first)
         XCTAssertFalse(ext.version.isEmpty)
         // Fresh install into a missing folder, then the same version is not "newer"

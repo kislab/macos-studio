@@ -16,6 +16,7 @@
     [hidden] { display: none !important; }
     .hint { font-size: 11px; color: #6e6e73; margin-top: 8px; }
     .ok { color: #1a7f37; } .warn { color: #b25e00; }
+    .appt .tag { margin-left: auto; font-size: 11px; font-weight: 600; color: #b25e00; background: #fff4e5; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -24,7 +25,7 @@
   <div id="list"></div>
   <button id="save" disabled>In Kalender speichern</button>
   <button id="open" hidden>Im Kalender öffnen</button>
-  <div class="hint">Stornierte und neu festgelegte Termine werden ausgelassen. Der Apple Kalender öffnet sich danach automatisch; die Datei verschwindet nach 2 Minuten wieder aus den Downloads.</div>
+  <div class="hint">Stornierte Termine werden ausgelassen. Neu festgelegte kommen als „Apple Termin (Neu festgelegt)“ in den Kalender. Der Apple Kalender öffnet sich danach automatisch; die Datei verschwindet nach 2 Minuten wieder aus den Downloads.</div>
 
   <script src="ics.js"></script>
   <script src="gsx-appointments.js"></script>

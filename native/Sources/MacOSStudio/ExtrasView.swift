@@ -25,7 +25,7 @@ struct ExtrasView: View {
     /// 0: iPhone & iPad, 1: Mac (USB-C), 2: MacTweaks, 3: Chrome-Erweiterungen – chosen in the sidebar.
     @Binding var tab: Int
     @StateObject private var state = ExtrasState()
-    @StateObject private var chromeExtensions = ChromeExtensionStore()
+    @ObservedObject private var chromeExtensions = ChromeExtensionStore.shared
 
     private var title: String {
         switch tab {

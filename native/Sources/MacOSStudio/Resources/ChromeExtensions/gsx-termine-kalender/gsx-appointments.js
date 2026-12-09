@@ -1,3 +1,10 @@
+// Stornierte Termine gehören nicht in den Kalender. Neu festgelegte (verschobene) schon – mit eigenem Titel:
+// „Apple Termin (Neu festgelegt), Max Mustermann, iPhone“ statt „Apple Termin, Max Mustermann, iPhone“.
+const isCancelled = (a) => /storniert|cancel/i.test(a.status || '');
+const isRescheduled = (a) => /neu\s*festgelegt|reschedul/i.test(a.status || '');
+const eventTitle = (a) => [isRescheduled(a) ? 'Apple Termin (Neu festgelegt)' : 'Apple Termin',
+  [a.firstName, a.lastName].filter(Boolean).join(' '), a.product].filter(Boolean).join(', ');
+
 // Wird per chrome.scripting in die GSX-Terminliste injiziert (Termine › Heute).
 // Liest jede Zeile anhand der Spaltenüberschriften aus und gibt eine Liste zurück:
 // [{ id, firstName, lastName, start (ISO), status, product, serial }]

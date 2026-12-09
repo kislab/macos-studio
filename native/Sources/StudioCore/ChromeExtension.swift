@@ -8,6 +8,8 @@ public struct ChromeExtension: Equatable, Sendable {
     public let name: String
     public let version: String
     public let summary: String
+    /// What changed in this version (the extension's NEU.txt), empty if there is none.
+    public let whatsNew: String
 
     public init?(folder: URL) {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
@@ -17,6 +19,8 @@ public struct ChromeExtension: Equatable, Sendable {
         self.name = name
         self.version = version
         self.summary = json["description"] as? String ?? ""
+        self.whatsNew = ((try? String(contentsOf: folder.appendingPathComponent("NEU.txt"), encoding: .utf8)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// All extensions in `directory` (one subfolder each), sorted by name.

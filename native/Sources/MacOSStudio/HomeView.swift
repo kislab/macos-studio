@@ -13,6 +13,7 @@ enum Destination: Hashable {
 /// "Übersicht": this Mac, the connected iPhone/iPad, USB sticks and the running task at a glance, plus quick actions.
 struct HomeView: View {
     @ObservedObject var model: StudioModel
+    @ObservedObject private var chromeExtensions = ChromeExtensionStore.shared
     @ObservedObject var updates: AppUpdates
     @ObservedObject var monitor: DeviceMonitor
     let open: (Destination) -> Void
@@ -48,7 +49,13 @@ struct HomeView: View {
                     action("arrow.down.circle", String(localized: "macOS laden"), recommendedText, .download)
                     action("bolt.fill", String(localized: "iPhone oder iPad flashen"), deviceActionText, .device)
                     action("wrench.and.screwdriver", "MacTweaks", String(localized: "Spotlight reparieren, Time-Machine-Backups löschen"), .tweaks)
-                    action("puzzlepiece.extension", String(localized: "Chrome-Erweiterungen"), String(localized: "Basel Begleitschein, GSX Termine → Kalender"), .chrome)
+                    if let ext = chromeExtensions.outdated.first {
+                        action("puzzlepiece.extension", String(localized: "Chrome-Erweiterungen"),
+                               String(localized: "Update verfügbar: \(ext.name) \(ext.version)"), .chrome,
+                               highlight: !chromeExtensions.unseenUpdates.isEmpty)
+                    } else {
+                        action("puzzlepiece.extension", String(localized: "Chrome-Erweiterungen"), String(localized: "Basel Begleitschein, GSX Termine → Kalender"), .chrome)
+                    }
                     action("laptopcomputer", String(localized: "Mac suchen"), String(localized: "Passende Installer für einen anderen Mac"), .findMac)
                 }
                 versionCard
@@ -140,16 +147,17 @@ struct HomeView: View {
         return String(localized: "Neueste Firmware laden und installieren")
     }
 
-    private func action(_ symbol: String, _ title: String, _ detail: String, _ target: Destination) -> some View {
+    private func action(_ symbol: String, _ title: String, _ detail: String, _ target: Destination, highlight: Bool = false) -> some View {
         Button { open(target) } label: {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.accentColor)
                     .frame(width: 38, height: 38).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(.callout).foregroundStyle(highlight ? Color.orange : .secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
+                if highlight { StatusBadge(text: String(localized: "Neu"), color: .orange) }
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)

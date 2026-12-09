@@ -975,3 +975,9 @@
 "Installer übernehmen" = "Taking over installer";
 "Wird an „%@“ übertragen" = "Being sent to “%@”";
 "einen anderen Mac" = "another Mac";
+
+/* 1.19.3 */
+"Neu" = "New";
+"Neu in %@" = "New in %@";
+"Update verfügbar – neu in %@" = "Update available – new in %@";
+"Update verfügbar: %@ %@" = "Update available: %1$@ %2$@";

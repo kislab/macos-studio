@@ -1,3 +1,9 @@
+Version 1.19.3
+
+• Chrome-Erweiterung „GSX Termine → Kalender“ 1.3.0: Neu festgelegte Termine kommen jetzt mit in den Kalender – als „Apple Termin (Neu festgelegt), Name, Produkt“, sonst genau wie die anderen Termine. In der Notiz steht zusätzlich „Status: Neu festgelegt“, im Popup ein Schild „Neu festgelegt“. Stornierte Termine werden weiter ausgelassen.
+
+• Erweiterungs-Updates sichtbar: Bringt OS Studio eine neue Version einer Chrome-Erweiterung mit, zeigen Dock und Übersicht bei „Chrome-Erweiterungen“ „Neu“ – das verschwindet, sobald die Seite einmal geöffnet wurde. Die Karte der Erweiterung zeigt, was neu ist. Danach „Ordner aktualisieren“ klicken und in Chrome unter chrome://extensions auf ↻ (Neu laden).
+
 Version 1.19.2
 
 • Sehen, wer gerade etwas holt: Übernimmt ein anderer Mac einen Installer, steht auf dem gebenden Mac unter „Installer lokal“ bei diesem Installer „Wird an „…“ übertragen“ mit Fortschrittsbalken.
