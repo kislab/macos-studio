@@ -155,8 +155,13 @@ public enum Workshop {
     // MARK: Helpers
 
     static func sameModel(_ a: String, _ b: String) -> Bool {
-        let key = { (s: String) in s.lowercased().filter { !$0.isWhitespace } }
-        return !a.trimmed.isEmpty && key(a) == key(b)
+        // "iPhone 13 Pro" = "13 Pro" = "Apple iPhone13 pro" = "iPhone 13 Pro (A2638)"
+        let key = { (s: String) -> String in
+            var t = s.lowercased().replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression)
+            for word in ["apple", "iphone"] { t = t.replacingOccurrences(of: word, with: "") }
+            return t.filter { $0.isLetter || $0.isNumber }
+        }
+        return !key(a).isEmpty && key(a) == key(b)
     }
     private static func formatter() -> DateFormatter {
         let f = DateFormatter()

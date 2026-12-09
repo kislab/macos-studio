@@ -23,12 +23,12 @@ extension Workshop {
         public static func analyze(_ fields: [(name: String, value: String)]) -> Repair? {
             let text = fields.map(\.value).joined(separator: "\n")
             var kinds: [PartKind] = []
-            if matches(battery, in: text) { kinds.append(.battery) }
-            if matches(display, in: text) { kinds.append(.display) }
+            if matches(battery, in: text) || fields.contains(where: { RepairWords.mentions(.battery, in: $0.value) }) { kinds.append(.battery) }
+            if matches(display, in: text) || fields.contains(where: { RepairWords.mentions(.display, in: $0.value) }) { kinds.append(.display) }
             guard !kinds.isEmpty else { return nil }
             let order = orderNumber(fields)
             let key = order.map { "order:" + $0 } ?? "fields:" + fingerprint(fields.map(\.value))
-            return Repair(kinds: kinds, model: iPhoneModel(in: text), order: order, key: key)
+            return Repair(kinds: kinds, model: iPhoneModel(in: text) ?? modelFromDeviceField(fields), order: order, key: key)
         }
 
         /// First iPhone model mentioned, tidied ("iphone13pro max" → "iPhone 13 Pro Max").
@@ -45,6 +45,15 @@ extension Workshop {
                 }
             }
             return (["iPhone"] + words).joined(separator: " ")
+        }
+
+        /// "Modell: 13 Pro" / "Gerät: SE 2020" without the word iPhone.
+        static func modelFromDeviceField(_ fields: [(name: String, value: String)]) -> String? {
+            let names = ["modell", "model", "gerät", "geraet", "device", "typ", "produkt", "artikel"]
+            for field in fields where names.contains(where: { field.name.lowercased().contains($0) }) {
+                if let found = iPhoneModel(in: "iPhone " + field.value.trimmingCharacters(in: .whitespacesAndNewlines)) { return found }
+            }
+            return nil
         }
 
         static func orderNumber(_ fields: [(name: String, value: String)]) -> String? {
@@ -88,5 +97,90 @@ extension Workshop {
                 return parts.count >= 2 ? (parts[0], parts.dropFirst().joined(separator: "\u{1F}")) : ("", parts[0])
             }
         }
+    }
+}
+
+/// Tolerant wording for "the battery/display was replaced": compounds and separate words in either order
+/// ("Akkutausch", "Akku getauscht", "neuer Akku", "Battery replacement", "Displayreparatur"), typos
+/// ("Akutausch", "Akkutasch", "Dispaly-Wechsel"), and no booking when negated ("kein Akkutausch").
+public enum RepairWords {
+    static let batteryStems = ["akku", "akkus", "accu", "batterie", "batterien", "battery", "batt", "akkumulator"]
+    static let displayStems = ["display", "displays", "bildschirm", "screen", "lcd", "oled", "touchscreen", "displayeinheit", "displayglas", "frontglas", "displaymodul"]
+    static let actions = ["tausch", "tauschen", "getauscht", "austausch", "austauschen", "ausgetauscht", "wechsel", "wechseln", "gewechselt",
+                          "auswechseln", "ausgewechselt", "ersatz", "ersetzen", "ersetzt", "erneuern", "erneuert", "erneuerung", "neu", "neuer",
+                          "neues", "neue", "neuen", "einbau", "einbauen", "eingebaut", "reparatur", "repariert", "replacement", "replace",
+                          "replaced", "swap", "swapped", "new", "service"]
+    static let negations: Set<String> = ["kein", "keine", "keinen", "keiner", "nicht", "ohne", "abgelehnt", "storniert", "verzichtet", "no", "not", "kv", "kostenvoranschlag", "angebot"]
+    /// Skipped between part and action word ("Akku wurde getauscht", "Akku iPhone 13 original getauscht").
+    static let filler: Set<String> = ["wurde", "wurden", "wird", "ist", "sind", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen",
+                                      "einem", "inkl", "inklusive", "komplett", "kompletter", "original", "originaler", "originales", "orig",
+                                      "apple", "iphone", "pro", "max", "plus", "mini", "mit", "und", "the", "was", "gb", "hat", "haben", "erfolgreich"]
+    /// Never a display swap: screen protectors and glass for sale.
+    static let excluded = ["panzerglas", "schutzglas", "schutzfolie", "displayschutz", "displayfolie", "screenprotector"]
+
+    public static func mentions(_ kind: Workshop.PartKind, in value: String) -> Bool {
+        let tokens = words(value).filter { !filler.contains($0) && !$0.allSatisfy(\.isNumber) }
+        guard !tokens.isEmpty else { return false }
+        let stems = kind == .battery ? batteryStems : displayStems
+        // A field that is only the part ("Akku", "Display") – e.g. a "Reparaturart" choice.
+        if tokens.count == 1, stems.contains(where: { close(tokens[0], $0) }) { return true }
+        for start in tokens.indices {
+            for length in 1...3 where start + length <= tokens.count {
+                let piece = tokens[start..<start + length].joined()
+                guard piece.count >= 6, piece.count <= 30, !excluded.contains(where: { piece.contains($0) }) else { continue }
+                guard isRepair(piece, stems: stems) else { continue }
+                let around = tokens[max(0, start - 2)..<min(tokens.count, start + length + 2)]
+                if around.contains(where: { negations.contains($0) }) { continue }
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The piece splits into part word + action word (either order), each allowing small typos.
+    static func isRepair(_ piece: String, stems: [String]) -> Bool {
+        let chars = Array(piece)
+        for cut in 3..<(chars.count - 2) {
+            let head = String(chars[..<cut]), tail = String(chars[cut...])
+            if stems.contains(where: { close(head, $0) }) && actions.contains(where: { close(tail, $0) }) { return true }
+            if actions.contains(where: { close(head, $0) }) && stems.contains(where: { close(tail, $0) }) { return true }
+        }
+        return false
+    }
+
+    /// Lower-case words, umlauts spelled out, letters and digits only.
+    static func words(_ text: String) -> [String] {
+        var t = text.lowercased()
+        for (a, b) in [("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")] { t = t.replacingOccurrences(of: a, with: b) }
+        return t.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)
+    }
+
+    /// Same word up to small typos: none for ≤3 letters, one for 4–6, two from 7 (swapped letters count as one).
+    static func close(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let allowed = b.count <= 3 ? 0 : b.count <= 6 ? 1 : 2
+        guard allowed > 0, abs(a.count - b.count) <= allowed else { return false }
+        return distance(Array(a), Array(b), limit: allowed) <= allowed
+    }
+
+    /// Damerau–Levenshtein (optimal string alignment), stops early above `limit`.
+    static func distance(_ a: [Character], _ b: [Character], limit: Int) -> Int {
+        let n = a.count, m = b.count
+        var prev2 = [Int](repeating: 0, count: m + 1)
+        var prev = Array(0...m)
+        var cur = [Int](repeating: 0, count: m + 1)
+        for i in 1...max(n, 1) where n > 0 {
+            cur[0] = i
+            var rowMin = cur[0]
+            for j in 1...max(m, 1) where m > 0 {
+                let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { cur[j] = min(cur[j], prev2[j - 2] + 1) }
+                rowMin = min(rowMin, cur[j])
+            }
+            if rowMin > limit { return limit + 1 }
+            (prev2, prev, cur) = (prev, cur, prev2)
+        }
+        return n == 0 ? m : m == 0 ? n : prev[m]
     }
 }

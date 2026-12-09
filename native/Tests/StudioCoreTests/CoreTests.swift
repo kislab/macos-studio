@@ -1190,6 +1190,29 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 16e"), "iPhone 16 E")
         XCTAssertEqual(R.iPhoneModel(in: "Model: iPhone 15 Pro, Farbe"), "iPhone 15 Pro")
         XCTAssertEqual(R.iPhoneModel(in: "24-2005\niPhone 14\nDisplaytausch"), "iPhone 14")
+        // Many ways to write it, typos included
+        let W = RepairWords.self
+        for yes in ["Akkutausch", "Akku-Tausch", "Akku tausch", "Akku getauscht", "Akku wurde getauscht", "Akkuwechsel", "Akku gewechselt",
+                    "neuer Akku", "Akku neu", "Akku erneuert", "Akkuersatz", "Batterietausch", "Batterie gewechselt", "Battery replacement",
+                    "Akutausch", "Akkutasch", "Akkutauch", "Akkkutausch", "Akku tauschen", "Akkku getauscht", "Akkuaustausch", "Akku ausgetauscht",
+                    "Akku eingebaut", "Akkureparatur", "AKKUTAUSCH!", "akku-wechsel", "Akku", "Austausch Akku", "Batteriewechsel", "Batt. Tausch"] {
+            precondition(W.mentions(.battery, in: yes), "battery should match: \(yes)")
+        }
+        for no in ["Akku geprüft", "Akku defekt", "Akkuzustand 81 %", "kein Akkutausch", "Akkutausch abgelehnt", "Akku: nicht getauscht",
+                   "Displaytausch", "Diagnose", "Akkutest", "KV Akkutausch"] {
+            precondition(!W.mentions(.battery, in: no), "battery should not match: \(no)")
+        }
+        for yes in ["Displaytausch", "Display-Tausch", "Display getauscht", "Dispaly Tausch", "Diplaytausch", "Dsiplaywechsel", "neues Display",
+                    "Display erneuert", "Displayreparatur", "Bildschirm getauscht", "Bildschirmtausch", "Screen replacement", "Display", "LCD Tausch", "Displaytasch"] {
+            precondition(W.mentions(.display, in: yes), "display should match: \(yes)")
+        }
+        for no in ["Panzerglas neu", "Display gesprungen", "Displayschutzfolie gewechselt", "kein Displaytausch", "Akkutausch"] {
+            precondition(!W.mentions(.display, in: no), "display should not match: \(no)")
+        }
+        let both2 = try XCTUnwrap(R.analyze([("Fehlerbeschreibung", "Akku defekt, hält nicht"), ("Leistung", "Dispaly getauscht"), ("Modell", "13 Pro")]))
+        XCTAssertEqual(both2.kinds, [.display]); XCTAssertEqual(both2.model, "iPhone 13 Pro")
+        XCTAssertTrue(Workshop.Part(model: "13 Pro").fits("iPhone 13 Pro")); XCTAssertTrue(Workshop.Part(model: "iPhone 13 Pro (A2638)").fits("Apple iPhone13 Pro"))
+        XCTAssertFalse(Workshop.Part(model: "iPhone 13").fits("iPhone 13 Pro"))
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 8\nPlus-Kunde"), "iPhone 8")
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 12 mini\n"), "iPhone 12 Mini")
         let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),

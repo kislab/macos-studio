@@ -1094,3 +1094,11 @@
 "unbekanntes Modell" = "unknown model";
 
 "%@ %@ ausgebucht" = "%1$@ %2$@ taken from stock";
+"%lld Felder gelesen – kein Akku- oder Displaytausch erkannt." = "Read %lld fields – no battery or display replacement found.";
+"Erkannt: %@" = "Found: %@";
+"FileMaker hat keine Felder geliefert." = "FileMaker returned no fields.";
+"Gelesen beim letzten Druck" = "Read at the Last Print";
+"Gelesene Felder …" = "Fields Read …";
+"Letzter Druck %@: %@" = "Last print %1$@: %2$@";
+"Nur auf diesem Mac, wird nicht gespeichert." = "Only on this Mac, not saved.";
+"kein Modell" = "no model";

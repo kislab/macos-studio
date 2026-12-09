@@ -1,3 +1,11 @@
+Version 1.21.2
+
+• Akku- und Displaytausch werden viel besser erkannt: zusammen oder getrennt geschrieben, in beliebiger Reihenfolge und mit Tippfehlern – z. B. „Akkutausch“, „Akku wurde getauscht“, „neuer Akku“, „Batteriewechsel“, „Battery replacement“, „Akutausch“, „Akkutasch“, „Dispaly getauscht“, „Bildschirmtausch“, „Displayreparatur“. Nicht gezählt werden „kein Akkutausch“, „Akku defekt“, „Akku geprüft“ oder Panzerglas.
+
+• Modell auch ohne „iPhone“: Steht im Feld „Modell“ oder „Gerät“ nur „13 Pro“, wird es erkannt. Teile im Lager passen auch, wenn sie als „13 Pro“ oder „iPhone 13 Pro (A2638)“ eingetragen sind.
+
+• Nachsehen, was gelesen wurde: Unter Werkstatt → iPhone-Teile steht beim letzten Druck, was erkannt wurde; „Gelesene Felder …“ zeigt alle Felder aus FileMaker (nur auf diesem Mac, wird nicht gespeichert).
+
 Version 1.21.1
 
 • Kurze Meldung beim Abbuchen: Bucht OS Studio beim Drucken aus FileMaker ein Teil ab, erscheint oben auf dem Bildschirm für ein paar Sekunden z. B. „iPhone 13 Akku ausgebucht“ mit Auftragsnummer und Restbestand – über allen Fenstern, auch über FileMaker, mit kurzem Ton. Konnte nichts abgebucht werden, steht dort in Orange warum.

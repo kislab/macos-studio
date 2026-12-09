@@ -33,6 +33,9 @@ import StudioCore
     }()
     /// Last problem reading FileMaker (e.g. permission denied), shown on the Werkstatt page.
     @Published private(set) var lastError: String?
+    /// What the last FileMaker print looked like to OS Studio (only kept in memory, for "Was wurde gelesen?").
+    struct LastRead { var date = Date(); var fields: [(name: String, value: String)]; var summary: String }
+    @Published private(set) var lastRead: LastRead?
 
     private var booked = Set(UserDefaults.standard.stringArray(forKey: PrintBooking.keysKey) ?? [])
     private var bookedOrder = UserDefaults.standard.stringArray(forKey: PrintBooking.keysKey) ?? []
@@ -57,7 +60,10 @@ import StudioCore
            let sample = ProcessInfo.processInfo.environment["OSSTUDIO_PRINT_SAMPLE"] {
             Task {
                 for _ in 0..<40 where WorkshopStore.shared.parts.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
-                if let repair = Workshop.RepairDetector.analyze(Workshop.RepairDetector.fields(fromScriptOutput: sample)) { await book(repair) }
+                let fields = Workshop.RepairDetector.fields(fromScriptOutput: sample)
+                let repair = Workshop.RepairDetector.analyze(fields)
+                lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
+                if let repair { await book(repair) }
             }
         }
     }
@@ -104,8 +110,18 @@ import StudioCore
         }
         lastError = nil
         let fields = Workshop.RepairDetector.fields(fromScriptOutput: output)
-        guard let repair = Workshop.RepairDetector.analyze(fields) else { return }
+        let repair = Workshop.RepairDetector.analyze(fields)
+        lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
+        guard let repair else { return }
         await book(repair)
+    }
+
+    static func summary(_ repair: Workshop.Repair?, fieldCount: Int) -> String {
+        guard fieldCount > 0 else { return String(localized: "FileMaker hat keine Felder geliefert.") }
+        guard let repair else { return String(localized: "\(fieldCount) Felder gelesen – kein Akku- oder Displaytausch erkannt.") }
+        let kinds = repair.kinds.map { $0 == .battery ? String(localized: "Akku") : String(localized: "Display") }.joined(separator: " + ")
+        return [String(localized: "Erkannt: \(kinds)"), repair.model ?? String(localized: "kein Modell"), repair.order.map { String(localized: "Auftrag \($0)") }]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     func book(_ repair: Workshop.Repair) async {
@@ -209,6 +225,7 @@ import StudioCore
 /// Werkstatt page, parts tab: switch and the last bookings with Undo.
 struct PrintBookingCard: View {
     @ObservedObject var booking = PrintBooking.shared
+    @State private var showRead = false
     @ObservedObject var store = WorkshopStore.shared
 
     var body: some View {
@@ -220,6 +237,16 @@ struct PrintBookingCard: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }.toggleStyle(.switch)
+            if let read = booking.lastRead {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text.magnifyingglass").foregroundStyle(.secondary)
+                    Text(verbatim: String(localized: "Letzter Druck \(read.date.formatted(date: .omitted, time: .shortened)): \(read.summary)"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Gelesene Felder …") { showRead = true }.buttonStyle(.link).font(.caption)
+                        .popover(isPresented: $showRead) { ReadFieldsView(read: read) }
+                }
+            }
             if let error = booking.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
@@ -298,5 +325,28 @@ struct PrintBookingCard: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)))
             .padding(10)
         }
+    }
+}
+
+/// The fields OS Studio read from FileMaker at the last print – to see why something was (not) recognized.
+private struct ReadFieldsView: View {
+    let read: PrintBooking.LastRead
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Gelesen beim letzten Druck").font(.headline)
+            Text(verbatim: read.summary).font(.callout)
+            ScrollView {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+                    ForEach(Array(read.fields.enumerated()), id: \.offset) { _, field in
+                        GridRow {
+                            Text(verbatim: field.name.isEmpty ? "–" : field.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(verbatim: field.value).font(.caption).textSelection(.enabled).lineLimit(4)
+                        }
+                    }
+                }
+            }.frame(maxHeight: 360)
+            Text("Nur auf diesem Mac, wird nicht gespeichert.").font(.caption2).foregroundStyle(.tertiary)
+        }
+        .padding(14).frame(width: 460)
     }
 }
