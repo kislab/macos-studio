@@ -1,3 +1,11 @@
+Version 1.21.4
+
+• Bedienungshilfen gleich beim Start: Ist FileMaker auf dem Mac, fragt OS Studio beim Öffnen direkt nach der Freigabe „Bedienungshilfen“ (macOS-Dialog → „Systemeinstellungen öffnen“ → OS Studio einschalten). OS Studio steht damit auch sofort in der Liste.
+
+• Werkstatt-Seite: Fehlt die Freigabe, steht der Hinweis mit „Bedienungshilfen öffnen …“ jetzt immer da – nicht erst nach dem ersten Druck.
+
+• Steht OS Studio nach einem Update schon auf „an“, wirkt aber nicht: einmal aus- und wieder einschalten.
+
 Version 1.21.3
 
 • Abbuchen auch ohne FileMaker-Skriptrechte: Lässt FileMaker keine Abfrage per Skript zu (Fehler -10004, fehlendes Zugriffsrecht „fmextscriptaccess“), liest OS Studio den Auftrag über die macOS-Bedienungshilfen direkt vom Bildschirm. Einmal erlauben: Werkstatt → „Bedienungshilfen öffnen …“. Auch das kurz aufgehende Druckfenster wird sofort gelesen.

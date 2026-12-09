@@ -7,10 +7,24 @@ import StudioCore
 enum FileMakerScreenReader {
     static var trusted: Bool { AXIsProcessTrusted() }
 
+    /// The macOS dialog "OS Studio möchte … Bedienungshilfen" – it also puts OS Studio into the list in System Settings.
+    @discardableResult static func prompt() -> Bool {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// Is FileMaker on this Mac (running or installed)?
+    static var fileMakerInstalled: Bool {
+        if NSWorkspace.shared.runningApplications.contains(where: { PrintBooking.isFileMaker($0) }) { return true }
+        for id in ["com.filemaker.client.pro12", "com.filemaker.client.advanced12", "com.filemaker.client.pro", "com.filemaker.client.advanced"]
+        where NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil { return true }
+        let apps = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
+        return apps.contains { $0.lowercased().hasPrefix("filemaker") }
+    }
+
     /// Shows the system prompt and opens the Accessibility list in System Settings.
     static func requestPermission() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        prompt()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }

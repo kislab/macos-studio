@@ -1105,4 +1105,4 @@
 "Bedienungshilfen öffnen …" = "Open Accessibility …";
 "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen." = "FileMaker doesn't allow script access. OS Studio therefore needs Accessibility to read the order from the screen.";
 "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm." = "FileMaker doesn't allow script access – OS Studio reads the order from the screen.";
-"FileMaker erlaubt keine Skript-Abfrage. Erlaube OS Studio unter „Bedienungshilfen“, den Auftrag vom Bildschirm zu lesen." = "FileMaker doesn't allow script access. Allow OS Studio under Accessibility to read the order from the screen.";
+"Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht es nach einem Update schon an, einmal aus- und wieder einschalten." = "To let OS Studio read the FileMaker order, turn on Accessibility for OS Studio. If it is already on after an update, turn it off and on once.";

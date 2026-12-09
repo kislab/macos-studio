@@ -65,6 +65,13 @@ import StudioCore
     /// Called at launch: polls the print queue every 2 s while switched on.
     func start() {
         restart()
+        // On a shop Mac with FileMaker: ask right away for Accessibility, so reading the order works at the first print.
+        if enabled, ProcessInfo.processInfo.environment["OSSTUDIO_WORKSHOP_EPHEMERAL"] != "1" {
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if !FileMakerScreenReader.trusted, FileMakerScreenReader.fileMakerInstalled { FileMakerScreenReader.prompt() }
+            }
+        }
         // Test copies only: replay a printed order ("name␟value␞…") once the workshop data is loaded.
         if ProcessInfo.processInfo.environment["OSSTUDIO_WORKSHOP_EPHEMERAL"] == "1",
            let sample = ProcessInfo.processInfo.environment["OSSTUDIO_PRINT_SAMPLE"] {
@@ -96,7 +103,7 @@ import StudioCore
     private func poll() async {
         guard enabled, !polling, WorkshopStore.shared.connected, let app = fileMaker else { knownJobs = nil; return }
         polling = true; defer { polling = false }
-        if useScreen, FileMakerScreenReader.trusted {
+        if FileMakerScreenReader.trusted {   // also before the first print, so the order is already known when FileMaker refuses scripts
             let pid = app.processIdentifier
             if watcher?.pid != pid {
                 // A new FileMaker window (the print layout) is read at once, before the print script closes it again.
@@ -289,6 +296,7 @@ struct PrintBookingCard: View {
     @ObservedObject var booking = PrintBooking.shared
     @State private var showRead = false
     @State private var screenTrusted = FileMakerScreenReader.trusted
+    @State private var fileMakerInstalled = FileMakerScreenReader.fileMakerInstalled
     @ObservedObject var store = WorkshopStore.shared
 
     var body: some View {
@@ -313,11 +321,11 @@ struct PrintBookingCard: View {
             if let error = booking.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
-            if booking.useScreen {
+            if booking.useScreen || (!screenTrusted && fileMakerInstalled) {
                 HStack(spacing: 6) {
                     Image(systemName: "rectangle.and.text.magnifyingglass").foregroundStyle(.secondary)
                     Text(screenTrusted ? "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm."
-                                       : "FileMaker erlaubt keine Skript-Abfrage. Erlaube OS Studio unter „Bedienungshilfen“, den Auftrag vom Bildschirm zu lesen.")
+                                       : "Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht es nach einem Update schon an, einmal aus- und wieder einschalten.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if !screenTrusted {
