@@ -7,22 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.19.3</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.3 — GSX-Kalender: neu festgelegte Termine</h3>
-<ul><li><b>GSX Termine → Kalender 1.3.0:</b> Neu festgelegte Termine kommen in den Kalender – als „Apple Termin (Neu festgelegt), Name, Produkt“. Stornierte bleiben draußen.</li><li><b>Updates sichtbar:</b> Dock und Übersicht zeigen „Neu“, bis die Seite einmal geöffnet wurde; die Karte der Erweiterung zeigt, was neu ist.</li></ul>
-<p>Danach in OS Studio „Ordner aktualisieren“ klicken und in Chrome unter chrome://extensions auf ↻ (Neu laden).</p>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 88.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.3 — GSX calendar: rescheduled appointments</h3>
-<ul><li><b>GSX Termine → Kalender 1.3.0:</b> Rescheduled appointments now go into the calendar – as &quot;Apple Termin (Neu festgelegt), name, product&quot;. Cancelled ones stay out.</li><li><b>Updates visible:</b> The dock and overview show &quot;New&quot; until the page has been opened once; the extension&#x27;s card shows what&#x27;s new.</li></ul>
-<p>Then click &quot;Update folder&quot; in OS Studio and reload (↻) the extension in Chrome under chrome://extensions.</p>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 88.</p>]]></description>
-      <sparkle:version>88</sparkle:version>
-      <sparkle:shortVersionString>1.19.3</sparkle:shortVersionString>
+      <title>OS Studio 1.20.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.0 — Werkstatt: Teile, Leihgeräte und Team-Notizen</h3>
+<p>Neue Seite <b>Werkstatt</b> im Dock – die Daten liegen auf eurem eigenen Server (PocketBase), getrennt pro Standort:</p>
+<ul><li><b>iPhone-Teile:</b> Displays und Akkus mit − und + zählen, mit Seriennummern, Warnung „knapp“ und Anzeige passend zum angeschlossenen iPhone.</li><li><b>Leihgeräte:</b> wer, seit wann, bis wann; überfällige rot. Leihvertrag als PDF oder Foto anhängen.</li><li><b>Team-Notizen:</b> was bei welchem Modell oder Fehlercode geholfen hat.</li></ul>
+<p>Jeder Standort meldet sich mit seinem eigenen Konto an und sieht nur seine eigenen Daten. Das Passwort wird nicht gespeichert.</p>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 89.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.0 — Workshop: parts, loaners and team notes</h3>
+<p>New <b>Workshop</b> page in the dock – the data lives on your own server (PocketBase), separated per location:</p>
+<ul><li><b>iPhone parts:</b> count displays and batteries with − and +, with serial numbers, a &quot;low&quot; warning and a summary for the connected iPhone.</li><li><b>Loaners:</b> who, since when, until when; overdue ones in red. Attach the loan agreement as a PDF or photo.</li><li><b>Team notes:</b> what helped for which model or error code.</li></ul>
+<p>Each location signs in with its own account and only sees its own data. The password isn&#x27;t stored.</p>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 89.</p>]]></description>
+      <sparkle:version>89</sparkle:version>
+      <sparkle:shortVersionString>1.20.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.19.3/OS-Studio-1.19.3-Universal.zip" sparkle:edSignature="B/oT8LoC8wbsh7fZSM6lyFQgRRL7QC7HEjg7q3V9SY0881V4mwIGBbjoJTYG6YdF5uP9usKBgQOwKnwJQ+JrDA==" length="8964631" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.20.0/OS-Studio-1.20.0-Universal.zip" sparkle:edSignature="yl0h0N/lgbtHxnshwKs7fvhq5W5fLZLlw+iXcSZvu9zz7kvuJDtjgsXhF4VFKBjxu/uUSYlXZKgvDWGaWOQ7BA==" length="9562412" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ByvAt7HS8qW6WQ9wW3zq3P1WeqGIFynsbnetjFnwR9MFII16+unVaRh2lmtIFpwlY9xmsYGwbPAlawe0IvzODQ==
-length: 2540
+edSignature: xA0G7madNSRwSPxJWozeeiIZPLsRNt4cMpYCbfs35XpZfRW7TndTkkb6BT7I//xndCXA1xAGQH98kOnTxJQGDg==
+length: 2811
 -->
