@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UserNotifications
 import StudioCore
 
 /// "Beim Drucken aus FileMaker abbuchen": when FileMaker prints a repair order, read the current record
@@ -149,23 +148,16 @@ import StudioCore
     private func add(_ entry: Entry) { log.insert(entry, at: 0); log = Array(log.prefix(50)); save() }
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(log), forKey: Self.logKey) }
 
+    /// Short notice over everything (also over FileMaker), e.g. "iPhone 13 Akku ausgebucht"; fades after a few seconds.
     private func notify(_ entry: Entry) {
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-        let content = UNMutableNotificationContent()
+        let part = entry.kind == .battery ? String(localized: "Akku") : String(localized: "Display")
         if let problem = entry.problem {
-            content.title = String(localized: "\(entry.label): \(problem)")
+            BookingHUD.show(title: "\(entry.model) \(part)", detail: problem, warning: true)
         } else {
-            content.title = String(localized: "\(entry.label) abgebucht")
-            content.body = [entry.order.map { String(localized: "Auftrag \($0)") }, entry.stockAfter.map { String(localized: "noch \($0) auf Lager") }]
-                .compactMap { $0 }.joined(separator: " · ")
-        }
-        content.sound = .default
-        content.userInfo = ["section": "workshop"]
-        let request = UNNotificationRequest(identifier: "workshop-\(entry.id.uuidString)", content: content, trigger: nil)
-        Task {
-            let center = UNUserNotificationCenter.current()
-            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
-            try? await center.add(request)
+            BookingHUD.show(title: String(localized: "\(entry.model) \(part) ausgebucht"),
+                            detail: [entry.order.map { String(localized: "Auftrag \($0)") }, entry.stockAfter.map { String(localized: "noch \($0) auf Lager") }]
+                                .compactMap { $0 }.joined(separator: " · "),
+                            warning: false)
         }
     }
 
@@ -250,5 +242,61 @@ struct PrintBookingCard: View {
             }
         }
         .padding(12).card(radius: 12)
+    }
+}
+
+/// Small floating panel at the top of the screen; doesn't take focus or clicks.
+@MainActor enum BookingHUD {
+    private static var panel: NSPanel?
+    private static var hideTask: Task<Void, Never>?
+
+    static func show(title: String, detail: String, warning: Bool, seconds: Double = 4) {
+        let content = HUDView(title: title, detail: detail, warning: warning)
+        let host = NSHostingView(rootView: content)
+        host.frame.size = host.fittingSize
+        let panel = Self.panel ?? {
+            let p = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
+            p.level = .statusBar; p.ignoresMouseEvents = true; p.hidesOnDeactivate = false
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            Self.panel = p
+            return p
+        }()
+        panel.contentView = host
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        if let frame = screen?.visibleFrame {
+            panel.setFrame(NSRect(x: frame.midX - host.fittingSize.width / 2, y: frame.maxY - host.fittingSize.height - 24,
+                                  width: host.fittingSize.width, height: host.fittingSize.height), display: true)
+        }
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
+        if !warning { NSSound(named: "Glass")?.play() } else { NSSound(named: "Funk")?.play() }
+        hideTask?.cancel()
+        let shown = ProcessInfo.processInfo.environment["OSSTUDIO_HUD_SECONDS"].flatMap(Double.init) ?? seconds   // test copies
+        hideTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(shown * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; panel.animator().alphaValue = 0 }) { MainActor.assumeIsolated { panel.orderOut(nil) } }
+        }
+    }
+
+    private struct HUDView: View {
+        let title: String, detail: String, warning: Bool
+        var body: some View {
+            HStack(spacing: 12) {
+                Image(systemName: warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 26)).foregroundStyle(warning ? Color.orange : Color.green)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.system(size: 17, weight: .semibold)).fixedSize()
+                    if !detail.isEmpty { Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).fixedSize() }
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .frame(minWidth: 280, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)))
+            .padding(10)
+        }
     }
 }

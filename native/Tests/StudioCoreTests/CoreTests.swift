@@ -1189,6 +1189,9 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(R.iPhoneModel(in: "iPhone XS Max defekt"), "iPhone XS Max")
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 16e"), "iPhone 16 E")
         XCTAssertEqual(R.iPhoneModel(in: "Model: iPhone 15 Pro, Farbe"), "iPhone 15 Pro")
+        XCTAssertEqual(R.iPhoneModel(in: "24-2005\niPhone 14\nDisplaytausch"), "iPhone 14")
+        XCTAssertEqual(R.iPhoneModel(in: "iPhone 8\nPlus-Kunde"), "iPhone 8")
+        XCTAssertEqual(R.iPhoneModel(in: "iPhone 12 mini\n"), "iPhone 12 Mini")
         let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),
                      Workshop.Part(id: "b", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 2),
                      Workshop.Part(id: "c", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 0),

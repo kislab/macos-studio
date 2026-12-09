@@ -1,3 +1,9 @@
+Version 1.21.1
+
+• Kurze Meldung beim Abbuchen: Bucht OS Studio beim Drucken aus FileMaker ein Teil ab, erscheint oben auf dem Bildschirm für ein paar Sekunden z. B. „iPhone 13 Akku ausgebucht“ mit Auftragsnummer und Restbestand – über allen Fenstern, auch über FileMaker, mit kurzem Ton. Konnte nichts abgebucht werden, steht dort in Orange warum.
+
+• Modellerkennung verbessert: Steht das Modell allein in einem Feld (z. B. „iPhone 14“), wird es jetzt sauber erkannt.
+
 Version 1.21.0
 
 • Beim Drucken aus FileMaker abbuchen: Druckst du einen Auftrag mit „Akkutausch“ oder „Displaytausch“, liest OS Studio den aktuellen Auftrag aus FileMaker und nimmt ein passendes Teil für das iPhone-Modell aus dem Lager – Original zuerst, einmal pro Auftrag, auch wenn er nochmal gedruckt wird. Eine Mitteilung zeigt, was abgebucht wurde. Unter Werkstatt → iPhone-Teile stehen die letzten Buchungen mit „Rückgängig“; dort lässt sich das Abbuchen auch ausschalten. Beim ersten Mal fragt macOS einmal, ob OS Studio FileMaker steuern darf.

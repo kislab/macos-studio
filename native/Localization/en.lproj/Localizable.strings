@@ -1079,8 +1079,6 @@
 "Warnen ab" = "Warn At";
 "↑ ↓ ändern" = "↑ ↓ to change";
 /* Print booking (1.21.0) */
-"%@ abgebucht" = "%@ taken from stock";
-"%@: %@" = "%1$@: %2$@";
 "Auftrag %@" = "Order %@";
 "Beim Drucken aus FileMaker abbuchen" = "Take from Stock When Printing from FileMaker";
 "Druckst du einen Auftrag mit „Akkutausch“ oder „Displaytausch“, nimmt OS Studio ein passendes Teil für das iPhone-Modell aus dem Lager – einmal pro Auftrag." = "When you print an order with “Akkutausch” (battery) or “Displaytausch” (display), OS Studio takes a matching part for that iPhone model from stock – once per order.";
@@ -1094,3 +1092,5 @@
 "noch %lld auf Lager" = "%lld left in stock";
 "rückgängig gemacht" = "undone";
 "unbekanntes Modell" = "unknown model";
+
+"%@ %@ ausgebucht" = "%1$@ %2$@ taken from stock";

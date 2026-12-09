@@ -15,7 +15,8 @@ extension Workshop {
     public enum RepairDetector {
         static let battery = #"(akku|batterie|battery)[\s\-/]*(tausch|wechsel|ersatz|austausch|replacement|swap|service)|(akku|batterie|battery)\s+(ge)?(tauschen|wechseln|getauscht|gewechselt|ersetzt|ersetzen|erneuert|erneuern|replaced)"#
         static let display = #"(display|bildschirm|screen|lcd|oled)[\s\-/]*(tausch|wechsel|ersatz|austausch|replacement|swap)|(display|bildschirm|screen)\s+(ge)?(tauschen|wechseln|getauscht|gewechselt|ersetzt|ersetzen|erneuert|erneuern|replaced)"#
-        static let model = #"iphone\s*(?:se\s*(?:\(?\s*(?:[1-9])\.?\s*(?:gen(?:eration)?)?\s*\)?)?|1[0-9]\s*(?:pro\s*max|pro|plus|mini|e)?|[1-9]\s*(?:plus|s\s*plus|s)?|x[sr]?\s*(?:max)?|air)"#
+        // Spaces/tabs only between the words, so a model at the end of a field doesn't swallow the line break.
+        static let model = #"iphone[ \t]*(?:se(?:[ \t]*\(?[ \t]*[1-9]\.?[ \t]*(?:gen(?:eration)?)?[ \t]*\)?)?|1[0-9](?:[ \t]*(?:pro[ \t]*max|pro|plus|mini|e))?|[1-9](?:[ \t]*(?:plus|s[ \t]*plus|s))?|x[sr]?(?:[ \t]*max)?|air)"#
         static let orderNames = ["auftrag", "rma", "vorgang", "ticket", "repair", "reparatur-nr", "reparaturnr", "rep-nr", "repnr", "job", "nummer", "nr"]
 
         /// `fields`: name → value of the current record (names may be empty when unknown).
@@ -37,7 +38,7 @@ extension Workshop {
             rest = rest.replacingOccurrences(of: #"([0-9])([a-z])"#, with: "$1 $2", options: .regularExpression)
             rest = rest.replacingOccurrences(of: #"([a-z])([0-9])"#, with: "$1 $2", options: .regularExpression)
             rest = rest.replacingOccurrences(of: #"promax"#, with: "pro max", options: .regularExpression)
-            let words = rest.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { word -> String in
+            let words = rest.split(whereSeparator: \.isWhitespace).map { word -> String in
                 switch word {
                 case "se", "xs", "xr", "x": return word.uppercased()
                 default: return word.prefix(1).uppercased() + word.dropFirst()
