@@ -1,3 +1,7 @@
+Version 1.20.2
+
+• Werkstatt-Anmeldung vereinfacht: Der Server ist fest eingestellt – auf jedem Mac nur noch Benutzer und Passwort eingeben. Als Benutzer reicht der Standort, z. B. „Erlangen“ oder „Nürnberg“. Ein anderer Server lässt sich unter „Anderer Server …“ eintragen.
+
 Version 1.20.1
 
 • Werkstatt über das Internet: Als Server reicht jetzt die Internet-Adresse eures Servers (z. B. werkstatt.example.com) – OS Studio verbindet sich dann automatisch verschlüsselt über HTTPS, im Laden genauso wie unterwegs. LAN- und Tailscale-Adressen mit Port funktionieren weiter.

@@ -38,7 +38,7 @@ enum WorkshopKeychain {
     static let serverKey = "workshopServer"
     static let emailKey = "workshopEmail"
 
-    @Published var serverText = UserDefaults.standard.string(forKey: WorkshopStore.serverKey) ?? ""
+    @Published var serverText = UserDefaults.standard.string(forKey: WorkshopStore.serverKey).flatMap { $0.isEmpty ? nil : $0 } ?? Workshop.defaultServer
     @Published var email = UserDefaults.standard.string(forKey: WorkshopStore.emailKey) ?? ""
     @Published private(set) var client: Workshop.Client?
     /// Signed-in location ("Erlangen", "Nürnberg" …): every record belongs to one and each location only sees its own.
@@ -54,7 +54,7 @@ enum WorkshopKeychain {
     var connected: Bool { client?.token != nil }
     var lowParts: [Workshop.Part] { parts.filter(\.isLow) }
     var overdueLoaners: [Workshop.Loaner] { loaners.filter { $0.isOverdue() } }
-    private var account: String { "\(serverText.trimmingCharacters(in: .whitespaces))|\(email.trimmingCharacters(in: .whitespaces).lowercased())" }
+    private var account: String { "\(serverText.trimmingCharacters(in: .whitespaces))|\(Workshop.loginIdentity(email).lowercased())" }
 
     private init() {
         if let server = Workshop.serverURL(serverText), let token = WorkshopKeychain.token(for: account) {
@@ -84,7 +84,7 @@ enum WorkshopKeychain {
         loading = true
         defer { loading = false }
         do {
-            let auth = try await Workshop.Client(server: server).login(email: email, password: password)
+            let auth = try await Workshop.Client(server: server).login(email: Workshop.loginIdentity(email), password: password)
             UserDefaults.standard.set(serverText.trimmingCharacters(in: .whitespaces), forKey: Self.serverKey)
             UserDefaults.standard.set(email.trimmingCharacters(in: .whitespaces), forKey: Self.emailKey)
             signedIn(auth, server: server)
@@ -143,7 +143,7 @@ enum WorkshopKeychain {
             }
         }
         if let failure = error as? Workshop.Failure, case .http(400, let text) = failure, text?.contains("authenticate") == true {
-            return String(localized: "E-Mail oder Passwort stimmt nicht.")
+            return String(localized: "Benutzer oder Passwort stimmt nicht.")
         }
         return error.localizedDescription
     }
@@ -240,6 +240,7 @@ struct WorkshopView: View {
     @ObservedObject var monitor: DeviceMonitor
     @State private var tab = 0
     @State private var password = ""
+    @State private var showServer = WorkshopStore.shared.serverText.trimmingCharacters(in: .whitespaces) != Workshop.defaultServer
     @State private var query = ""
     @State private var partKind = 0
     @State private var loanerFilter = 0
@@ -298,17 +299,19 @@ struct WorkshopView: View {
     private var connectCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle(String(localized: "Mit dem Werkstatt-Server verbinden"), symbol: "server.rack")
-            Text("Die Daten liegen auf deinem eigenen Server (PocketBase). Jeder Standort hat ein eigenes Konto und sieht nur seine eigenen Teile, Leihgeräte und Notizen. Melde dich einmal pro Mac mit dem Konto deines Standorts an – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund.")
+            Text("Jeder Standort hat ein eigenes Konto und sieht nur seine eigenen Teile, Leihgeräte und Notizen. Melde dich einmal pro Mac mit dem Benutzer deines Standorts an – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text("Server")
-                    TextField(text: $store.serverText, prompt: Text(verbatim: "werkstatt.example.com")) { Text("Server") }
-                        .textFieldStyle(.roundedBorder).frame(maxWidth: 340)
+                if showServer {
+                    GridRow {
+                        Text("Server")
+                        TextField(text: $store.serverText, prompt: Text(verbatim: Workshop.defaultServer)) { Text("Server") }
+                            .textFieldStyle(.roundedBorder).frame(maxWidth: 340)
+                    }
                 }
                 GridRow {
-                    Text("E-Mail")
-                    TextField(text: $store.email, prompt: Text(verbatim: "erlangen@example.com")) { Text("E-Mail") }
+                    Text("Benutzer")
+                    TextField(text: $store.email, prompt: Text("z. B. Erlangen")) { Text("Benutzer") }
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 340).textContentType(.username)
                 }
                 GridRow {
@@ -319,11 +322,17 @@ struct WorkshopView: View {
             }
             HStack {
                 Button("Verbinden", action: connect).buttonStyle(.borderedProminent)
-                    .disabled(store.loading || store.serverText.isEmpty || store.email.isEmpty || password.isEmpty)
+                    .disabled(store.loading || store.serverText.trimmingCharacters(in: .whitespaces).isEmpty || store.email.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
                 if store.loading { ProgressView().controlSize(.small) }
             }
-            Text("Am besten die Internet-Adresse eures Servers (über Cloudflare, z. B. werkstatt.example.com) – die geht im Laden und unterwegs. Alternativ die LAN- oder Tailscale-Adresse mit Port, z. B. http://192.168.1.10:8095.")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("Benutzer ist der Standort, z. B. Erlangen oder Nürnberg.")
+                Spacer()
+                Button(showServer ? "Standard-Server verwenden" : "Anderer Server …") {
+                    if showServer { store.serverText = Workshop.defaultServer }
+                    showServer.toggle()
+                }.buttonStyle(.link)
+            }.font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).frame(maxWidth: 620, alignment: .leading).card()
     }

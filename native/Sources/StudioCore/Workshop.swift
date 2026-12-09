@@ -176,6 +176,22 @@ public enum Workshop {
     public static func string(_ date: Date?) -> String { date.map { formatter().string(from: $0) } ?? "" }
 
     /// "100.1.2.3:8095" → "http://100.1.2.3:8095"; no trailing slash, no path.
+    /// The shop's own server (via Cloudflare) – preset, so a Mac only needs user and password.
+    public static let defaultServer = "werkstatt.kseitz.com"
+    /// Accounts are "<location>@kseitz.com"; typing just the location ("Nürnberg") is enough.
+    public static let accountDomain = "kseitz.com"
+
+    /// Login identity from what was typed: a full email stays as it is, a bare user name
+    /// ("Erlangen", "Nürnberg") becomes "erlangen@kseitz.com" / "nuernberg@kseitz.com".
+    public static func loginIdentity(_ user: String) -> String {
+        let t = user.trimmed
+        guard !t.isEmpty, !t.contains("@") else { return t }
+        var name = t.lowercased()
+        for (umlaut, plain) in [("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")] { name = name.replacingOccurrences(of: umlaut, with: plain) }
+        name = name.filter { !$0.isWhitespace }
+        return name + "@" + accountDomain
+    }
+
     public static func serverURL(_ text: String) -> URL? {
         var t = text.trimmed
         while t.hasSuffix("/") { t.removeLast() }
