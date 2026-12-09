@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.20.2</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.2 — Werkstatt: nur Benutzer und Passwort</h3>
-<ul><li><b>Werkstatt-Anmeldung:</b> Der Server ist fest eingestellt. Auf jedem Mac nur noch Benutzer (der Standort, z. B. „Erlangen“) und Passwort eingeben.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 91.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.2 — Workshop: just user and password</h3>
-<ul><li><b>Workshop sign-in:</b> The server is preset. On each Mac just enter the user (the location, e.g. &quot;Erlangen&quot;) and password.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 91.</p>]]></description>
-      <sparkle:version>91</sparkle:version>
-      <sparkle:shortVersionString>1.20.2</sparkle:shortVersionString>
+      <title>OS Studio 1.20.3</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.3 — Teile schneller erfassen</h3>
+<ul><li><b>Werkstatt:</b> Neue Teile stehen auf „Original“. Nach dem Modell mit Tab zur Menge, mit ↑ ↓ ändern, Return sichert.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 92.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.3 — Faster part entry</h3>
+<ul><li><b>Workshop:</b> New parts default to &quot;Original&quot;. After the model, Tab goes to the quantity, ↑ ↓ change it, Return saves.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 92.</p>]]></description>
+      <sparkle:version>92</sparkle:version>
+      <sparkle:shortVersionString>1.20.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.20.2/OS-Studio-1.20.2-Universal.zip" sparkle:edSignature="0kNTyym3awLm55+WCt3PIkBpVh1iaNDUutMwI3Fq1+1uJOzsUKO80naktH0dC0ugMpSmRGgKE0S4SJHHIC4RCQ==" length="9571144" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.20.3/OS-Studio-1.20.3-Universal.zip" sparkle:edSignature="7Bjld/ChmpeVWneP81hKY0fna2UoNfZ5YnU2A0HZUsXn/d/TAgaGFJWHno828xh222idDlWAbFfQtTJD1lisAg==" length="9596247" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Z3YqvrO92oXIM9lkgNGPSMeVa1y1YdVRzyAMSOCSGu4FAfgn+s5kxW0CykaN9bMNITgQnfBWe2z++AAHEngPDg==
-length: 1903
+edSignature: sBONIRFfwasH+iRhs0bF5y1J4KndcpNSGFkIP5qXFUELoOAXADRcv2hOQrEMLB3xk5n7mUnqcHP5JSjq4yW/Cg==
+length: 1852
 -->
