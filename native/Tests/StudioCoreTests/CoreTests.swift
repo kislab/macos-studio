@@ -4,7 +4,7 @@ import StudioCore
 
 func XCTAssertTrue(_ value: Bool, line: UInt = #line) { precondition(value, "line \(line)") }
 func XCTAssertFalse(_ value: Bool, line: UInt = #line) { precondition(!value, "line \(line)") }
-func XCTAssertNil<T>(_ value: T?) { precondition(value == nil) }
+func XCTAssertNil<T>(_ value: T?, line: UInt = #line) { precondition(value == nil, "line \(line) \(String(describing: value))") }
 func XCTAssertNotNil<T>(_ value: T?) { precondition(value != nil) }
 func XCTAssertEqual<T: Equatable>(_ a: T, _ b: T) { precondition(a == b, "Expected \(b), got \(a)") }
 func XCTAssertThrows(_ body: () throws -> Void) { do { try body(); preconditionFailure("Expected an error") } catch {} }
@@ -885,6 +885,11 @@ final class LockedFlag: @unchecked Sendable {
 @main struct Checks {
     static func main() async throws {
         let tests = CoreTests()
+        // Optional live check against a local test PocketBase (never the real server):
+        // OSSTUDIO_PB_TEST=http://127.0.0.1:8099 OSSTUDIO_PB_A=a@x OSSTUDIO_PB_B=b@x OSSTUDIO_PB_PW=… swift run StudioChecks
+        if let server = ProcessInfo.processInfo.environment["OSSTUDIO_PB_TEST"].flatMap(Workshop.serverURL) {
+            try await workshopLive(server)
+        }
         tests.testCatalogSortAndUnits()
         try tests.testAppleCatalog()
         try tests.testSerialLookup()
@@ -1140,6 +1145,99 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(Share.clientName(in: String(asked.dropLast(4))), "Mac miniEvil: 1")
         XCTAssertFalse(asked.contains("\r\nEvil"))
         XCTAssertNil(Share.clientName(in: String(String(decoding: Share.request(path: "/list"), as: UTF8.self).dropLast(4))))
-        print("31 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing")
+        // Workshop database: records, dates, server address, errors, upload body.
+        let partJSON = #"{"id":"p1","kind":"battery","model":"iPhone 15 Pro","part_number":"661-1","supplier":"","quality":"Original","stock":1,"min_stock":2,"note":"","created":"","updated":""}"#
+        let part = try JSONDecoder().decode(Workshop.Part.self, from: Data(partJSON.utf8))
+        XCTAssertEqual(part.kind, .battery); XCTAssertEqual(part.minStock, 2); XCTAssertTrue(part.isLow)
+        XCTAssertTrue(part.fits("iphone 15pro")); XCTAssertFalse(part.fits("iPhone 15")); XCTAssertFalse(Workshop.Part(model: " ").fits(" "))
+        XCTAssertFalse(Workshop.Part(stock: 3, minStock: 2).isLow); XCTAssertTrue(Workshop.Part(stock: 0, minStock: 0).isLow)
+        XCTAssertEqual(Workshop.Part(model: " iPhone 13 ", stock: -4).fields["model"] as? String, "iPhone 13")
+        let serialPart = Workshop.Part(model: "iPhone 14", serials: " F2L1 \n\nF2L2, f2l1; F2L3\r\n")
+        XCTAssertEqual(serialPart.serialList, ["F2L1", "F2L2", "F2L3"])
+        XCTAssertEqual(serialPart.fields["serials"] as? String, "F2L1\nF2L2\nF2L3")
+        XCTAssertTrue(serialPart.matches("f2l2")); XCTAssertTrue(serialPart.matches("14")); XCTAssertFalse(serialPart.matches("XYZ"))
+        XCTAssertEqual(Workshop.Part(stock: -4).fields["stock"] as? Int, 0)
+        let loanJSON = #"{"id":"l1","collectionId":"c9","device":"Leih-iPhone","serial":"F2","borrower_name":"Erika","borrower_phone":"","lent_at":"2026-12-01 09:00:00.000Z","due_at":"2026-12-05 12:00:00.000Z","returned_at":"","document":["vertrag_ab12cd34ef.pdf"],"note":""}"#
+        let loan = try JSONDecoder().decode(Workshop.Loaner.self, from: Data(loanJSON.utf8))
+        XCTAssertTrue(loan.isOpen); XCTAssertEqual(loan.documents, ["vertrag_ab12cd34ef.pdf"]); XCTAssertEqual(loan.collectionId, "c9")
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertTrue(loan.isOverdue(now: Workshop.date("2026-12-06 08:00:00.000Z")!, calendar: utc))
+        XCTAssertFalse(loan.isOverdue(now: Workshop.date("2026-12-05 23:00:00.000Z")!, calendar: utc))
+        var back = loan; back.returnedAt = Date(); XCTAssertFalse(back.isOverdue(now: .distantFuture, calendar: utc))
+        let single = try JSONDecoder().decode(Workshop.Loaner.self, from: Data(#"{"id":"l2","document":"a.pdf","returned_at":"2026-12-02 10:00:00Z"}"#.utf8))
+        XCTAssertEqual(single.documents, ["a.pdf"]); XCTAssertFalse(single.isOpen)
+        XCTAssertEqual(Workshop.string(Workshop.date("2026-12-01 09:00:00.000Z")), "2026-12-01 09:00:00.000Z")
+        XCTAssertEqual(Workshop.string(nil), ""); XCTAssertNil(Workshop.date("")); XCTAssertNil(Workshop.date("gestern"))
+        XCTAssertEqual(loan.fields["returned_at"] as? String, "")
+        let note = try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n1","title":"Fehler 4013","body":"Anderes Kabel","model":"iPhone 12","error_code":"4013","author":"Werkstatt","updated":"2026-12-09 10:00:00.000Z"}"#.utf8))
+        XCTAssertTrue(note.matches("kabel")); XCTAssertTrue(note.matches("4013")); XCTAssertTrue(note.matches(" ")); XCTAssertFalse(note.matches("Akku"))
+        XCTAssertNotNil(note.updated)
+        XCTAssertEqual(Workshop.serverURL("100.1.2.3:8095/")?.absoluteString, "http://100.1.2.3:8095")
+        XCTAssertEqual(Workshop.serverURL(" https://db.example.com ")?.absoluteString, "https://db.example.com")
+        for bad in ["", "ftp://x", "http://", "http://x/api", "://x"] { XCTAssertNil(Workshop.serverURL(bad)) }
+        XCTAssertEqual(Workshop.errorMessage(Data(#"{"message":"Failed to create record.","data":{"model":{"message":"Cannot be blank."}}}"#.utf8)), "Failed to create record. model: Cannot be blank.")
+        XCTAssertNil(Workshop.errorMessage(Data("nope".utf8)))
+        XCTAssertTrue(Workshop.Failure.http(401, nil).isUnauthorized); XCTAssertFalse(Workshop.Failure.http(404, nil).isUnauthorized)
+        let body = String(decoding: Workshop.multipart(field: "document+", fileName: "Ver\"trag\r\n.pdf", mimeType: "application/pdf", data: Data("PDF".utf8), boundary: "B"), as: UTF8.self)
+        XCTAssertTrue(body.hasPrefix("--B\r\nContent-Disposition: form-data; name=\"document+\"; filename=\"Ver'trag.pdf\""))
+        XCTAssertTrue(body.hasSuffix("PDF\r\n--B--\r\n"))
+        XCTAssertEqual(Workshop.mimeType(for: "Scan.HEIC"), "image/heic"); XCTAssertEqual(Workshop.mimeType(for: "x"), "application/octet-stream")
+        let account = try Workshop.Client.auth(Data(#"{"token":"T","record":{"id":"u1","email":"erlangen@x.de","name":"Erlangen"}}"#.utf8))
+        XCTAssertEqual(account, Workshop.Account(token: "T", id: "u1", name: "Erlangen"))
+        XCTAssertEqual(try Workshop.Client.auth(Data(#"{"token":"T","record":{"id":"u2","email":"n@x.de","name":""}}"#.utf8)).name, "n@x.de")
+        XCTAssertThrows { _ = try Workshop.Client.auth(Data(#"{"token":"T","record":{}}"#.utf8)) }
+        XCTAssertEqual(try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n2","location":"u1"}"#.utf8)).locationId, "u1")
+        XCTAssertEqual(try JSONDecoder().decode(Workshop.Part.self, from: Data(#"{"id":"p2","location":"u1","stock":2.0}"#.utf8)).stock, 2)
+        XCTAssertEqual(Workshop.Client(server: URL(string: "http://h:1")!).url("/api/x", query: [.init(name: "sort", value: "-a,b")]).absoluteString, "http://h:1/api/x?sort=-a,b")
+        print("32 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
     }
+}
+
+/// Live round trip: sign-in, create/list/update/attach/download/delete, and that one location can't see the other's records.
+func workshopLive(_ server: URL) async throws {
+    let env = ProcessInfo.processInfo.environment
+    let pw = try XCTUnwrap(env["OSSTUDIO_PB_PW"])
+    let a = try await Workshop.Client(server: server).login(email: try XCTUnwrap(env["OSSTUDIO_PB_A"]), password: pw)
+    let b = try await Workshop.Client(server: server).login(email: try XCTUnwrap(env["OSSTUDIO_PB_B"]), password: pw)
+    var wrong = false
+    do { _ = try await Workshop.Client(server: server).login(email: env["OSSTUDIO_PB_A"]!, password: "falsch") } catch { wrong = true }
+    XCTAssertTrue(wrong)
+    let ca = Workshop.Client(server: server, token: a.token), cb = Workshop.Client(server: server, token: b.token)
+    XCTAssertEqual(try await ca.refresh().id, a.id)
+    var partFields = Workshop.Part(kind: .battery, model: "iPhone 15 Pro", stock: 2, minStock: 1, serials: "SN1\nSN2").fields; partFields["location"] = a.id
+    let part: Workshop.Part = try await ca.save(.parts, id: "", fields: partFields)
+    XCTAssertEqual(part.locationId, a.id); XCTAssertEqual(part.stock, 2); XCTAssertEqual(part.serialList, ["SN1", "SN2"])
+    let more: Workshop.Part = try await ca.save(.parts, id: part.id, fields: ["stock+": 3])
+    XCTAssertEqual(more.stock, 5)
+    var loanFields = Workshop.Loaner(device: "Leih-iPhone 13", borrowerName: "Test", dueAt: Date(timeIntervalSinceNow: -3 * 86400)).fields; loanFields["location"] = a.id
+    let loan: Workshop.Loaner = try await ca.save(.loaners, id: "", fields: loanFields)
+    XCTAssertTrue(loan.isOverdue())
+    let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("Leihvertrag Test.pdf")
+    try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: pdf)
+    let withDoc: Workshop.Loaner = try await ca.attach(.loaners, id: loan.id, field: "document", file: pdf)
+    XCTAssertEqual(withDoc.documents.count, 1)
+    let downloaded = try await ca.download(collectionId: withDoc.collectionId, recordId: loan.id, fileName: withDoc.documents[0])
+    XCTAssertEqual(downloaded, try Data(contentsOf: pdf))
+    let noDoc: Workshop.Loaner = try await ca.detach(.loaners, id: loan.id, field: "document", fileName: withDoc.documents[0])
+    XCTAssertTrue(noDoc.documents.isEmpty)
+    var noteFields = Workshop.Note(title: "Fehler 4013", body: "Kabel tauschen", model: "iPhone 12", errorCode: "4013").fields; noteFields["location"] = a.id
+    let note: Workshop.Note = try await ca.save(.notes, id: "", fields: noteFields)
+    // Location B sees none of it and can't change it.
+    let bParts: [Workshop.Part] = try await cb.list(.parts, sort: "model")
+    let bLoans: [Workshop.Loaner] = try await cb.list(.loaners, sort: "-lent_at")
+    let bNotes: [Workshop.Note] = try await cb.list(.notes, sort: "-updated")
+    XCTAssertTrue(bParts.isEmpty && bLoans.isEmpty && bNotes.isEmpty)
+    var blocked = false
+    do { let _: Workshop.Part = try await cb.save(.parts, id: part.id, fields: ["stock": 0]) } catch { blocked = true }
+    XCTAssertTrue(blocked)
+    var foreign = false
+    do { let _: Workshop.Part = try await cb.save(.parts, id: "", fields: partFields) } catch { foreign = true }
+    XCTAssertTrue(foreign)
+    let aParts: [Workshop.Part] = try await ca.list(.parts, sort: "model,kind")
+    XCTAssertEqual(aParts.map(\.id), [part.id])
+    try await ca.delete(.parts, id: part.id); try await ca.delete(.loaners, id: loan.id); try await ca.delete(.notes, id: note.id)
+    let left: [Workshop.Part] = try await ca.list(.parts, sort: "model")
+    XCTAssertTrue(left.isEmpty)
+    try? FileManager.default.removeItem(at: pdf)
+    print("Workshop live check passed against \(server.absoluteString)")
 }

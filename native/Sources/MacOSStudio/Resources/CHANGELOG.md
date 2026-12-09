@@ -1,3 +1,13 @@
+Version 1.20.0
+
+• Neue Seite „Werkstatt“ im Dock: iPhone-Teile, Leihgeräte und Team-Notizen liegen auf eurem eigenen Server (PocketBase) und sind auf allen Macs eines Standorts gleich. Jeder Standort, z. B. Erlangen oder Nürnberg, hat ein eigenes Konto und sieht nur seine eigenen Daten. Einmal pro Mac mit Server, E-Mail und Passwort anmelden – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund.
+
+• iPhone-Teile: Bestand an Displays und Akkus mit − und + zählen, mit Qualität, Lieferant, Teilenummer und Seriennummern (eine pro Zeile, durchsuchbar). Unter „Warnen ab“ eingestellt, zeigt die Liste „knapp“ und das Dock eine orange Zahl. Ist ein iPhone angeschlossen, steht oben, wie viele Displays und Akkus für dieses Modell da sind.
+
+• Leihgeräte: Wer hat welches Gerät seit wann und bis wann. Überfällige stehen rot, das Dock zeigt eine rote Zahl. Leihvertrag oder Übergabeprotokoll als PDF oder Foto anhängen und mit einem Klick öffnen.
+
+• Team-Notizen: Festhalten, was bei welchem Modell oder Fehlercode geholfen hat. Notizen zum angeschlossenen iPhone stehen oben.
+
 Version 1.19.3
 
 • Chrome-Erweiterung „GSX Termine → Kalender“ 1.3.0: Neu festgelegte Termine kommen jetzt mit in den Kalender – als „Apple Termin (Neu festgelegt), Name, Produkt“, sonst genau wie die anderen Termine. In der Notiz steht zusätzlich „Status: Neu festgelegt“, im Popup ein Schild „Neu festgelegt“. Stornierte Termine werden weiter ausgelassen.

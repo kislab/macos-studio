@@ -184,6 +184,7 @@ struct StudioView: View {
     @StateObject private var monitor = DeviceMonitor.shared
     @ObservedObject private var share = FirmwareShare.shared
     @ObservedObject private var chromeExtensions = ChromeExtensionStore.shared
+    @ObservedObject private var workshop = WorkshopStore.shared
     /// Name of the dock symbol under the pointer; nil shows the open page's name.
     @State private var dockHover: String?
     /// Lets the highlighted symbol flow from one page to the next like liquid (macOS 26+).
@@ -268,6 +269,7 @@ struct StudioView: View {
             else if model.section == "firmware" { FirmwareView(store: firmware, flasher: flasher, studio: model, photos: photos) }
             else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
                                                                refreshDevices: { Task { await flasher.refresh() } }, tab: $ui.extrasTab) }
+            else if model.section == "workshop" { WorkshopView(monitor: monitor) }
             else if model.section == "history" { HistoryView() }
             else if model.section == "macHealth" { MacHealthView() }
             else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }
@@ -301,6 +303,7 @@ struct StudioView: View {
             dockItem(.tweaks, "MacTweaks", "wrench.and.screwdriver")
             dockItem(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension",
                      badge: chromeExtensions.unseenUpdates.isEmpty ? nil : (String(localized: "Neu"), .orange))
+            dockItem(.workshop, String(localized: "Werkstatt"), "shippingbox", badge: workshopBadge)
             dockItem(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
             dockDivider
             if let version = updates.availableVersion {
@@ -332,7 +335,7 @@ struct StudioView: View {
          (.findMac, String(localized: "Mac suchen")), (.usb, String(localized: "USB erstellen")), (.macHealth, String(localized: "Mac-Zustand")),
          (.device, String(localized: "Gerät")), (.firmware, String(localized: "Firmware laden")), (.flasher, String(localized: "Flasher (IPSW)")),
          (.modes, String(localized: "DFU & Wiederherstellung")), (.tweaks, "MacTweaks"), (.chrome, String(localized: "Chrome-Erweiterungen")),
-         (.history, String(localized: "Verlauf")), (.settings, String(localized: "Einstellungen"))]
+         (.workshop, String(localized: "Werkstatt")), (.history, String(localized: "Verlauf")), (.settings, String(localized: "Einstellungen"))]
     }
     private var currentPageTitle: String { dockPages.first { isActive($0.0) }?.1 ?? "OS Studio" }
     private var dockDivider: some View {
@@ -359,6 +362,7 @@ struct StudioView: View {
         case .modes: if ui.extrasTab > 1 { ui.extrasTab = 0 }; model.section = "extras"
         case .tweaks: ui.extrasTab = 2; model.section = "extras"
         case .chrome: ui.extrasTab = 3; model.section = "extras"
+        case .workshop: model.section = "workshop"
         case .history: model.section = "history"
         case .settings: model.section = "settings"
         }
@@ -377,9 +381,16 @@ struct StudioView: View {
         case .modes: model.section == "extras" && ui.extrasTab <= 1
         case .tweaks: model.section == "extras" && ui.extrasTab == 2
         case .chrome: model.section == "extras" && ui.extrasTab == 3
+        case .workshop: model.section == "workshop"
         case .history: model.section == "history"
         case .settings: model.section == "settings"
         }
+    }
+    /// Overdue loaners (red) or parts running low (orange) on "Werkstatt".
+    private var workshopBadge: (String, Color)? {
+        if !workshop.overdueLoaners.isEmpty { return ("\(workshop.overdueLoaners.count)", .red) }
+        if !workshop.lowParts.isEmpty { return ("\(workshop.lowParts.count)", .orange) }
+        return nil
     }
     /// Mode of a plugged-in iPhone/iPad, shown next to "Gerät".
     private var deviceBadge: (String, Color)? {
