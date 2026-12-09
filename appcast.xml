@@ -7,22 +7,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.19.2</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.2 — Übertragungen sichtbar</h3>
-<ul><li><b>Beim gebenden Mac:</b> „Installer lokal“ zeigt am Installer, an welchen Mac er gerade übertragen wird, mit Fortschritt.</li><li><b>Menü oben:</b> Senden (Pfeil nach oben) und Übernehmen (Pfeil nach unten) mit Prozent unter „Vorgänge“ – auch für Firmware.</li></ul>
-<p>Den Namen des holenden Macs sieht man, wenn beide Macs 1.19.2 oder neuer haben.</p>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 87.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.2 — Transfers visible</h3>
-<ul><li><b>On the sharing Mac:</b> &quot;Local Installers&quot; shows on the installer which Mac it is being sent to, with progress.</li><li><b>Menu bar:</b> Sending (arrow up) and taking over (arrow down) with percentage under &quot;Activities&quot; – for firmware too.</li></ul>
-<p>The fetching Mac&#x27;s name shows when both Macs have 1.19.2 or later.</p>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 87.</p>]]></description>
-      <sparkle:version>87</sparkle:version>
-      <sparkle:shortVersionString>1.19.2</sparkle:shortVersionString>
+      <title>OS Studio 1.19.3</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.3 — GSX-Kalender: neu festgelegte Termine</h3>
+<ul><li><b>GSX Termine → Kalender 1.3.0:</b> Neu festgelegte Termine kommen in den Kalender – als „Apple Termin (Neu festgelegt), Name, Produkt“. Stornierte bleiben draußen.</li><li><b>Updates sichtbar:</b> Dock und Übersicht zeigen „Neu“, bis die Seite einmal geöffnet wurde; die Karte der Erweiterung zeigt, was neu ist.</li></ul>
+<p>Danach in OS Studio „Ordner aktualisieren“ klicken und in Chrome unter chrome://extensions auf ↻ (Neu laden).</p>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 88.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.19.3 — GSX calendar: rescheduled appointments</h3>
+<ul><li><b>GSX Termine → Kalender 1.3.0:</b> Rescheduled appointments now go into the calendar – as &quot;Apple Termin (Neu festgelegt), name, product&quot;. Cancelled ones stay out.</li><li><b>Updates visible:</b> The dock and overview show &quot;New&quot; until the page has been opened once; the extension&#x27;s card shows what&#x27;s new.</li></ul>
+<p>Then click &quot;Update folder&quot; in OS Studio and reload (↻) the extension in Chrome under chrome://extensions.</p>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 88.</p>]]></description>
+      <sparkle:version>88</sparkle:version>
+      <sparkle:shortVersionString>1.19.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.19.2/OS-Studio-1.19.2-Universal.zip" sparkle:edSignature="ZTu1VO9UNs3lenvUnCIVGZvxk1kub9eXUEVTNQUWC5tD1WcNKRM1bpWkCiie+jEXWBHtrYbBV7L3LF/bNkeJCw==" length="8944409" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.19.3/OS-Studio-1.19.3-Universal.zip" sparkle:edSignature="B/oT8LoC8wbsh7fZSM6lyFQgRRL7QC7HEjg7q3V9SY0881V4mwIGBbjoJTYG6YdF5uP9usKBgQOwKnwJQ+JrDA==" length="8964631" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: XrdvPgyi9vWPusxyNJ73T2kwkgEAVJFFVvdTr993E1uFghR8Qhl30xabkoNSI+o7bVIjdLD5ruO625/StakdAQ==
-length: 2291
+edSignature: ByvAt7HS8qW6WQ9wW3zq3P1WeqGIFynsbnetjFnwR9MFII16+unVaRh2lmtIFpwlY9xmsYGwbPAlawe0IvzODQ==
+length: 2540
 -->
