@@ -121,6 +121,8 @@ import Foundation
 
     private func resolveCurrentFeed() async {
         resolvedFeed = nil
+        // Only the GitHub feed is pinned to the newest commit (a test copy with its own feed keeps it).
+        guard (Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String)?.contains("raw.githubusercontent.com/kislab/macos-studio") == true else { return }
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/kislab/macos-studio/commits/main?check=" + UUID().uuidString)!)
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.timeoutInterval = 10

@@ -1,3 +1,13 @@
+Version 1.21.5
+
+• Freigaben bleiben nach Updates: OS Studio ist jetzt immer mit demselben eigenen Zertifikat („OS Studio Signing“) signiert statt ad hoc. macOS merkt sich „Bedienungshilfen“ und „Automation“ damit über künftige Updates hinweg.
+
+• Einmalig nach diesem Update: Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen → OS Studio mit „–“ entfernen und mit „+“ (oder über den Dialog beim Start) neu hinzufügen. Danach nie wieder.
+
+• Hinweis auf der Werkstatt-Seite korrigiert: Aus- und Einschalten reicht nicht – entfernen und neu hinzufügen.
+
+• Tipp: Liegt noch eine alte „macOS Studio.app“ im Programme-Ordner, bitte löschen – sie hat dieselbe Kennung und kann Freigaben durcheinanderbringen.
+
 Version 1.21.4
 
 • Bedienungshilfen gleich beim Start: Ist FileMaker auf dem Mac, fragt OS Studio beim Öffnen direkt nach der Freigabe „Bedienungshilfen“ (macOS-Dialog → „Systemeinstellungen öffnen“ → OS Studio einschalten). OS Studio steht damit auch sofort in der Liste.

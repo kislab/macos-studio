@@ -33,8 +33,8 @@ Installation:
 Voraussetzung: macOS 13 Ventura oder neuer.
 Python oder zusätzliche Pakete werden nicht benötigt.
 
-Dieser Build ist lokal ad-hoc signiert, aber nicht mit einer Apple Developer ID
-signiert und nicht notarisiert. Bei der Übertragung auf einen anderen Mac kann
+Dieser Build ist mit einem eigenen Zertifikat („OS Studio Signing“) signiert,
+aber nicht mit einer Apple Developer ID und nicht notarisiert. Bei der Übertragung auf einen anderen Mac kann
 macOS deshalb eine Sicherheitsprüfung bzw. Warnung anzeigen.
 
 Die GB-Anzeige ist eine Schätzung aus Apples Fortschrittsangaben.

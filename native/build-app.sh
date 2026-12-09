@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>OS Studio</string>
 <key>CFBundleDisplayName</key><string>OS Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.21.4</string>
-<key>CFBundleVersion</key><string>97</string>
+<key>CFBundleShortVersionString</key><string>1.21.5</string>
+<key>CFBundleVersion</key><string>98</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
@@ -52,5 +52,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>SURequireSignedFeed</key><true/>
 </dict></plist>
 PLIST
-codesign --force --deep --sign - "$APP"
+# Always the same self-signed certificate "OS Studio Signing" (login keychain of the release Mac), so macOS keeps
+# privacy permissions (Accessibility, Automation) across updates. Without it: ad-hoc (permissions reset per build).
+SIGN_ID="${OSSTUDIO_SIGN_ID:-OS Studio Signing}"
+if security find-certificate -c "$SIGN_ID" >/dev/null 2>&1; then
+  codesign --force --deep --sign "$SIGN_ID" "$APP"
+  codesign -d -r- "$APP" 2>&1 | grep -q "certificate root" || { echo "Signatur ohne festes Zertifikat" >&2; exit 1; }
+else
+  echo "Hinweis: Zertifikat „$SIGN_ID“ fehlt – ad-hoc signiert (Freigaben gelten dann nur für diesen Build)." >&2
+  codesign --force --deep --sign - "$APP"
+fi
 printf 'App erstellt: %s\n' "$APP"

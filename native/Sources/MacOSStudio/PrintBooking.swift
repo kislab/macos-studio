@@ -325,7 +325,7 @@ struct PrintBookingCard: View {
                 HStack(spacing: 6) {
                     Image(systemName: "rectangle.and.text.magnifyingglass").foregroundStyle(.secondary)
                     Text(screenTrusted ? "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm."
-                                       : "Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht es nach einem Update schon an, einmal aus- und wieder einschalten.")
+                                       : "Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht OS Studio dort schon und es wirkt nicht: mit „–“ entfernen und neu hinzufügen.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if !screenTrusted {
