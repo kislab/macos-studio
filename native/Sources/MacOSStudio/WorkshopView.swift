@@ -353,7 +353,7 @@ struct WorkshopView: View {
                 Spacer()
                 Button {
                     switch tab {
-                    case 0: editPart = Workshop.Part(kind: partKind == 2 ? .battery : .display, model: currentModel ?? "")
+                    case 0: editPart = Workshop.Part(kind: partKind == 2 ? .battery : .display, model: currentModel ?? "", quality: "Original")
                     case 1: editLoaner = Workshop.Loaner()
                     default: editNote = Workshop.Note(model: currentModel ?? "")
                     }
@@ -588,10 +588,21 @@ private struct PartEditor: View {
                 Picker("Art", selection: $part.kind) { Text("Display").tag(Workshop.PartKind.display); Text("Akku").tag(Workshop.PartKind.battery) }
                     .pickerStyle(.segmented)
                 TextField(text: $part.model, prompt: Text(verbatim: "iPhone 15 Pro")) { Text("Modell") }
-                TextField(text: $part.quality, prompt: Text("z. B. Original, OLED, Incell")) { Text("Qualität") }
+                // Tab from the model lands on the quantity; ↑/↓ change it.
+                LabeledContent("Bestand") {
+                    HStack(spacing: 6) {
+                        CountField(value: $part.stock, range: 0...9999).frame(width: 70)
+                        Text("↑ ↓ ändern").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent("Warnen ab") { CountField(value: $part.minStock, range: 0...999).frame(width: 70) }
+                Picker("Qualität", selection: $part.quality) {
+                    Text("Original").tag("Original")
+                    if !part.quality.isEmpty && part.quality != "Original" { Text(verbatim: part.quality).tag(part.quality) }
+                    Text("Ohne Angabe").tag("")
+                }
                 TextField("Lieferant", text: $part.supplier)
                 TextField("Teilenummer", text: $part.partNumber)
-                Stepper(value: $part.stock, in: 0...9999) { Text("Bestand: \(part.stock)") }
                 VStack(alignment: .leading, spacing: 4) {
                     TextField(text: $part.serials, prompt: Text("Eine Seriennummer pro Zeile"), axis: .vertical) { Text("Seriennummern") }
                         .lineLimit(3...8).font(.body.monospaced())
@@ -600,7 +611,6 @@ private struct PartEditor: View {
                         Button("Bestand auf \(count) setzen") { part.stock = count }.controlSize(.small)
                     }
                 }
-                Stepper(value: $part.minStock, in: 0...999) { Text("Warnen ab: \(part.minStock)") }
                 TextField("Notiz", text: $part.note, axis: .vertical).lineLimit(2...4)
             }
             HStack {
@@ -673,5 +683,56 @@ private struct NoteEditor: View {
             }
         }
         .padding(20).frame(width: 480)
+    }
+}
+
+/// Number field that is reachable with Tab and changes with ↑/↓ (⇧ for steps of 10); typing a number works too.
+private struct CountField: NSViewRepresentable {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: "\(value)")
+        field.alignment = .right
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.bezelStyle = .roundedBezel
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel(String(localized: "Menge"))  // label set by the row
+        return field
+    }
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.currentEditor() == nil || Int(field.stringValue) != value { field.stringValue = "\(value)" }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: CountField
+        init(_ parent: CountField) { self.parent = parent }
+        private func set(_ new: Int, in field: NSControl) {
+            let clamped = min(max(new, parent.range.lowerBound), parent.range.upperBound)
+            parent.value = clamped
+            field.stringValue = "\(clamped)"
+            (field.currentEditor() as? NSTextView)?.selectAll(nil)
+        }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+            switch selector {
+            case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveUpAndModifySelection(_:)):
+                set(parent.value + (shift ? 10 : 1), in: control); return true
+            case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveDownAndModifySelection(_:)):
+                set(parent.value - (shift ? 10 : 1), in: control); return true
+            default: return false
+            }
+        }
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            let digits = field.stringValue.filter(\.isNumber)
+            if digits != field.stringValue { field.stringValue = digits }
+            if let number = Int(digits) { parent.value = min(max(number, parent.range.lowerBound), parent.range.upperBound) }
+        }
+        func controlTextDidEndEditing(_ note: Notification) {
+            (note.object as? NSTextField)?.stringValue = "\(parent.value)"
+        }
     }
 }

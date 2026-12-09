@@ -990,7 +990,6 @@
 "Akkus: %lld" = "Batteries: %lld";
 "Angeschlossen: %@" = "Connected: %@";
 "Bearbeiten …" = "Edit …";
-"Bestand: %lld" = "Stock: %lld";
 "Bitte eine Server-Adresse wie werkstatt.example.com oder http://192.168.1.10:8095 eingeben." = "Please enter a server address like werkstatt.example.com or http://192.168.1.10:8095.";
 "Das lässt sich nicht rückgängig machen und gilt für alle Macs." = "This can't be undone and applies to all Macs.";
 "Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an." = "After saving, attach the signed loan agreement with “Add Loan Agreement …”.";
@@ -1047,7 +1046,6 @@
 "Verbunden" = "Connected";
 "Verliehen" = "Lent";
 "Verliehen am" = "Lent On";
-"Warnen ab: %lld" = "Warn At: %lld";
 "Was hat geholfen?" = "What helped?";
 "Werkstatt" = "Workshop";
 "Wieder verliehen" = "Lent Again";
@@ -1060,7 +1058,6 @@
 "seit %@" = "since %@";
 "z. B. Fehler 4013 beim Wiederherstellen" = "e.g. Error 4013 when restoring";
 "z. B. Leih-iPhone 13 (weiß)" = "e.g. Loaner iPhone 13 (white)";
-"z. B. Original, OLED, Incell" = "e.g. Original, OLED, Incell";
 "zurück am %@" = "returned on %@";
 "überfällig seit %@" = "overdue since %@";
 "„%@“ löschen?" = "Delete “%@”?";
@@ -1074,3 +1071,10 @@
 "Anderer Server …" = "Other Server …";
 "Benutzer oder Passwort stimmt nicht." = "User or password is incorrect.";
 "Jeder Standort hat ein eigenes Konto und sieht nur seine eigenen Teile, Leihgeräte und Notizen. Melde dich einmal pro Mac mit dem Benutzer deines Standorts an – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund." = "Each location has its own account and only sees its own parts, loaners and notes. Sign in once per Mac with your location's user – the password isn't stored, only the sign-in in the keychain.";
+
+"Bestand" = "Stock";
+"Menge" = "Quantity";
+"Ohne Angabe" = "Not Specified";
+"Original" = "Original";
+"Warnen ab" = "Warn At";
+"↑ ↓ ändern" = "↑ ↓ to change";

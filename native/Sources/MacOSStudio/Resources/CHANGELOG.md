@@ -1,3 +1,7 @@
+Version 1.20.3
+
+• Teile schneller erfassen: Neue Teile stehen automatisch auf Qualität „Original“. Nach dem Modell kommst du mit Tab direkt zur Menge und änderst sie mit ↑ und ↓ (mit ⇧ in Zehnerschritten) – oder tippst die Zahl einfach ein. Return sichert.
+
 Version 1.20.2
 
 • Werkstatt-Anmeldung vereinfacht: Der Server ist fest eingestellt – auf jedem Mac nur noch Benutzer und Passwort eingeben. Als Benutzer reicht der Standort, z. B. „Erlangen“ oder „Nürnberg“. Ein anderer Server lässt sich unter „Anderer Server …“ eintragen.
