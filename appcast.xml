@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.20.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.1 — Werkstatt über das Internet</h3>
-<ul><li><b>Werkstatt:</b> Als Server reicht die Internet-Adresse eures Servers (z. B. werkstatt.example.com). OS Studio verbindet sich dann automatisch über HTTPS – im Laden und unterwegs. LAN- und Tailscale-Adressen mit Port gehen weiter.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 90.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.1 — Workshop over the internet</h3>
-<ul><li><b>Workshop:</b> Your server&#x27;s internet address (e.g. werkstatt.example.com) is now enough. OS Studio then connects over HTTPS automatically – in the shop and on the road. LAN and Tailscale addresses with a port still work.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 90.</p>]]></description>
-      <sparkle:version>90</sparkle:version>
-      <sparkle:shortVersionString>1.20.1</sparkle:shortVersionString>
+      <title>OS Studio 1.20.2</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.2 — Werkstatt: nur Benutzer und Passwort</h3>
+<ul><li><b>Werkstatt-Anmeldung:</b> Der Server ist fest eingestellt. Auf jedem Mac nur noch Benutzer (der Standort, z. B. „Erlangen“) und Passwort eingeben.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 91.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.20.2 — Workshop: just user and password</h3>
+<ul><li><b>Workshop sign-in:</b> The server is preset. On each Mac just enter the user (the location, e.g. &quot;Erlangen&quot;) and password.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 91.</p>]]></description>
+      <sparkle:version>91</sparkle:version>
+      <sparkle:shortVersionString>1.20.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.20.1/OS-Studio-1.20.1-Universal.zip" sparkle:edSignature="une9te/zvoRVED2fxxaUy1Ea1AE9uj27mR0eVJkuoRbRQk8sqBnrafONJvd3/yYrQUnBV22qokSW5KX/2Tb3Dw==" length="9562612" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.20.2/OS-Studio-1.20.2-Universal.zip" sparkle:edSignature="0kNTyym3awLm55+WCt3PIkBpVh1iaNDUutMwI3Fq1+1uJOzsUKO80naktH0dC0ugMpSmRGgKE0S4SJHHIC4RCQ==" length="9571144" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: BOG/tnld416vO31fkNvfGtLSl6qfNWkRTbi/lsagrz0Nxex6+5Yuum3KXGsw9DXw+xEl1zrLGJ/gP+sDJmG+Dw==
-length: 2067
+edSignature: Z3YqvrO92oXIM9lkgNGPSMeVa1y1YdVRzyAMSOCSGu4FAfgn+s5kxW0CykaN9bMNITgQnfBWe2z++AAHEngPDg==
+length: 1903
 -->
