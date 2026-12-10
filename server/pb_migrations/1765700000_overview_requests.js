@@ -40,7 +40,10 @@ migrate((app) => {
       listRule: both,
       viewRule: both,
       createRule: '@request.auth.id != "" && @request.body.from_location = @request.auth.id && @request.body.to_location != @request.auth.id',
-      updateRule: both + " && @request.body.from_location:isset = false && @request.body.to_location:isset = false",
+      // The asked location may only answer (status, answer); what was asked for stays as the asker wrote it.
+      updateRule: both + " && @request.body.from_location:isset = false && @request.body.to_location:isset = false"
+        + " && (from_location = @request.auth.id || (@request.body.kind:isset = false && @request.body.model:isset = false"
+        + " && @request.body.quality:isset = false && @request.body.quantity:isset = false && @request.body.note:isset = false))",
       deleteRule: "from_location = @request.auth.id",
       fields: [
         { type: "relation", name: "from_location", required: true, maxSelect: 1, collectionId: users.id, cascadeDelete: false },
