@@ -102,7 +102,7 @@ import StudioCore
 
     private var polling = false
     private func poll() async {
-        guard enabled, !polling, WorkshopStore.shared.connected, let app = fileMaker else { knownJobs = nil; return }
+        guard enabled, !polling, let app = fileMaker else { knownJobs = nil; return }
         polling = true; defer { polling = false }
         if FileMakerScreenReader.trusted {   // also before the first print, so the order is already known when FileMaker refuses scripts
             let pid = app.processIdentifier
@@ -110,7 +110,7 @@ import StudioCore
                 // A new FileMaker window (the print layout) is read at once, before the print script closes it again.
                 watcher = FileMakerWindowWatcher(pid: pid) {
                     Task { @MainActor in
-                        for delay in [300_000_000, 900_000_000] as [UInt64] {
+                        for delay in [300_000_000, 900_000_000, 1_600_000_000] as [UInt64] {
                             try? await Task.sleep(nanoseconds: delay)
                             await PrintBooking.shared.snapshot(pid: pid, force: true)
                         }
@@ -161,13 +161,16 @@ import StudioCore
             } catch let error as NSError where error.code == -10004 || error.code == -10003 {
                 useScreen = true   // FileMaker's own security blocks Apple events: from now on read the screen
             } catch {
-                lastError = error.localizedDescription; return
+                lastError = error.localizedDescription
+                warnOnce(String(localized: "FileMaker-Auftrag nicht gelesen"), detail: error.localizedDescription)
+                return
             }
         }
         var repair: Workshop.Repair?
         if useScreen {
             guard FileMakerScreenReader.trusted else {
                 lastError = String(localized: "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen.")
+                warnOnce(String(localized: "FileMaker-Auftrag nicht gelesen"), detail: String(localized: "OS Studio fehlt die Freigabe „Bedienungshilfen“ – siehe Werkstatt-Seite."))
                 return
             }
             // The order right now, else what FileMaker showed in the seconds before (print window already closed).
@@ -183,7 +186,20 @@ import StudioCore
         lastError = nil
         lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
         guard let repair else { return }
+        guard WorkshopStore.shared.connected else {
+            let kinds = repair.kinds.map { $0 == .battery ? String(localized: "Akku") : String(localized: "Display") }.joined(separator: " + ")
+            alert(title: "\(repair.model ?? "iPhone") \(kinds)", detail: String(localized: "nicht abgebucht – in der Werkstatt nicht angemeldet"), warning: true)
+            return
+        }
         await book(repair)
+    }
+
+    /// A problem that would repeat at every print (missing permission …): shown at most every 10 minutes.
+    private var lastWarning: Date?
+    private func warnOnce(_ title: String, detail: String) {
+        if let lastWarning, Date().timeIntervalSince(lastWarning) < 600 { return }
+        lastWarning = Date()
+        alert(title: title, detail: detail, warning: true)
     }
 
     static func summary(_ repair: Workshop.Repair?, fieldCount: Int) -> String {
@@ -196,10 +212,11 @@ import StudioCore
 
     func book(_ repair: Workshop.Repair) async {
         let store = WorkshopStore.shared
-        for kind in repair.kinds {
+        let pending = repair.kinds.filter { !booked.contains("\(repair.key)|\($0.rawValue)") }
+        guard !pending.isEmpty else { return }
+        await store.reload()   // current stock of this location (another Mac may have changed it)
+        for kind in pending {
             let key = "\(repair.key)|\(kind.rawValue)"
-            guard !booked.contains(key) else { continue }
-            remember(key)
             var entry = Entry(kind: kind, model: repair.model ?? String(localized: "unbekanntes Modell"), order: repair.order)
             if let part = Workshop.RepairDetector.part(for: kind, model: repair.model, in: store.parts) {
                 entry.partId = part.id
@@ -214,6 +231,8 @@ import StudioCore
                 entry.problem = repair.model == nil ? String(localized: "nicht abgebucht – kein iPhone-Modell im Auftrag gefunden")
                                                     : String(localized: "nicht abgebucht – kein passendes Teil im Lager")
             }
+            // Only a real booking counts as done: after "Bestand 0", "kein Teil" or a server error a reprint tries again.
+            if entry.problem == nil { remember(key) }
             add(entry)
             notify(entry)
         }

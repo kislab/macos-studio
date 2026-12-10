@@ -1273,6 +1273,16 @@ final class LockedFlag: @unchecked Sendable {
         let nowSame: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Akku defekt")]
         XCTAssertEqual(R.best([nowSame, earlier, sameEarlier])?.repair.model, "iPhone 14")
         XCTAssertTrue(R.isPlausibleOrder("28601293")); XCTAssertFalse(R.isPlausibleOrder("1"))
+        // List portal "Servicefälle" (other records) under a column header "Nummer": no label for its rows
+        let withList: [Item] = [
+            Item(role: "AXStaticText", value: "Nummer", frame: CGRect(x: 20, y: 200, width: 60, height: 16)),
+            Item(role: "AXTextField", value: "28600001", frame: CGRect(x: 20, y: 220, width: 90, height: 18), inList: true),
+            Item(role: "AXStaticText", value: "Nummer", frame: CGRect(x: 552, y: 212, width: 60, height: 16)),
+            Item(role: "AXTextField", value: "28602572", frame: CGRect(x: 662, y: 212, width: 100, height: 18)),
+        ]
+        let listFields = R.fields(fromScreen: withList)
+        XCTAssertEqual(R.orderAndModel(listFields).order, "28602572")
+        XCTAssertFalse(listFields.contains { $0.name == "Nummer" && $0.value == "28600001" })
         // Read-only view of all locations carries the location name
         let allJSON = #"{"id":"p1","kind":"battery","model":"iPhone 13","stock":4,"min_stock":1,"location":"u2","location_name":"nuernberg"}"#
         let other = try JSONDecoder().decode(Workshop.Part.self, from: Data(allJSON.utf8))

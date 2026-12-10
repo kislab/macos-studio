@@ -51,7 +51,7 @@ enum FileMakerScreenReader {
         var items: [Workshop.RepairDetector.ScreenItem] = []
         var visited = 0
         let started = Date()
-        func walk(_ element: AXUIElement, depth: Int) {
+        func walk(_ element: AXUIElement, depth: Int, inList: Bool = false) {
             guard depth < 40, visited < 3000, Date().timeIntervalSince(started) < 4 else { return }
             visited += 1
             let role = string(element, kAXRoleAttribute)
@@ -60,9 +60,10 @@ enum FileMakerScreenReader {
             let value = string(element, kAXValueAttribute)
             if !value.isEmpty, ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCell"].contains(role) {
                 let label = [string(element, kAXTitleAttribute), string(element, kAXDescriptionAttribute)].first { !$0.isEmpty } ?? ""
-                items.append(.init(role: role, label: label, value: value, frame: frame(element)))
+                items.append(.init(role: role, label: label, value: value, frame: frame(element), inList: inList))
             }
-            for child in (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, depth: depth + 1) }
+            let list = inList || ["AXRow", "AXTable", "AXOutline", "AXList"].contains(role)
+            for child in (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, depth: depth + 1, inList: list) }
         }
         for window in windows.prefix(6) {
             let subrole = string(window, kAXSubroleAttribute)

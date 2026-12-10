@@ -1,3 +1,15 @@
+Version 1.21.8
+
+• Nochmal drucken klappt nach einem Problem: Wurde nicht abgebucht (Bestand 0, kein passendes Teil, Server nicht erreichbar), gilt der Auftrag nicht mehr als erledigt – nach dem Einlagern einfach erneut drucken. Erfolgreich abgebuchte Aufträge werden weiterhin nur einmal abgebucht.
+
+• Aktueller Bestand: Vor dem Abbuchen lädt OS Studio das Lager neu, falls ein anderer Mac es gerade geändert hat.
+
+• Warnung statt Stille: Druckst du einen Reparaturauftrag, während OS Studio nicht in der Werkstatt angemeldet ist oder die Freigabe „Bedienungshilfen“ fehlt, erscheint eine orange Meldung (höchstens alle 10 Minuten).
+
+• Listen in FileMaker (z. B. „Servicefälle“) werden nicht mehr mit Beschriftungen wie „Nummer“ verknüpft – so kann keine Auftragsnummer aus einem anderen Vorgang gelesen werden.
+
+• Das kurz aufgehende Druckfenster wird etwas länger gelesen.
+
 Version 1.21.7
 
 • Abbuchen beim Drucken korrigiert: OS Studio hat beim Drucken den FileMaker-Druckdialog mitgelesen und „Kopien: 1“ als Auftragsnummer genommen. Dadurch konnte ein Teil aus einem anderen Auftrag abgebucht werden, und weitere Drucke galten als „schon erledigt“. Der Druckdialog wird jetzt übersprungen.

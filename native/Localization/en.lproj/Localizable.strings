@@ -1117,3 +1117,6 @@
 "Lager" = "Stock";
 "Mein Lager (%@)" = "My Stock (%@)";
 "Nur ansehen – ändern geht nur im eigenen Lager" = "View only – changes only in your own stock";
+"FileMaker-Auftrag nicht gelesen" = "FileMaker order not read";
+"OS Studio fehlt die Freigabe „Bedienungshilfen“ – siehe Werkstatt-Seite." = "OS Studio lacks the Accessibility permission – see the Workshop page.";
+"nicht abgebucht – in der Werkstatt nicht angemeldet" = "not taken from stock – not signed in to the workshop";

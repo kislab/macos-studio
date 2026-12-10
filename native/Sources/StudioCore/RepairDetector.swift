@@ -56,8 +56,10 @@ extension Workshop {
             public var label: String
             public var value: String
             public var frame: CGRect
-            public init(role: String, label: String = "", value: String, frame: CGRect) {
-                self.role = role; self.label = label; self.value = value; self.frame = frame
+            /// Inside a list/portal row (other records): never labelled by texts around it.
+            public var inList: Bool
+            public init(role: String, label: String = "", value: String, frame: CGRect, inList: Bool = false) {
+                self.role = role; self.label = label; self.value = value; self.frame = frame; self.inList = inList
             }
             var isInput: Bool { ["AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCell"].contains(role) }
         }
@@ -71,12 +73,12 @@ extension Workshop {
                 item.label = visible(item.label).trimmingCharacters(in: .whitespacesAndNewlines)
                 return item
             }
-            let texts = clean.enumerated().filter { $0.element.role == "AXStaticText" && !$0.element.value.isEmpty }
+            let texts = clean.enumerated().filter { $0.element.role == "AXStaticText" && !$0.element.value.isEmpty && !$0.element.inList }
             var usedLabels = Set<Int>()
             var result: [(name: String, value: String)] = []
             for input in clean where input.isInput {
                 var name = input.label
-                if name.isEmpty {
+                if name.isEmpty, !input.inList {
                     let f = input.frame
                     let tolerance = max(f.height, 12)
                     let left = texts.filter { $0.element.frame.maxX <= f.minX + 6 && abs($0.element.frame.midY - f.midY) < tolerance && f.minX - $0.element.frame.maxX < 260 }
@@ -91,6 +93,7 @@ extension Workshop {
                 result.append((name, input.value))
             }
             for (index, text) in texts where !usedLabels.contains(index) { result.append(("", text.value)) }
+            for item in clean where item.inList && item.role == "AXStaticText" && !item.value.isEmpty { result.append(("", item.value)) }
             return result
         }
 
