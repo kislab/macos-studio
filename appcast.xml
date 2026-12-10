@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.23.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.23.0 — Übersicht von unterwegs und Teile-Anfragen</h3>
-<ul><li><b>Übersicht von unterwegs:</b> alle Werkstatt-Macs mit laufenden Vorgängen und Fortschritt, auch am Handy.</li><li><b>Teile anfragen:</b> beim anderen Standort ein Teil anfragen; Mitgeben und Ankommen buchen das Lager automatisch um.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 104.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.23.0 — Remote overview and part requests</h3>
-<ul><li><b>Remote overview:</b> every shop Mac with its running jobs and progress, also on the phone.</li><li><b>Part requests:</b> ask the other location for a part; handing over and arrival move the stock automatically.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 104.</p>]]></description>
-      <sparkle:version>104</sparkle:version>
-      <sparkle:shortVersionString>1.23.0</sparkle:shortVersionString>
+      <title>OS Studio 1.23.1</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.23.1 — Eigene Website-Adresse</h3>
+<ul><li><b>Neue Adresse:</b> Die Website ist jetzt unter osstudio.shop erreichbar. Alte Links auf kislab.github.io leiten automatisch weiter.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 105.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.23.1 — Own website address</h3>
+<ul><li><b>New address:</b> The website now lives at osstudio.shop. Old kislab.github.io links redirect automatically.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 105.</p>]]></description>
+      <sparkle:version>105</sparkle:version>
+      <sparkle:shortVersionString>1.23.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.23.0/OS-Studio-1.23.0-Universal.zip" sparkle:edSignature="GzCCGatgbajtCEriuju+noklsJ8fF8DdoAjxQQTfzaRFn/HYqsvqiTRwGKiiyHRAHdwiMRFja2C5dFQL4Rc7Bg==" length="10244384" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.23.1/OS-Studio-1.23.1-Universal.zip" sparkle:edSignature="vJ+CYB8S8no9hzuwWaRfajpbJmSpSElcADvmWaGa53BmlP56ilmqrofZ2e7h2Y2DQjzlXbm+czZCfLREJcpODw==" length="10244482" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: R1RtFjdSAoTVLAu3Qhd0VMX/9smmiUk9XvsSZb43QfsJoPGYwYAmIe1vTe80r+5H1St/EBmJIkj/VvLv6jWtCw==
-length: 2078
+edSignature: PMQTFSLBVItt3utZIBD9UYdd9HE8dQn6+w1RrQTEP2XafjILWIJ5JTa3+9zoEFmlyrQHzL8zMZceWO2vM5rgDw==
+length: 1837
 -->
