@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.21.8</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.8 — Abbuchen beim Drucken zuverlässiger</h3>
-<ul><li>Nach einem Problem (Bestand 0, kein Teil, Server weg) bucht ein erneuter Druck ab.</li><li>Lager wird vor dem Abbuchen neu geladen; Warnung, wenn nicht angemeldet oder Bedienungshilfen fehlen.</li><li>FileMaker-Listen liefern keine falsche Auftragsnummer mehr.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 101.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.8 — More reliable print booking</h3>
-<ul><li>After a problem (stock 0, no part, server down) printing again books the part.</li><li>Stock is reloaded before booking; a warning shows when signed out or Accessibility is missing.</li><li>FileMaker lists no longer yield a wrong order number.</li></ul>
-<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 101.</p>]]></description>
-      <sparkle:version>101</sparkle:version>
-      <sparkle:shortVersionString>1.21.8</sparkle:shortVersionString>
+      <title>OS Studio 1.21.9</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.9 — FileMaker-Zugriff einfach prüfen</h3>
+<ul><li><b>Einrichtung:</b> Häkchen für FileMaker, Bedienungshilfen und Werkstatt-Anmeldung.</li><li><b>Jetzt prüfen:</b> zeigt ohne Drucken, was abgebucht würde.</li><li><b>Hängt?</b> Freigabe mit einem Klick zurücksetzen und neu erteilen.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 102.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.21.9 — Check FileMaker access easily</h3>
+<ul><li><b>Setup:</b> checkmarks for FileMaker, Accessibility and workshop sign-in.</li><li><b>Check now:</b> shows without printing what would be taken from stock.</li><li><b>Stuck?</b> Reset the permission with one click and grant it again.</li></ul>
+<p>Universal for Intel and Apple silicon, macOS 13 or later. Build 102.</p>]]></description>
+      <sparkle:version>102</sparkle:version>
+      <sparkle:shortVersionString>1.21.9</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.21.8/OS-Studio-1.21.8-Universal.zip" sparkle:edSignature="2O3uiRtqswLxF20NgqVjkRaqJETZZm7ODVnqi4V/hGD2A7zS3NsDX/V7PIXnpWmHeGtYy8SPuBxFipgc7SFnAg==" length="9977906" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.21.9/OS-Studio-1.21.9-Universal.zip" sparkle:edSignature="Mv0Intl1DwqbGveBPAgReo0Y6s0o2GBFj36RVHS/IQHHlQ+gmXirNIgZyIJFgZIVs4y9yXyAYEFqWasRJtdvBA==" length="10008578" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: opQJGJRt/rfMwem8ksBmzLTYeT3XPgJuRB+n/M/TgUEAuNcVYhB+Cc1OBHK2ymu1pjEBDpjME2PlM8DXpEOfCA==
-length: 2118
+edSignature: xmVXqHBhM/4PkXO1WDIRFbEfC6U4FwQCzafS+St5vN6++2wMZhp2/xnwt3M1QsXtccSLAor+AOI81XjOhLr4CQ==
+length: 2087
 -->
