@@ -93,7 +93,7 @@ import StudioCore
         timer?.invalidate(); timer = nil; knownJobs = nil
         guard enabled else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { Task { await PrintBooking.shared.poll() } }
+            Task { @MainActor in await PrintBooking.shared.poll() }
         }
     }
 
