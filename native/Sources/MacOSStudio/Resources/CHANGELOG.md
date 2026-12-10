@@ -1,3 +1,11 @@
+Version 1.21.9
+
+• Einrichtung auf einen Blick: Unter Werkstatt → „Beim Drucken aus FileMaker abbuchen“ zeigt OS Studio mit Häkchen, ob FileMaker gefunden ist, ob die Freigabe „Bedienungshilfen“ erteilt ist und ob der Mac in der Werkstatt angemeldet ist.
+
+• „Jetzt prüfen“ – ohne zu drucken: liest den Auftrag, der in FileMaker gerade offen ist, und zeigt, was beim Drucken passieren würde, z. B. „Akku: würde 1 abbuchen (iPhone 14, noch 2 auf Lager)“ – oder warum nicht (kein Modell, Bestand 0, schon abgebucht, nicht angemeldet).
+
+• Hängende Freigabe mit einem Klick lösen: „Hängt? Zurücksetzen …“ setzt den Eintrag von OS Studio in den Bedienungshilfen zurück und fragt neu – kein Suchen mehr in den Systemeinstellungen.
+
 Version 1.21.8
 
 • Nochmal drucken klappt nach einem Problem: Wurde nicht abgebucht (Bestand 0, kein passendes Teil, Server nicht erreichbar), gilt der Auftrag nicht mehr als erledigt – nach dem Einlagern einfach erneut drucken. Erfolgreich abgebuchte Aufträge werden weiterhin nur einmal abgebucht.

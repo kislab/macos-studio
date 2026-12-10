@@ -153,7 +153,13 @@ import StudioCore
         return Set(result.output.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
     }
 
-    private func handlePrint(fileMakerID: String, pid: pid_t) async {
+    /// What OS Studio can read of the FileMaker order right now.
+    private enum ReadOutcome {
+        case read(fields: [(name: String, value: String)], repair: Workshop.Repair?)
+        case failed(String)
+    }
+
+    private func readOrder(fileMakerID: String, pid: pid_t) async -> ReadOutcome {
         var fields: [(name: String, value: String)] = []
         if !useScreen {
             do {
@@ -161,27 +167,30 @@ import StudioCore
             } catch let error as NSError where error.code == -10004 || error.code == -10003 {
                 useScreen = true   // FileMaker's own security blocks Apple events: from now on read the screen
             } catch {
-                lastError = error.localizedDescription
-                warnOnce(String(localized: "FileMaker-Auftrag nicht gelesen"), detail: error.localizedDescription)
-                return
+                return .failed(error.localizedDescription)
             }
         }
-        var repair: Workshop.Repair?
-        if useScreen {
-            guard FileMakerScreenReader.trusted else {
-                lastError = String(localized: "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen.")
-                warnOnce(String(localized: "FileMaker-Auftrag nicht gelesen"), detail: String(localized: "OS Studio fehlt die Freigabe „Bedienungshilfen“ – siehe Werkstatt-Seite."))
-                return
-            }
-            // The order right now, else what FileMaker showed in the seconds before (print window already closed).
-            let now = Workshop.RepairDetector.fields(fromScreen: await FileMakerScreenReader.read(pid: pid))
-            let candidates = [now] + snapshots.reversed().map(\.fields)
-            let found = Workshop.RepairDetector.best(candidates)
-            fields = found?.fields ?? now
-            repair = found?.repair
-            if repair?.model == nil, let order = repair?.order, let model = knownModels[order] { repair?.model = model }
-        } else {
-            repair = Workshop.RepairDetector.analyze(fields)
+        guard useScreen else { return .read(fields: fields, repair: Workshop.RepairDetector.analyze(fields)) }
+        guard FileMakerScreenReader.trusted else {
+            return .failed(String(localized: "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen."))
+        }
+        // The order right now, else what FileMaker showed in the seconds before (print window already closed).
+        let now = Workshop.RepairDetector.fields(fromScreen: await FileMakerScreenReader.read(pid: pid))
+        let found = Workshop.RepairDetector.best([now] + snapshots.reversed().map(\.fields))
+        var repair = found?.repair
+        if repair?.model == nil, let order = repair?.order, let model = knownModels[order] { repair?.model = model }
+        return .read(fields: found?.fields ?? now, repair: repair)
+    }
+
+    private func handlePrint(fileMakerID: String, pid: pid_t) async {
+        let fields: [(name: String, value: String)], repair: Workshop.Repair?
+        switch await readOrder(fileMakerID: fileMakerID, pid: pid) {
+        case .failed(let message):
+            lastError = message
+            warnOnce(String(localized: "FileMaker-Auftrag nicht gelesen"), detail: FileMakerScreenReader.trusted || !useScreen ? message
+                     : String(localized: "OS Studio fehlt die Freigabe „Bedienungshilfen“ – siehe Werkstatt-Seite."))
+            return
+        case .read(let f, let r): fields = f; repair = r
         }
         lastError = nil
         lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
@@ -192,6 +201,62 @@ import StudioCore
             return
         }
         await book(repair)
+    }
+
+    /// "Jetzt prüfen": reads the order open in FileMaker and says what a print would book – without printing or booking.
+    struct CheckResult { var ok: Bool; var lines: [String] }
+    @Published private(set) var checkResult: CheckResult?
+    @Published private(set) var checking = false
+
+    func checkNow() async {
+        guard !checking else { return }
+        checking = true; defer { checking = false }
+        guard let app = fileMaker else {
+            checkResult = CheckResult(ok: false, lines: [String(localized: "FileMaker läuft nicht. Öffne FileMaker und zeige einen Auftrag an.")]); return
+        }
+        switch await readOrder(fileMakerID: app.bundleIdentifier ?? "com.filemaker.client.pro12", pid: app.processIdentifier) {
+        case .failed(let message):
+            checkResult = CheckResult(ok: false, lines: [message])
+        case .read(let fields, let repair):
+            lastRead = LastRead(fields: fields, summary: Self.summary(repair, fieldCount: fields.count))
+            guard let repair else {
+                checkResult = CheckResult(ok: false, lines: [Self.summary(nil, fieldCount: fields.count),
+                                                             String(localized: "Steht im Auftrag z. B. „Akkutausch“ oder „Display defekt“? Dann den Auftrag in FileMaker nach vorne holen und nochmal prüfen.")])
+                return
+            }
+            var lines = [Self.summary(repair, fieldCount: fields.count)]
+            var ok = repair.model != nil
+            let store = WorkshopStore.shared
+            if !store.connected {
+                ok = false; lines.append(String(localized: "In der Werkstatt nicht angemeldet – es würde nichts abgebucht."))
+            } else {
+                await store.reload()
+                for kind in repair.kinds {
+                    let name = kind == .battery ? String(localized: "Akku") : String(localized: "Display")
+                    if booked.contains("\(repair.key)|\(kind.rawValue)") {
+                        lines.append(String(localized: "\(name): für diesen Auftrag schon abgebucht – wird nicht nochmal abgebucht."))
+                    } else if let part = Workshop.RepairDetector.part(for: kind, model: repair.model, in: store.parts) {
+                        if part.stock > 0 {
+                            lines.append(String(localized: "\(name): würde 1 abbuchen (\(part.model), noch \(part.stock) auf Lager)."))
+                        } else {
+                            ok = false; lines.append(String(localized: "\(name): Bestand ist 0 – würde nicht abgebucht."))
+                        }
+                    } else {
+                        ok = false
+                        lines.append(repair.model == nil ? String(localized: "\(name): kein iPhone-Modell gefunden. Öffne im Auftrag kurz den Tab „Artikel“ und prüfe nochmal.")
+                                                         : String(localized: "\(name): kein passendes Teil im Lager."))
+                    }
+                }
+            }
+            checkResult = CheckResult(ok: ok, lines: lines)
+        }
+    }
+
+    /// Accessibility switched on but not working (e.g. old entry): remove OS Studio's entry and ask again.
+    func resetAccessibility() async {
+        let id = Bundle.main.bundleIdentifier ?? "com.appletools.macosstudio"
+        _ = try? await Command().run("/usr/bin/tccutil", ["reset", "Accessibility", id], timeout: 10)
+        FileMakerScreenReader.requestPermission()
     }
 
     /// A problem that would repeat at every print (missing permission …): shown at most every 10 minutes.
@@ -376,19 +441,7 @@ struct PrintBookingCard: View {
             if let error = booking.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
-            if booking.useScreen || (!screenTrusted && fileMakerInstalled) {
-                HStack(spacing: 6) {
-                    Image(systemName: "rectangle.and.text.magnifyingglass").foregroundStyle(.secondary)
-                    Text(screenTrusted ? "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm."
-                                       : "Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht OS Studio dort schon und es wirkt nicht: mit „–“ entfernen und neu hinzufügen.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    if !screenTrusted {
-                        Button("Bedienungshilfen öffnen …") { FileMakerScreenReader.requestPermission() }.controlSize(.small)
-                    }
-                }
-                .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in screenTrusted = FileMakerScreenReader.trusted }
-            }
+            setup
             ForEach(booking.log.prefix(5)) { entry in
                 HStack(spacing: 8) {
                     Image(systemName: entry.problem != nil ? "exclamationmark.circle" : entry.undone ? "arrow.uturn.backward.circle" : "printer")
@@ -408,6 +461,57 @@ struct PrintBookingCard: View {
             }
         }
         .padding(12).card(radius: 12)
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            screenTrusted = FileMakerScreenReader.trusted
+            fileMakerInstalled = FileMakerScreenReader.fileMakerInstalled
+        }
+    }
+
+    /// Einrichtung at a glance: FileMaker, permission, sign-in – and a check without printing.
+    @ViewBuilder private var setup: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Einrichtung").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            checkRow(fileMakerInstalled, String(localized: "FileMaker"),
+                     fileMakerInstalled ? String(localized: "gefunden") : String(localized: "nicht gefunden – auf diesem Mac wird nichts abgebucht"))
+            if fileMakerInstalled {
+                HStack(spacing: 6) {
+                    checkRow(screenTrusted, String(localized: "Bedienungshilfen"),
+                             screenTrusted ? String(localized: "erlaubt – OS Studio kann den Auftrag lesen")
+                                           : String(localized: "fehlt – ohne sie kann OS Studio den Auftrag nicht lesen"))
+                    if !screenTrusted {
+                        Button("Erlauben …") { FileMakerScreenReader.requestPermission() }.controlSize(.small)
+                        Button("Hängt? Zurücksetzen …") { Task { await booking.resetAccessibility() } }.controlSize(.small)
+                            .help("Wenn OS Studio in den Bedienungshilfen schon an ist, aber nicht wirkt: Eintrag zurücksetzen und neu fragen.")
+                    }
+                }
+            }
+            checkRow(store.connected, String(localized: "Werkstatt"),
+                     store.connected ? String(localized: "angemeldet als \(Workshop.locationDisplayName(store.userName))") : String(localized: "nicht angemeldet – oben anmelden"))
+            HStack(spacing: 8) {
+                Button { Task { await booking.checkNow() } } label: {
+                    Label("Jetzt prüfen", systemImage: "checkmark.seal")
+                }.controlSize(.small).disabled(booking.checking || !fileMakerInstalled)
+                Text("Liest den Auftrag, der in FileMaker offen ist, und zeigt, was beim Drucken abgebucht würde – ohne zu drucken.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            if let result = booking.checkResult {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
+                        Text(verbatim: line).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background((result.ok ? Color.green : Color.orange).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private func checkRow(_ ok: Bool, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? Color.green : Color.orange)
+            Text(verbatim: title).font(.caption.weight(.semibold))
+            Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
