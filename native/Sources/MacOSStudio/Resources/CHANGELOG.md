@@ -1,3 +1,9 @@
+Version 1.21.6
+
+• Andere Lager ansehen: Unter Werkstatt → iPhone-Teile gibt es oben die Auswahl „Lager“. Neben „Mein Lager“ stehen die anderen Standorte (z. B. Nürnberg) – deren Bestand, Seriennummern und Qualität lassen sich ansehen, aber nicht ändern. Ändern geht weiterhin nur im eigenen Lager; das prüft auch der Server.
+
+• Abbuch-Meldung wählbar: Unter „Beim Drucken aus FileMaker abbuchen“ → „Meldung“: oben einblenden, als Mac-Mitteilung oder beides. „Testen“ zeigt ein Beispiel, ohne etwas abzubuchen.
+
 Version 1.21.5
 
 • Freigaben bleiben nach Updates: OS Studio ist jetzt immer mit demselben eigenen Zertifikat („OS Studio Signing“) signiert statt ad hoc. macOS merkt sich „Bedienungshilfen“ und „Automation“ damit über künftige Updates hinweg.

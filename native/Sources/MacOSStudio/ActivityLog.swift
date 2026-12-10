@@ -99,6 +99,20 @@ import UserNotifications
         }
     }
 
+    /// Workshop booking as a normal Mac notification (clicking it opens the Werkstatt page); also while OS Studio is in front.
+    func postWorkshop(title: String, body: String) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "workshop-" + UUID().uuidString, content: content, trigger: nil)
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            try? await center.add(request)
+        }
+    }
+
     /// For the settings page: nil = not asked yet or unavailable.
     func authorization() async -> UNAuthorizationStatus? {
         guard let center else { return nil }

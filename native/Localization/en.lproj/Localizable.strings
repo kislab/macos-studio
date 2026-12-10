@@ -1106,3 +1106,14 @@
 "FileMaker erlaubt keine Abfrage per Skript. OS Studio braucht deshalb „Bedienungshilfen“, um den Auftrag vom Bildschirm zu lesen." = "FileMaker doesn't allow script access. OS Studio therefore needs Accessibility to read the order from the screen.";
 "FileMaker erlaubt keine Skript-Abfrage – OS Studio liest den Auftrag vom Bildschirm." = "FileMaker doesn't allow script access – OS Studio reads the order from the screen.";
 "Damit OS Studio den FileMaker-Auftrag lesen kann: „Bedienungshilfen“ für OS Studio einschalten. Steht OS Studio dort schon und es wirkt nicht: mit „–“ entfernen und neu hinzufügen." = "To let OS Studio read the FileMaker order, turn on Accessibility for OS Studio. If OS Studio is already listed but it doesn't work: remove it with “–” and add it again.";
+"Beides" = "Both";
+"Beispiel – es wurde nichts abgebucht" = "Example – nothing was taken from stock";
+"Mac-Mitteilung" = "Mac Notification";
+"Meldung" = "Notice";
+"Oben einblenden" = "Overlay at Top";
+"Testen" = "Test";
+"iPhone 13 Akku ausgebucht" = "iPhone 13 battery taken from stock";
+"Bestand – nur ansehen" = "Stock – view only";
+"Lager" = "Stock";
+"Mein Lager (%@)" = "My Stock (%@)";
+"Nur ansehen – ändern geht nur im eigenen Lager" = "View only – changes only in your own stock";

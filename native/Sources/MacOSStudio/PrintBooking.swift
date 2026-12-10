@@ -237,13 +237,39 @@ import StudioCore
     private func notify(_ entry: Entry) {
         let part = entry.kind == .battery ? String(localized: "Akku") : String(localized: "Display")
         if let problem = entry.problem {
-            BookingHUD.show(title: "\(entry.model) \(part)", detail: problem, warning: true)
+            alert(title: "\(entry.model) \(part)", detail: problem, warning: true)
         } else {
-            BookingHUD.show(title: String(localized: "\(entry.model) \(part) ausgebucht"),
-                            detail: [entry.order.map { String(localized: "Auftrag \($0)") }, entry.stockAfter.map { String(localized: "noch \($0) auf Lager") }]
-                                .compactMap { $0 }.joined(separator: " · "),
-                            warning: false)
+            alert(title: String(localized: "\(entry.model) \(part) ausgebucht"),
+                  detail: [entry.order.map { String(localized: "Auftrag \($0)") }, entry.stockAfter.map { String(localized: "noch \($0) auf Lager") }]
+                      .compactMap { $0 }.joined(separator: " · "),
+                  warning: false)
         }
+    }
+
+    /// How a booking is shown: short overlay at the top of the screen, a Mac notification, or both.
+    enum AlertStyle: String, CaseIterable, Identifiable {
+        case overlay, mac, both
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .overlay: String(localized: "Oben einblenden")
+            case .mac: String(localized: "Mac-Mitteilung")
+            case .both: String(localized: "Beides")
+            }
+        }
+    }
+    @Published var alertStyle = AlertStyle(rawValue: UserDefaults.standard.string(forKey: "workshopPrintBookingAlert") ?? "") ?? .overlay {
+        didSet { UserDefaults.standard.set(alertStyle.rawValue, forKey: "workshopPrintBookingAlert") }
+    }
+
+    func alert(title: String, detail: String, warning: Bool) {
+        if alertStyle != .mac { BookingHUD.show(title: title, detail: detail, warning: warning) }
+        if alertStyle != .overlay { Notifier.shared.postWorkshop(title: title, body: detail) }
+    }
+
+    /// "Testen": shows the example the way it is set up, books nothing.
+    func testAlert() {
+        alert(title: String(localized: "iPhone 13 Akku ausgebucht"), detail: String(localized: "Beispiel – es wurde nichts abgebucht"), warning: false)
     }
 
     /// All fields of FileMaker's current record as "name␟value␞…" via AppleScript (asks once for permission).
@@ -308,6 +334,15 @@ struct PrintBookingCard: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }.toggleStyle(.switch)
+            HStack(spacing: 8) {
+                Text("Meldung").font(.caption).foregroundStyle(.secondary)
+                Picker("Meldung", selection: $booking.alertStyle) {
+                    ForEach(PrintBooking.AlertStyle.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Button("Testen") { booking.testAlert() }.controlSize(.small)
+                Spacer()
+            }
             if let read = booking.lastRead {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.text.magnifyingglass").foregroundStyle(.secondary)

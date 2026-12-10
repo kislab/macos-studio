@@ -22,6 +22,8 @@ public enum Workshop {
         public var serials: String
         /// Location (a `users` account, e.g. "Erlangen") the record belongs to; each location only sees its own.
         public var locationId: String
+        /// Name of that location – only filled in the read-only view of all locations (`iphone_parts_all`).
+        public var locationName = ""
 
         public init(id: String = "", kind: PartKind = .display, model: String = "", partNumber: String = "", supplier: String = "",
                     quality: String = "", stock: Int = 0, minStock: Int = 1, note: String = "", serials: String = "", locationId: String = "") {
@@ -29,11 +31,12 @@ public enum Workshop {
             self.quality = quality; self.stock = stock; self.minStock = minStock; self.note = note
             self.serials = serials; self.locationId = locationId
         }
-        enum CodingKeys: String, CodingKey { case id, kind, model, partNumber = "part_number", supplier, quality, stock, minStock = "min_stock", note, serials, locationId = "location" }
+        enum CodingKeys: String, CodingKey { case id, kind, model, partNumber = "part_number", supplier, quality, stock, minStock = "min_stock", note, serials, locationId = "location", locationName = "location_name" }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
             kind = (try? c.decode(PartKind.self, forKey: .kind)) ?? .display
+            locationName = c.string(.locationName)
             model = c.string(.model); partNumber = c.string(.partNumber); supplier = c.string(.supplier)
             quality = c.string(.quality); note = c.string(.note); serials = c.string(.serials)
             stock = c.int(.stock); minStock = c.int(.minStock)
@@ -183,6 +186,16 @@ public enum Workshop {
     /// "100.1.2.3:8095" → "http://100.1.2.3:8095"; no trailing slash, no path.
     /// The shop's own server (via Cloudflare) – preset, so a Mac only needs user and password.
     public static let defaultServer = "werkstatt.kseitz.com"
+    /// How a location account is shown: "nuernberg@kseitz.com" / "nuernberg" → "Nürnberg", "erlangen" → "Erlangen".
+    public static func locationDisplayName(_ name: String) -> String {
+        var text = name.trimmed
+        if let at = text.firstIndex(of: "@") { text = String(text[..<at]) }
+        let known = ["nuernberg": "Nürnberg", "nurnberg": "Nürnberg", "fuerth": "Fürth", "muenchen": "München"]
+        if let fixed = known[text.lowercased()] { return fixed }
+        guard let first = text.first else { return name }
+        return first.uppercased() + text.dropFirst()
+    }
+
     /// Accounts are "<location>@kseitz.com"; typing just the location ("Nürnberg") is enough.
     public static let accountDomain = "kseitz.com"
 
@@ -250,7 +263,11 @@ public enum Workshop {
         }
     }
 
-    public enum Collection: String, Sendable { case parts = "iphone_parts", loaners, notes = "team_notes" }
+    public enum Collection: String, Sendable {
+        case parts = "iphone_parts", loaners, notes = "team_notes"
+        /// Read-only: the parts of every location (a PocketBase view; nothing can be changed through it).
+        case partsAll = "iphone_parts_all"
+    }
 
     public enum Failure: LocalizedError, Equatable {
         case http(Int, String?)

@@ -1254,6 +1254,13 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(seen.order, "28601293"); XCTAssertEqual(seen.model, "iPhone 15 Pro Max")
         XCTAssertEqual(R.orderAndModel([("Seriennummer", "F2LXX123"), ("Auftrag", "R-77")]).order, "R-77")
         XCTAssertNil(R.orderAndModel([("Seriennummer", "F2LXX123")]).order)
+        // Read-only view of all locations carries the location name
+        let allJSON = #"{"id":"p1","kind":"battery","model":"iPhone 13","stock":4,"min_stock":1,"location":"u2","location_name":"nuernberg"}"#
+        let other = try JSONDecoder().decode(Workshop.Part.self, from: Data(allJSON.utf8))
+        XCTAssertEqual(other.locationName, "nuernberg"); XCTAssertEqual(other.locationId, "u2"); XCTAssertEqual(other.stock, 4)
+        XCTAssertEqual(Workshop.Collection.partsAll.rawValue, "iphone_parts_all")
+        XCTAssertEqual(Workshop.locationDisplayName("nuernberg"), "Nürnberg"); XCTAssertEqual(Workshop.locationDisplayName("erlangen@kseitz.com"), "Erlangen")
+        XCTAssertEqual(Workshop.locationDisplayName("Nürnberg"), "Nürnberg")
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 8\nPlus-Kunde"), "iPhone 8")
         XCTAssertEqual(R.iPhoneModel(in: "iPhone 12 mini\n"), "iPhone 12 Mini")
         let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),

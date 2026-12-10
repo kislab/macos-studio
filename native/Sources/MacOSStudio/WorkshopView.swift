@@ -45,6 +45,14 @@ enum WorkshopKeychain {
     @Published private(set) var userName = ""
     @Published private(set) var locationId = ""
     @Published private(set) var parts: [Workshop.Part] = []
+    /// Stock of the other locations – only to look at.
+    @Published private(set) var otherParts: [Workshop.Part] = []
+    /// Other locations that have parts: (id, name), sorted by name.
+    var otherLocations: [(id: String, name: String)] {
+        var seen: [String: String] = [:]
+        for part in otherParts where seen[part.locationId] == nil { seen[part.locationId] = Workshop.locationDisplayName(part.locationName.isEmpty ? part.locationId : part.locationName) }
+        return seen.map { ($0.key, $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
     @Published private(set) var loaners: [Workshop.Loaner] = []
     @Published private(set) var notes: [Workshop.Note] = []
     @Published private(set) var loading = false
@@ -103,7 +111,7 @@ enum WorkshopKeychain {
     }
     func signOut() {
         WorkshopKeychain.store(nil, for: account)
-        client = nil; userName = ""; locationId = ""; parts = []; loaners = []; notes = []; loaded = nil
+        client = nil; userName = ""; locationId = ""; parts = []; otherParts = []; loaners = []; notes = []; loaded = nil
     }
 
     func reload() async {
@@ -115,6 +123,9 @@ enum WorkshopKeychain {
             async let l: [Workshop.Loaner] = client.list(.loaners, sort: "-lent_at")
             async let n: [Workshop.Note] = client.list(.notes, sort: "-updated")
             (parts, loaners, notes) = try await (p, l, n)
+            // Older servers have no view of all locations yet: then simply nothing to show.
+            let mine = locationId
+            otherParts = ((try? await client.list(.partsAll, sort: "model,kind") as [Workshop.Part]) ?? []).filter { $0.locationId != mine }
             loaded = Date()
             message = nil
         } catch {
@@ -243,6 +254,8 @@ struct WorkshopView: View {
     @State private var showServer = WorkshopStore.shared.serverText.trimmingCharacters(in: .whitespaces) != Workshop.defaultServer
     @State private var query = ""
     @State private var partKind = 0
+    /// "" = own stock (editable), else another location's id (read-only).
+    @State private var stockLocation = ""
     @State private var loanerFilter = 0
     @State private var editPart: Workshop.Part?
     @State private var editLoaner: Workshop.Loaner?
@@ -359,6 +372,7 @@ struct WorkshopView: View {
                     }
                 } label: { Label(tab == 0 ? "Teil hinzufügen" : tab == 1 ? "Leihgerät verleihen" : "Notiz schreiben", systemImage: "plus") }
                     .buttonStyle(.borderedProminent)
+                    .disabled(tab == 0 && !stockLocation.isEmpty)
             }
             SearchField(prompt: String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
             ScrollView {
@@ -377,6 +391,42 @@ struct WorkshopView: View {
     // MARK: Parts
 
     @ViewBuilder private var partsList: some View {
+        if !store.otherLocations.isEmpty {
+            HStack(spacing: 8) {
+                Text("Lager").font(.callout).foregroundStyle(.secondary)
+                Picker("Lager", selection: $stockLocation) {
+                    Text(verbatim: String(localized: "Mein Lager (\(Workshop.locationDisplayName(store.userName)))")).tag("")
+                    ForEach(store.otherLocations, id: \.id) { location in
+                        Label(location.name, systemImage: "eye").tag(location.id)
+                    }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                Spacer()
+            }
+        }
+        if !stockLocation.isEmpty, store.otherLocations.contains(where: { $0.id == stockLocation }) {
+            otherStock
+        } else {
+            ownStock
+        }
+    }
+    /// Another location's stock: same list, only to look at.
+    @ViewBuilder private var otherStock: some View {
+        HStack {
+            Picker("Art", selection: $partKind) {
+                Text("Alle").tag(0); Text("Displays").tag(1); Text("Akkus").tag(2)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer()
+            Label("Nur ansehen – ändern geht nur im eigenen Lager", systemImage: "eye").font(.caption).foregroundStyle(.secondary)
+        }
+        let shown = store.otherParts.filter { part in
+            part.locationId == stockLocation
+                && (partKind == 0 || (partKind == 1 && part.kind == .display) || (partKind == 2 && part.kind == .battery))
+                && part.matches(query)
+        }
+        if shown.isEmpty { empty(String(localized: "Nichts gefunden.")) }
+        ForEach(shown) { part in partRow(part, readOnly: true) }
+    }
+    @ViewBuilder private var ownStock: some View {
         HStack {
             Picker("Art", selection: $partKind) {
                 Text("Alle").tag(0); Text("Displays").tag(1); Text("Akkus").tag(2)
@@ -394,7 +444,7 @@ struct WorkshopView: View {
         if shown.isEmpty {
             empty(store.parts.isEmpty ? String(localized: "Noch keine Teile. Lege Displays und Akkus mit „Teil hinzufügen“ an.") : String(localized: "Nichts gefunden."))
         }
-        ForEach(shown) { part in partRow(part) }
+        ForEach(shown) { part in partRow(part, readOnly: false) }
         PrintBookingCard().padding(.top, 6)
     }
     private func deviceMatch(_ model: String) -> some View {
@@ -409,7 +459,7 @@ struct WorkshopView: View {
         }
         .font(.callout).padding(10).card(radius: 10, tint: .accentColor)
     }
-    private func partRow(_ part: Workshop.Part) -> some View {
+    private func partRow(_ part: Workshop.Part, readOnly: Bool) -> some View {
         HStack(spacing: 12) {
             IconTile(symbol: part.kind == .display ? "iphone.gen3" : "battery.75percent", color: part.isLow ? .orange : .accentColor)
             VStack(alignment: .leading, spacing: 2) {
@@ -431,18 +481,24 @@ struct WorkshopView: View {
             }
             Spacer()
             if part.isLow { Text("knapp").font(.caption.weight(.bold)).foregroundStyle(.orange) }
-            Button { Task { await store.adjust(part, by: -1) } } label: { Image(systemName: "minus") }
-                .help("Eins entnommen").disabled(part.stock <= 0)
-            Text(verbatim: "\(part.stock)").font(.title3.monospacedDigit().weight(.semibold)).frame(minWidth: 34)
-                .foregroundStyle(part.isLow ? Color.orange : Color.primary)
-            Button { Task { await store.adjust(part, by: 1) } } label: { Image(systemName: "plus") }.help("Eins dazu")
-            Menu {
-                Button("Bearbeiten …") { editPart = part }
-                Button("Löschen …", role: .destructive) { ask(String(localized: "„\(part.model)“ löschen?")) { Task { await store.delete(part) } } }
-            } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+            if readOnly {
+                Text(verbatim: "\(part.stock)").font(.title3.monospacedDigit().weight(.semibold)).frame(minWidth: 34)
+                    .foregroundStyle(part.isLow ? Color.orange : Color.primary)
+                    .help("Bestand – nur ansehen")
+            } else {
+                Button { Task { await store.adjust(part, by: -1) } } label: { Image(systemName: "minus") }
+                    .help("Eins entnommen").disabled(part.stock <= 0)
+                Text(verbatim: "\(part.stock)").font(.title3.monospacedDigit().weight(.semibold)).frame(minWidth: 34)
+                    .foregroundStyle(part.isLow ? Color.orange : Color.primary)
+                Button { Task { await store.adjust(part, by: 1) } } label: { Image(systemName: "plus") }.help("Eins dazu")
+                Menu {
+                    Button("Bearbeiten …") { editPart = part }
+                    Button("Löschen …", role: .destructive) { ask(String(localized: "„\(part.model)“ löschen?")) { Task { await store.delete(part) } } }
+                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+            }
         }
         .padding(12).card(radius: 12)
-        .contentShape(Rectangle()).onTapGesture(count: 2) { editPart = part }
+        .contentShape(Rectangle()).onTapGesture(count: 2) { if !readOnly { editPart = part } }
     }
 
     // MARK: Loaners
