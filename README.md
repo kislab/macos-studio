@@ -4,7 +4,7 @@
 
 **macOS-Installer laden, lokale Installer verwalten und bootfähige USB-Sticks erstellen.** Eine native macOS-App mit SwiftUI, Gerätebildern und einer übersichtlichen Mac-Modellauswahl.
 
-**[Website](https://kislab.github.io/)** · **[DMG herunterladen](https://github.com/kislab/macos-studio/releases/latest)** · **[Was ist neu](https://kislab.github.io/neu.html)** · **[Fehler melden](https://github.com/kislab/macos-studio/issues)**
+**[Website](https://osstudio.shop/)** · **[DMG herunterladen](https://github.com/kislab/macos-studio/releases/latest)** · **[Was ist neu](https://osstudio.shop/neu.html)** · **[Fehler melden](https://github.com/kislab/macos-studio/issues)**
 
 ## Installation
 

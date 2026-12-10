@@ -152,7 +152,7 @@ tools = [["<b>Dock</b>", "Unten in der Mitte: alle Bereiche als Symbole. Darübe
          ["<b>Menüleiste</b>", "Symbol oben rechts: laufende Vorgänge und angeschlossene Geräte. Bei geschlossenem Fenster läuft OS Studio dort weiter."],
          ["<b>Mitteilungen</b>", "macOS meldet sich, wenn ein Download, USB-Stick, Flashen oder MacTweaks fertig ist – auch wenn du in einem anderen Programm bist."],
          ["<b>Chrome-Erweiterungen</b>", "Basel Begleitschein und GSX Termine › Kalender in Chrome einrichten."],
-         ["<b>Einstellungen</b>", "Menüleiste, Mitteilungen, automatische Updates, Speicherort für Firmware und mehr. Website: kislab.github.io"]]
+         ["<b>Einstellungen</b>", "Menüleiste, Mitteilungen, automatische Updates, Speicherort für Firmware und mehr. Website: osstudio.shop"]]
 t = Table([[P(a, cell), P(b, cell)] for a, b in tools], colWidths=[4.2 * cm, 11.8 * cm])
 t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.5, colors.HexColor("#E5E7EB")),
                        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))

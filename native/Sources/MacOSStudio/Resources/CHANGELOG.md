@@ -1,3 +1,7 @@
+Version 1.23.1
+
+• Neue Website-Adresse: OS Studio hat jetzt eine eigene Domain – osstudio.shop. Die App verlinkt die neue Adresse, alte Links auf kislab.github.io leiten automatisch weiter.
+
 Version 1.23.0
 
 • Übersicht von unterwegs: Auf werkstatt.kseitz.com/uebersicht siehst du – auch am Handy – alle Werkstatt-Macs: ob sie an sind, was sie gerade machen (Wiederherstellen, USB-Stick, IPSW- oder macOS-Download) mit Fortschritt und was zuletzt erledigt wurde. Anmelden mit dem Werkstatt-Konto. Pro Mac abschaltbar unter Werkstatt → „Diesen Mac in der Übersicht von unterwegs zeigen“.
