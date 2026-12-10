@@ -55,6 +55,8 @@ enum FileMakerScreenReader {
             guard depth < 40, visited < 3000, Date().timeIntervalSince(started) < 4 else { return }
             visited += 1
             let role = string(element, kAXRoleAttribute)
+            // The print dialog (a sheet: "Kopien 1", "Seiten" …) is no part of the order.
+            if role == "AXSheet" { return }
             let value = string(element, kAXValueAttribute)
             if !value.isEmpty, ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCell"].contains(role) {
                 let label = [string(element, kAXTitleAttribute), string(element, kAXDescriptionAttribute)].first { !$0.isEmpty } ?? ""
@@ -62,7 +64,11 @@ enum FileMakerScreenReader {
             }
             for child in (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, depth: depth + 1) }
         }
-        for window in windows.prefix(6) { walk(window, depth: 0) }
+        for window in windows.prefix(6) {
+            let subrole = string(window, kAXSubroleAttribute)
+            if subrole == "AXDialog" || subrole == "AXSystemDialog" || subrole == "AXFloatingWindow" { continue }   // print/page setup dialogs
+            walk(window, depth: 0)
+        }
         return items
     }
 

@@ -1252,8 +1252,27 @@ final class LockedFlag: @unchecked Sendable {
         let artikel: [(name: String, value: String)] = [("Kundennummer", "K-5521"), ("Seriennummer", "F2LXX123"), ("Nummer", "28601293"), ("Modellbez.", "iPhone 15 Pro Max"), ("Maximale Kosten", "119,00  €")]
         let seen = R.orderAndModel(artikel)
         XCTAssertEqual(seen.order, "28601293"); XCTAssertEqual(seen.model, "iPhone 15 Pro Max")
-        XCTAssertEqual(R.orderAndModel([("Seriennummer", "F2LXX123"), ("Auftrag", "R-77")]).order, "R-77")
+        XCTAssertEqual(R.orderAndModel([("Seriennummer", "F2LXX123"), ("Auftrag", "R-770")]).order, "R-770")
         XCTAssertNil(R.orderAndModel([("Seriennummer", "F2LXX123")]).order)
+        // "1" is no order number (position, quantity, list row); the real one wins
+        XCTAssertNil(R.orderAndModel([("Nr", "1"), ("Pos.-Nr.", "2")]).order)
+        XCTAssertEqual(R.orderAndModel([("Nr", "1"), ("Nummer", "28601293")]).order, "28601293")
+        XCTAssertEqual(R.orderAndModel([("Auftrag", "1"), ("Anzahl", "120"), ("Vorgang", "24-2006")]).order, "24-2006")
+        // Real print (10.12.): FileMaker preview without labels; the print dialog is skipped by the reader
+        let preview: [(name: String, value: String)] = [("", "28602572"), ("", "Max Muster Hauptstr. 1 91052 Erlangen"), ("", "Erlangen"), ("", "07.12.2026"),
+            ("", "1234567"), ("", "iPhone"), ("", "iPhone 14\u{200E}"), ("", "GSX : Maximale Kapazität79 % – VerschlechtertKD wünscht einen Akkutausch, da Kap. niedrig."),
+            ("", "Kunde wünscht KV"), ("", "28602572"), ("", "Druck RMA vor Ort KeSe")]
+        let printed = try XCTUnwrap(R.analyze(preview))
+        XCTAssertEqual(printed.kinds, [.battery]); XCTAssertEqual(printed.model, "iPhone 14"); XCTAssertEqual(printed.order, "28602572")
+        XCTAssertEqual(R.visible("iPhone 14\u{200E}"), "iPhone 14")
+        // Never borrow from another order: now = 28602572 (no repair text), snapshot of 28602566 with Akkutausch
+        let nowOther: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Lautsprecher kratzt")]
+        let earlier: [(name: String, value: String)] = [("Nummer", "28602566"), ("Angaben", "Akkutausch"), ("Modellbez.", "iPhone 15 Pro")]
+        XCTAssertNil(R.best([nowOther, earlier]))
+        let sameEarlier: [(name: String, value: String)] = [("Nummer", "28602572"), ("Modellbez.", "iPhone 14")]
+        let nowSame: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Akku defekt")]
+        XCTAssertEqual(R.best([nowSame, earlier, sameEarlier])?.repair.model, "iPhone 14")
+        XCTAssertTrue(R.isPlausibleOrder("28601293")); XCTAssertFalse(R.isPlausibleOrder("1"))
         // Read-only view of all locations carries the location name
         let allJSON = #"{"id":"p1","kind":"battery","model":"iPhone 13","stock":4,"min_stock":1,"location":"u2","location_name":"nuernberg"}"#
         let other = try JSONDecoder().decode(Workshop.Part.self, from: Data(allJSON.utf8))

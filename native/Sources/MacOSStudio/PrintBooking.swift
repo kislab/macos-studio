@@ -53,7 +53,8 @@ import StudioCore
     private var snapshotting = false
     private var watcher: FileMakerWindowWatcher?
     /// "order → iPhone model", seen while FileMaker showed it (e.g. on the Artikel tab) – the print may not show it.
-    private var knownModels = UserDefaults.standard.dictionary(forKey: "workshopPrintBookingModels") as? [String: String] ?? [:]
+    private var knownModels = (UserDefaults.standard.dictionary(forKey: "workshopPrintBookingModels") as? [String: String] ?? [:])
+        .filter { Workshop.RepairDetector.isPlausibleOrder($0.key) }
 
     private init() {
         observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in

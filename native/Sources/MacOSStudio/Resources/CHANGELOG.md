@@ -1,3 +1,15 @@
+Version 1.21.7
+
+• Abbuchen beim Drucken korrigiert: OS Studio hat beim Drucken den FileMaker-Druckdialog mitgelesen und „Kopien: 1“ als Auftragsnummer genommen. Dadurch konnte ein Teil aus einem anderen Auftrag abgebucht werden, und weitere Drucke galten als „schon erledigt“. Der Druckdialog wird jetzt übersprungen.
+
+• Auftragsnummer: mindestens 3 Ziffern; aus der Druckvorschau ohne Beschriftung wird die mehrfach gedruckte Nummer (z. B. 28602572) genommen. Position, Anzahl, Menge oder Seitenzahlen zählen nie.
+
+• Modell nur vom selben Auftrag: OS Studio übernimmt kein Modell mehr aus einem anderen, kurz vorher angezeigten Auftrag.
+
+• Unsichtbare Zeichen aus FileMaker (z. B. hinter „iPhone 14“) werden entfernt.
+
+• Tipp: Eine falsche Abbuchung in der Liste unter „Beim Drucken aus FileMaker abbuchen“ mit „Rückgängig“ zurücknehmen.
+
 Version 1.21.6
 
 • Andere Lager ansehen: Unter Werkstatt → iPhone-Teile gibt es oben die Auswahl „Lager“. Neben „Mein Lager“ stehen die anderen Standorte (z. B. Nürnberg) – deren Bestand, Seriennummern und Qualität lassen sich ansehen, aber nicht ändern. Ändern geht weiterhin nur im eigenen Lager; das prüft auch der Server.

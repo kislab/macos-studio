@@ -18,7 +18,7 @@ extension Workshop {
         static let display = #"(display|bildschirm|screen|lcd|oled)[\s\-/]*(tausch|wechsel|ersatz|austausch|replacement|swap)|(display|bildschirm|screen)\s+(ge)?(tauschen|wechseln|getauscht|gewechselt|ersetzt|ersetzen|erneuert|erneuern|replaced)"#
         // Spaces/tabs only between the words, so a model at the end of a field doesn't swallow the line break.
         static let model = #"iphone[ \t]*(?:se(?:[ \t]*\(?[ \t]*[1-9]\.?[ \t]*(?:gen(?:eration)?)?[ \t]*\)?)?|1[0-9](?:[ \t]*(?:pro[ \t]*max|pro|plus|mini|e))?|[1-9](?:[ \t]*(?:plus|s[ \t]*plus|s))?|x[sr]?(?:[ \t]*max)?|air)"#
-        static let excludedOrderNames = ["serien", "kunden", "artikel", "imei", "telefon", "mobil", "kd.", "plz", "herstell", "bestell", "kbb", "kgb", "ticket-id"]
+        static let excludedOrderNames = ["pos", "anzahl", "menge", "seite", "zeile", "lfd", "stück", "stueck", "serien", "kunden", "artikel", "imei", "telefon", "mobil", "kd.", "plz", "herstell", "bestell", "kbb", "kgb", "ticket-id"]
         static let orderNames = ["auftrag", "rma", "vorgang", "ticket", "repair", "reparatur-nr", "reparaturnr", "rep-nr", "repnr", "job", "nummer", "nr"]
 
         /// `fields`: name → value of the current record (names may be empty when unknown).
@@ -67,8 +67,8 @@ extension Workshop {
         public static func fields(fromScreen items: [ScreenItem]) -> [(name: String, value: String)] {
             let clean = items.map { item -> ScreenItem in
                 var item = item
-                item.value = item.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                item.label = item.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                item.value = visible(item.value).trimmingCharacters(in: .whitespacesAndNewlines)
+                item.label = visible(item.label).trimmingCharacters(in: .whitespacesAndNewlines)
                 return item
             }
             let texts = clean.enumerated().filter { $0.element.role == "AXStaticText" && !$0.element.value.isEmpty }
@@ -103,11 +103,14 @@ extension Workshop {
         /// Several readings of the screen (now, and the windows of the last seconds): the first one with a repair,
         /// preferring one that also names the iPhone; a missing model may come from another reading of the same order.
         public static func best(_ readings: [[(name: String, value: String)]]) -> (fields: [(name: String, value: String)], repair: Repair)? {
-            let found = readings.compactMap { fields in analyze(fields).map { (fields: fields, repair: $0) } }
-            guard var chosen = found.first(where: { $0.repair.model != nil }) ?? found.first else { return nil }
-            if chosen.repair.model == nil {
-                for fields in readings {
-                    if let order = chosen.repair.order, let other = orderNumber(fields), other != order { continue }
+            // Only readings of the order on screen now – never book from another order seen seconds before.
+            let nowOrder = readings.first.flatMap { orderNumber($0) }
+            let relevant = readings.enumerated().filter { index, fields in
+                index == 0 || (nowOrder != nil && orderNumber(fields) == nowOrder)
+            }.map(\.element)
+            guard var chosen = relevant.lazy.compactMap({ fields in analyze(fields).map { (fields: fields, repair: $0) } }).first else { return nil }
+            if chosen.repair.model == nil, let order = chosen.repair.order {
+                for fields in relevant where orderNumber(fields) == order {
                     let text = fields.map(\.value).joined(separator: "\n")
                     if let model = iPhoneModel(in: text) ?? modelFromDeviceField(fields) { chosen.repair.model = model; break }
                 }
@@ -124,22 +127,49 @@ extension Workshop {
             return nil
         }
 
+        /// Without invisible format characters (FileMaker puts e.g. U+200E after "iPhone 14").
+        public static func visible(_ text: String) -> String {
+            String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        }
+
+        /// An order number has at least 3 digits ("28601293", "24-2006", "R-3310") – not "1" from a position or quantity.
+        public static func isPlausibleOrder(_ raw: String) -> Bool { plausibleOrder(raw) == raw }
+        static func plausibleOrder(_ raw: String) -> String? {
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, value.count <= 40, !value.contains("\n"), value.filter(\.isNumber).count >= 3 else { return nil }
+            return value
+        }
+
         static func orderNumber(_ fields: [(name: String, value: String)]) -> String? {
             // A label that is exactly "Nummer"/"Auftrag" wins over "Seriennummer" or "Kundennummer".
             let bare = { (name: String) in name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":.#").union(.whitespaces)) }
             for wanted in orderNames {
                 for field in fields where bare(field.name) == wanted || bare(field.name) == wanted + "nummer" || bare(field.name) == wanted + "-nr" {
-                    let value = field.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !value.isEmpty, value.count <= 40, !value.contains("\n"), value.contains(where: \.isNumber) { return value }
+                    if let value = plausibleOrder(field.value) { return value }
                 }
             }
             for wanted in orderNames {
                 for field in fields where field.name.lowercased().contains(wanted) && !excludedOrderNames.contains(where: { field.name.lowercased().contains($0) }) {
-                    let value = field.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !value.isEmpty, value.count <= 40, !value.contains("\n"), value.contains(where: \.isNumber) { return value }
+                    if let value = plausibleOrder(field.value) { return value }
                 }
             }
-            return nil
+            return unlabeledOrder(fields)
+        }
+
+        /// Print preview without labels: a number of 6–10 digits standing alone in a field; the one shown most often
+        /// (the order number is usually printed twice, e.g. header and barcode text), 8 digits preferred.
+        static func unlabeledOrder(_ fields: [(name: String, value: String)]) -> String? {
+            var counts: [String: Int] = [:], first: [String: Int] = [:]
+            for (index, field) in fields.enumerated() where field.name.isEmpty || field.name == "–" {
+                let value = visible(field.value).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard (6...10).contains(value.count), value.allSatisfy(\.isNumber) else { continue }
+                counts[value, default: 0] += 1
+                if first[value] == nil { first[value] = index }
+            }
+            return counts.keys.max { a, b in
+                let sa = counts[a]! * 10 + (a.count == 8 ? 5 : 0), sb = counts[b]! * 10 + (b.count == 8 ? 5 : 0)
+                return sa != sb ? sa < sb : first[a]! > first[b]!
+            }
         }
 
         static func matches(_ pattern: String, in text: String) -> Bool {
@@ -170,7 +200,7 @@ extension Workshop {
             output.components(separatedBy: "\u{1E}").compactMap { item in
                 guard !item.isEmpty else { return nil }
                 let parts = item.components(separatedBy: "\u{1F}")
-                return parts.count >= 2 ? (parts[0], parts.dropFirst().joined(separator: "\u{1F}")) : ("", parts[0])
+                return parts.count >= 2 ? (visible(parts[0]), visible(parts.dropFirst().joined(separator: "\u{1F}"))) : ("", visible(parts[0]))
             }
         }
     }
