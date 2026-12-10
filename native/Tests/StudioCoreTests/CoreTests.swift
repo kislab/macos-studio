@@ -1273,6 +1273,19 @@ final class LockedFlag: @unchecked Sendable {
         let nowSame: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Akku defekt")]
         XCTAssertEqual(R.best([nowSame, earlier, sameEarlier])?.repair.model, "iPhone 14")
         XCTAssertTrue(R.isPlausibleOrder("28601293")); XCTAssertFalse(R.isPlausibleOrder("1"))
+        // Numbers kept with a booking: order + labelled AN/RE numbers, never customer/phone numbers
+        let service: [(name: String, value: String)] = [("Nummer", "28602572"), ("AN-Nr.", "AN-104455"), ("Rechnung", "RE 2026-77812"),
+                                                          ("Kundennummer", "500123"), ("Telefon", "0911 123456"), ("Angaben", "Akkutausch"), ("Modellbez.", "iPhone 14")]
+        let svc = R.analyze(service)!
+        XCTAssertEqual(svc.numbers, ["28602572", "104455", "77812"])
+        XCTAssertFalse(svc.seenNumbers.contains("500123"))
+        // Auszugsbeleg with only the AN number labelled differently and the service number unlabelled
+        let receipt: [(name: String, value: String)] = [("Beleg-Nr", "77001234"), ("", "28602572"), ("", "500123"), ("", "Akkutausch iPhone 14")]
+        let r2 = R.analyze(receipt)!
+        XCTAssertTrue(r2.seenNumbers.contains("28602572"))
+        XCTAssertEqual(Workshop.PrintClaim.filter(kind: .battery, numbers: ["28602572", "x'1"]), "kind='battery' && undone=false && (numbers~' 28602572 ')")
+        XCTAssertNil(Workshop.PrintClaim.filter(kind: .battery, numbers: []))
+        XCTAssertEqual(Workshop.PrintClaim.numbersField(["1", "2"]), " 1 2 ")
         // List portal "Servicefälle" (other records) under a column header "Nummer": no label for its rows
         let withList: [Item] = [
             Item(role: "AXStaticText", value: "Nummer", frame: CGRect(x: 20, y: 200, width: 60, height: 16)),

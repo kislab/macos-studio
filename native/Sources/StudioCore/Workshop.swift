@@ -267,6 +267,32 @@ public enum Workshop {
         case parts = "iphone_parts", loaners, notes = "team_notes"
         /// Read-only: the parts of every location (a PocketBase view; nothing can be changed through it).
         case partsAll = "iphone_parts_all"
+        /// One entry per location, order and part kind, so an order is taken from stock only once, on any Mac.
+        case printBookings = "print_bookings"
+    }
+
+    /// A booking made when printing (see `Collection.printBookings`).
+    public struct PrintClaim: Decodable, Sendable, Equatable {
+        public var id: String
+        public var order: String
+        public var kind: String
+        public var undone: Bool
+        public var created: Date?
+        enum CodingKeys: String, CodingKey { case id, order, kind, undone, created }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = c.string(.id); order = c.string(.order); kind = c.string(.kind)
+            undone = (try? c.decodeIfPresent(Bool.self, forKey: .undone)) ?? false
+            created = Workshop.date(c.string(.created))
+        }
+        /// Filter for bookings (not undone) of this kind whose numbers include one of `numbers` (digits only).
+        public static func filter(kind: PartKind, numbers: [String]) -> String? {
+            let safe = numbers.filter { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+            guard !safe.isEmpty else { return nil }
+            return "kind='\(kind.rawValue)' && undone=false && (" + safe.map { "numbers~' \($0) '" }.joined(separator: " || ") + ")"
+        }
+        /// " 28602572 4711 " – padded, so `~ ' 4711 '` never matches inside a longer number.
+        public static func numbersField(_ numbers: [String]) -> String { " " + numbers.joined(separator: " ") + " " }
     }
 
     public enum Failure: LocalizedError, Equatable {
@@ -371,6 +397,13 @@ public enum Workshop {
             let path = "/api/collections/\(collection.rawValue)/records" + (id.isEmpty ? "" : "/\(id)")
             let data = try await send(id.isEmpty ? "POST" : "PATCH", url(path), json: fields)
             return try JSONDecoder().decode(T.self, from: data)
+        }
+        /// First records matching a PocketBase filter.
+        public func find<T: Decodable>(_ collection: Collection, filter: String, as type: T.Type = T.self) async throws -> [T] {
+            let data = try await send("GET", url("/api/collections/\(collection.rawValue)/records",
+                                                   query: [.init(name: "filter", value: filter), .init(name: "perPage", value: "20"),
+                                                           .init(name: "sort", value: "-created"), .init(name: "skipTotal", value: "1")]))
+            return try JSONDecoder().decode(ListPage<T>.self, from: data).items
         }
         public func delete(_ collection: Collection, id: String) async throws {
             _ = try await send("DELETE", url("/api/collections/\(collection.rawValue)/records/\(id)"))

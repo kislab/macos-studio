@@ -1138,3 +1138,6 @@
 "gefunden" = "found";
 "nicht angemeldet – oben anmelden" = "not signed in – sign in above";
 "nicht gefunden – auf diesem Mac wird nichts abgebucht" = "not found – nothing is taken from stock on this Mac";
+"%@ %@ – schon abgebucht" = "%1$@ %2$@ – already taken";
+"nicht nochmal abgebucht – für diesen Auftrag schon abgebucht" = "not taken again – already taken for this order";
+"nicht nochmal abgebucht – schon am %@ abgebucht" = "not taken again – already taken on %@";

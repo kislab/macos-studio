@@ -1,3 +1,13 @@
+Version 1.22.0
+
+• Jeder Auftrag wird nur einmal abgebucht – auf allen Macs des Standorts: Jede Abbuchung wird mit Auftragsnummer und Teil auf dem Werkstatt-Server eingetragen. Druckt ein anderer Mac denselben Auftrag oder druckst du später den Auszugsbeleg, bucht OS Studio nicht nochmal ab und zeigt „… schon abgebucht“.
+
+• Auszugsbeleg erkannt, auch mit anderer Nummer: OS Studio merkt sich zu jedem Auftrag auch weitere Nummern wie AN-, Angebots-, Rechnungs- oder Belegnummer. Steht eine davon oder die Service-Nummer auf dem Beleg, gilt er als derselbe Auftrag.
+
+• „Rückgängig“ gibt den Auftrag wieder frei: Danach bucht ein erneuter Druck wieder ab.
+
+• „Jetzt prüfen“ zeigt auch, wenn ein Auftrag schon an einem anderen Mac abgebucht wurde.
+
 Version 1.21.9
 
 • Einrichtung auf einen Blick: Unter Werkstatt → „Beim Drucken aus FileMaker abbuchen“ zeigt OS Studio mit Häkchen, ob FileMaker gefunden ist, ob die Freigabe „Bedienungshilfen“ erteilt ist und ob der Mac in der Werkstatt angemeldet ist.

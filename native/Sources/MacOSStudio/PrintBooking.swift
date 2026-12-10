@@ -21,6 +21,10 @@ import StudioCore
         /// Set when nothing could be booked (no matching part, empty, server error).
         var problem: String?
         var undone = false
+        /// Entry on the server that makes sure the order is booked only once (any Mac, any receipt).
+        var claimId: String?
+        /// Not booked because this order was already booked earlier (here, on another Mac or from another receipt).
+        var duplicate: Bool?
         var label: String { "\(kind == .battery ? String(localized: "Akku") : String(localized: "Display")) \(model)" }
     }
 
@@ -233,7 +237,8 @@ import StudioCore
                 await store.reload()
                 for kind in repair.kinds {
                     let name = kind == .battery ? String(localized: "Akku") : String(localized: "Display")
-                    if booked.contains("\(repair.key)|\(kind.rawValue)") {
+                    let onServer = await serverBooking(repair, kind)
+                    if bookedLocally(repair, kind) || onServer != nil {
                         lines.append(String(localized: "\(name): für diesen Auftrag schon abgebucht – wird nicht nochmal abgebucht."))
                     } else if let part = Workshop.RepairDetector.part(for: kind, model: repair.model, in: store.parts) {
                         if part.stock > 0 {
@@ -277,20 +282,44 @@ import StudioCore
 
     func book(_ repair: Workshop.Repair) async {
         let store = WorkshopStore.shared
-        let pending = repair.kinds.filter { !booked.contains("\(repair.key)|\($0.rawValue)") }
+        let pending = repair.kinds.filter { !bookedLocally(repair, $0) }
         guard !pending.isEmpty else { return }
         await store.reload()   // current stock of this location (another Mac may have changed it)
         for kind in pending {
             let key = "\(repair.key)|\(kind.rawValue)"
             var entry = Entry(kind: kind, model: repair.model ?? String(localized: "unbekanntes Modell"), order: repair.order)
+            // Already booked for this order – on another Mac, or from the RMA when this is the Auszugsbeleg?
+            if let earlier = await serverBooking(repair, kind) {
+                remember(key)
+                entry.duplicate = true
+                entry.problem = earlier.created.map { String(localized: "nicht nochmal abgebucht – schon am \($0.formatted(date: .abbreviated, time: .shortened)) abgebucht") }
+                    ?? String(localized: "nicht nochmal abgebucht – für diesen Auftrag schon abgebucht")
+                if earlier.order != repair.order, !earlier.order.isEmpty { entry.order = earlier.order }
+                add(entry); notify(entry)
+                continue
+            }
             if let part = Workshop.RepairDetector.part(for: kind, model: repair.model, in: store.parts) {
                 entry.partId = part.id
                 if part.stock <= 0 {
                     entry.problem = String(localized: "nicht abgebucht – Bestand ist 0")
                 } else {
+                    switch await claim(repair, kind, part: part) {
+                    case .taken(let date):
+                        remember(key)
+                        entry.duplicate = true
+                        entry.problem = date.map { String(localized: "nicht nochmal abgebucht – schon am \($0.formatted(date: .abbreviated, time: .shortened)) abgebucht") }
+                            ?? String(localized: "nicht nochmal abgebucht – für diesen Auftrag schon abgebucht")
+                        add(entry); notify(entry)
+                        continue
+                    case .claimed(let id): entry.claimId = id
+                    case .unavailable: break   // older server or no order number: this Mac's own memory only
+                    }
                     await store.adjust(part, by: -1)
                     entry.stockAfter = store.parts.first { $0.id == part.id }?.stock
-                    if entry.stockAfter == part.stock { entry.problem = String(localized: "nicht abgebucht – Server nicht erreichbar") }
+                    if entry.stockAfter == part.stock {
+                        entry.problem = String(localized: "nicht abgebucht – Server nicht erreichbar")
+                        if let id = entry.claimId { await release(id); entry.claimId = nil }
+                    }
                 }
             } else {
                 entry.problem = repair.model == nil ? String(localized: "nicht abgebucht – kein iPhone-Modell im Auftrag gefunden")
@@ -303,13 +332,63 @@ import StudioCore
         }
     }
 
+    /// This Mac already booked the order (under its own number or any other number on this receipt).
+    private func bookedLocally(_ repair: Workshop.Repair, _ kind: Workshop.PartKind) -> Bool {
+        booked.contains("\(repair.key)|\(kind.rawValue)") || repair.seenNumbers.contains { booked.contains("order:\($0)|\(kind.rawValue)") }
+    }
+
+    /// A booking on the server (any Mac of this location) for one of the numbers on this receipt.
+    private func serverBooking(_ repair: Workshop.Repair, _ kind: Workshop.PartKind) async -> Workshop.PrintClaim? {
+        guard let client = WorkshopStore.shared.client, let filter = Workshop.PrintClaim.filter(kind: kind, numbers: repair.seenNumbers) else { return nil }
+        return try? await client.find(.printBookings, filter: filter, as: Workshop.PrintClaim.self).first
+    }
+
+    private enum Claim { case claimed(String), taken(Date?), unavailable }
+
+    /// Reserves "order + part kind" on the server before taking the part. The server allows it only once per location,
+    /// so two Macs printing the same order at the same moment can't both book.
+    private func claim(_ repair: Workshop.Repair, _ kind: Workshop.PartKind, part: Workshop.Part) async -> Claim {
+        let store = WorkshopStore.shared
+        guard let client = store.client, let order = repair.order, !store.locationId.isEmpty else { return .unavailable }
+        let numbers = repair.numbers.isEmpty ? Workshop.RepairDetector.digitRuns(order) : repair.numbers
+        var fields: [String: Any] = ["order": order, "kind": kind.rawValue, "location": store.locationId, "part": part.id,
+                                     "model": repair.model ?? "", "numbers": Workshop.PrintClaim.numbersField(numbers), "undone": false]
+        do {
+            let saved: Workshop.PrintClaim = try await client.save(.printBookings, id: "", fields: fields)
+            return .claimed(saved.id)
+        } catch Workshop.Failure.http(400, _) {
+            // Exists already: booked (→ don't book again) or undone earlier (→ take it over again).
+            guard !order.contains("'"), !order.contains("\\"),
+                  let existing = try? await client.find(.printBookings, filter: "order='\(order)' && kind='\(kind.rawValue)'", as: Workshop.PrintClaim.self).first
+            else { return .unavailable }
+            guard existing.undone else { return .taken(existing.created) }
+            fields["location"] = nil
+            if let saved: Workshop.PrintClaim = try? await client.save(.printBookings, id: existing.id, fields: fields) { return .claimed(saved.id) }
+            return .unavailable
+        } catch {
+            return .unavailable   // server without this collection yet, or offline
+        }
+    }
+
+    /// Marks a server booking as undone, so printing the order again books it again.
+    private func release(_ id: String) async {
+        guard let client = WorkshopStore.shared.client else { return }
+        _ = try? await client.save(.printBookings, id: id, fields: ["undone": true]) as Workshop.PrintClaim
+    }
+
     func undo(_ entry: Entry) async {
         let store = WorkshopStore.shared
         guard !entry.undone, entry.problem == nil, let id = entry.partId, let part = store.parts.first(where: { $0.id == id }) else { return }
         await store.adjust(part, by: 1)
+        if let claim = entry.claimId { await release(claim) }
+        if let order = entry.order { forget("order:\(order)|\(entry.kind.rawValue)") }
         if let index = log.firstIndex(where: { $0.id == entry.id }) { log[index].undone = true; save() }
     }
 
+    private func forget(_ key: String) {
+        booked.remove(key); bookedOrder.removeAll { $0 == key }
+        UserDefaults.standard.set(bookedOrder, forKey: Self.keysKey)
+    }
     private func remember(_ key: String) {
         booked.insert(key); bookedOrder.append(key)
         if bookedOrder.count > 2000 { let drop = bookedOrder.prefix(bookedOrder.count - 2000); bookedOrder.removeFirst(drop.count); booked.subtract(drop) }
@@ -321,7 +400,10 @@ import StudioCore
     /// Short notice over everything (also over FileMaker), e.g. "iPhone 13 Akku ausgebucht"; fades after a few seconds.
     private func notify(_ entry: Entry) {
         let part = entry.kind == .battery ? String(localized: "Akku") : String(localized: "Display")
-        if let problem = entry.problem {
+        if entry.duplicate == true {
+            alert(title: String(localized: "\(entry.model) \(part) – schon abgebucht"),
+                  detail: [entry.order.map { String(localized: "Auftrag \($0)") }, entry.problem].compactMap { $0 }.joined(separator: " · "), warning: false)
+        } else if let problem = entry.problem {
             alert(title: "\(entry.model) \(part)", detail: problem, warning: true)
         } else {
             alert(title: String(localized: "\(entry.model) \(part) ausgebucht"),

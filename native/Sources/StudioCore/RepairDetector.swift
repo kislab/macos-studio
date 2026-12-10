@@ -11,6 +11,12 @@ extension Workshop {
         public var order: String?
         /// Stable key for "already booked": the order number, or a hash of all field values.
         public var key: String
+        /// Digits of the order-like numbers this record carries (the order itself first, then labelled ones such as
+        /// "AN-Nr", "Rechnung", "Beleg"). Stored with a booking so a later receipt showing one of them is recognised.
+        public var numbers: [String] = []
+        /// Every number on the record that might be an order number (the above plus lone 6–12-digit values),
+        /// checked against bookings already made.
+        public var seenNumbers: [String] = []
     }
 
     public enum RepairDetector {
@@ -30,7 +36,9 @@ extension Workshop {
             guard !kinds.isEmpty else { return nil }
             let order = orderNumber(fields)
             let key = order.map { "order:" + $0 } ?? "fields:" + fingerprint(fields.map(\.value))
-            return Repair(kinds: kinds, model: iPhoneModel(in: text) ?? modelFromDeviceField(fields), order: order, key: key)
+            let related = relatedNumbers(fields, order: order)
+            return Repair(kinds: kinds, model: iPhoneModel(in: text) ?? modelFromDeviceField(fields), order: order, key: key,
+                          numbers: related.numbers, seenNumbers: related.seen)
         }
 
         /// First iPhone model mentioned, tidied ("iphone13pro max" → "iPhone 13 Pro Max").
@@ -173,6 +181,34 @@ extension Workshop {
                 let sa = counts[a]! * 10 + (a.count == 8 ? 5 : 0), sb = counts[b]! * 10 + (b.count == 8 ? 5 : 0)
                 return sa != sb ? sa < sb : first[a]! > first[b]!
             }
+        }
+
+        static let aliasNames = ["auftrag", "rma", "vorgang", "ticket", "nummer", "nr", "beleg", "rechnung", "angebot", "lieferschein", "rep"]
+        static let aliasExcluded = excludedOrderNames + ["tel", "fax", "ust", "steuer", "iban", "blz", "konto", "hrb", "kd-", "kunde"]
+
+        /// Numbers of 5–14 digits in a value ("AUF-0123456" → "0123456").
+        public static func digitRuns(_ value: String) -> [String] {
+            guard let regex = try? NSRegularExpression(pattern: "[0-9]{5,14}") else { return [] }
+            let text = visible(value)
+            return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+        }
+
+        static func relatedNumbers(_ fields: [(name: String, value: String)], order: String?) -> (numbers: [String], seen: [String]) {
+            var numbers: [String] = []
+            func add(_ n: String, to list: inout [String]) { if !list.contains(n) { list.append(n) } }
+            if let order { digitRuns(order).forEach { add($0, to: &numbers) } }
+            for field in fields where !field.name.isEmpty && field.name != "–" {
+                let name = field.name.lowercased()
+                guard aliasNames.contains(where: { name.contains($0) }), !aliasExcluded.contains(where: { name.contains($0) }),
+                      !field.value.contains("\n") else { continue }
+                digitRuns(field.value).forEach { add($0, to: &numbers) }
+            }
+            var seen = numbers
+            for field in fields where field.name.isEmpty || field.name == "–" {
+                let value = visible(field.value).trimmingCharacters(in: .whitespacesAndNewlines)
+                if (6...12).contains(value.count), value.allSatisfy(\.isASCII), value.allSatisfy(\.isNumber) { add(value, to: &seen) }
+            }
+            return (Array(numbers.prefix(12)), Array(seen.prefix(20)))
         }
 
         static func matches(_ pattern: String, in text: String) -> Bool {
