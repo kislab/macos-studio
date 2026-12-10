@@ -1,3 +1,11 @@
+Version 1.23.0
+
+• Übersicht von unterwegs: Auf werkstatt.kseitz.com/uebersicht siehst du – auch am Handy – alle Werkstatt-Macs: ob sie an sind, was sie gerade machen (Wiederherstellen, USB-Stick, IPSW- oder macOS-Download) mit Fortschritt und was zuletzt erledigt wurde. Anmelden mit dem Werkstatt-Konto. Pro Mac abschaltbar unter Werkstatt → „Diesen Mac in der Übersicht von unterwegs zeigen“.
+
+• Teile zwischen den Standorten anfragen: Im Lager des anderen Standorts gibt es bei jedem Teil „Anfragen …“. Der andere Standort bekommt eine Mitteilung und antwortet mit „Bringe ich mit“ oder „Geht nicht“. „Mitgegeben“ nimmt das Teil aus seinem Lager, „Angekommen“ legt es in deins.
+
+• Behoben: Die automatische Prüfung bei GitHub schlug mit der neuesten Swift-Version fehl.
+
 Version 1.22.0
 
 • Jeder Auftrag wird nur einmal abgebucht – auf allen Macs des Standorts: Jede Abbuchung wird mit Auftragsnummer und Teil auf dem Werkstatt-Server eingetragen. Druckt ein anderer Mac denselben Auftrag oder druckst du später den Auszugsbeleg, bucht OS Studio nicht nochmal ab und zeigt „… schon abgebucht“.

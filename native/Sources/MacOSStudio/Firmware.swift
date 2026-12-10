@@ -342,7 +342,8 @@ import StudioCore
         sample = (now, written)
         self.written = Double(written); self.expected = Double(max(expected, 0))
         progress = expected > 0 ? Double(written) / Double(expected) * 100 : nil
-        DockProgress.show(expected > 0 ? Double(written) / Double(expected) : nil)
+        DockProgress.show(expected > 0 ? Double(written) / Double(expected) : nil,
+                          title: String(localized: "IPSW laden"), detail: active?.fileName ?? "")
     }
     private func failure(_ message: String) -> NSError { NSError(domain: "OSStudio", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
 }

@@ -369,6 +369,7 @@ import StudioCore
         guard !busy && !loading else { return }
         guard Installer.validVersion(item.version) else { error = String(localized: "Bitte eine Version wie 15.7.2 eingeben."); return }
         busy = true
+        installerJob = "\(item.title) \(item.version)"
         status = String(localized: "Vorhandene Installer werden geprüft …")
         completedPath = ""; error = nil
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -840,8 +841,10 @@ import StudioCore
         let values = metrics.update(sample, total: total, time: ProcessInfo.processInfo.systemUptime)
         amount = values.bytes; mbits = values.mbits
         status = sample.phase == "downloading" ? String(localized: "Installer wird geladen") : String(localized: "Installer laden und vorbereiten")
-        DockProgress.show(progress.map { $0 / 100 })
+        DockProgress.show(progress.map { $0 / 100 }, title: String(localized: "macOS-Installer laden"), detail: installerJob)
     }
+    /// Installer being downloaded, for the workshop overview.
+    private var installerJob = ""
     /// Only a macOS download started here can be cancelled from the activity panel (not IPSW downloads,
     /// iPhone restores or trashing, which also set `busy`).
     var canCancelDownload: Bool { !flashing && (command != nil || packageDownload != nil) }
@@ -1018,7 +1021,7 @@ import StudioCore
                     if let live = USBProgress.parse(current) {
                         progress = live.percent
                         status = live.percent.map { "\(live.step) · \(Int($0)) %" } ?? live.step + " …"
-                        DockProgress.show(live.percent.map { $0 / 100 })
+                        DockProgress.show(live.percent.map { $0 / 100 }, title: String(localized: "USB-Stick erstellen"), detail: status)
                     }
                 }
             }

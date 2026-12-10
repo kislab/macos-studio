@@ -4,7 +4,9 @@ import AppKit
 @MainActor enum DockProgress {
     private static var active = false
     /// fraction in 0...1, or nil for indeterminate while active.
-    static func show(_ fraction: Double?) {
+    /// `title`/`detail` also go to the workshop overview page ("what is this Mac doing?").
+    static func show(_ fraction: Double?, title: String? = nil, detail: String = "") {
+        RemoteStatus.shared.update(title: title, detail: detail, progress: fraction)
         active = true
         let tile = NSApplication.shared.dockTile
         if let fraction, fraction.isFinite {
@@ -16,6 +18,7 @@ import AppKit
     }
     static func clear() {
         guard active else { return }
+        RemoteStatus.shared.finish()
         active = false
         NSApplication.shared.dockTile.badgeLabel = nil
         NSApplication.shared.dockTile.display()

@@ -269,6 +269,85 @@ public enum Workshop {
         case partsAll = "iphone_parts_all"
         /// One entry per location, order and part kind, so an order is taken from stock only once, on any Mac.
         case printBookings = "print_bookings"
+        /// What each shop Mac is doing (overview page); every location reads all, writes its own.
+        case macStatus = "mac_status"
+        /// "Can you bring me one?" between locations.
+        case partRequests = "part_requests"
+    }
+
+    /// Any saved record, when only its id matters.
+    public struct RecordID: Decodable, Sendable { public var id: String }
+
+    /// A location asks another one for parts.
+    public struct PartRequest: Decodable, Identifiable, Equatable, Sendable {
+        public enum Status: String, Codable, CaseIterable, Sendable {
+            /// asked · "bringe ich mit" · handed over (giver took it out of stock) · arrived (asker put it into stock) · not possible
+            case open, accepted, sent, received, declined
+        }
+        public var id: String
+        public var fromLocation: String
+        public var toLocation: String
+        public var kind: PartKind
+        public var model: String
+        public var quality: String
+        public var quantity: Int
+        public var note: String
+        public var status: Status
+        public var answer: String
+        public var created: Date?
+        public var updated: Date?
+        enum CodingKeys: String, CodingKey {
+            case id, fromLocation = "from_location", toLocation = "to_location", kind, model, quality, quantity, note, status, answer, created, updated
+        }
+        public init(id: String = "", fromLocation: String, toLocation: String, kind: PartKind, model: String, quality: String = "",
+                    quantity: Int = 1, note: String = "", status: Status = .open, answer: String = "") {
+            self.id = id; self.fromLocation = fromLocation; self.toLocation = toLocation; self.kind = kind; self.model = model
+            self.quality = quality; self.quantity = quantity; self.note = note; self.status = status; self.answer = answer
+        }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = c.string(.id); fromLocation = c.string(.fromLocation); toLocation = c.string(.toLocation)
+            kind = (try? c.decode(PartKind.self, forKey: .kind)) ?? .display
+            model = c.string(.model); quality = c.string(.quality); note = c.string(.note); answer = c.string(.answer)
+            quantity = max(c.int(.quantity), 1)
+            status = Status(rawValue: c.string(.status)) ?? .open
+            created = Workshop.date(c.string(.created)); updated = Workshop.date(c.string(.updated))
+        }
+        public var fields: [String: Any] {
+            ["from_location": fromLocation, "to_location": toLocation, "kind": kind.rawValue, "model": model.trimmed,
+             "quality": quality.trimmed, "quantity": max(quantity, 1), "note": note.trimmed, "status": status.rawValue]
+        }
+        /// Still something to do (not handed over/arrived/declined).
+        public var isOpen: Bool { status == .open || status == .accepted || status == .sent }
+        /// The part in a stock list this request is about (same kind and model; same quality preferred).
+        public func matchingPart(in parts: [Part]) -> Part? {
+            let same = parts.filter { $0.kind == kind && sameModel($0.model, model) }
+            return same.first { $0.quality.trimmed.lowercased() == quality.trimmed.lowercased() } ?? same.first
+        }
+    }
+
+    /// What one Mac reports for the overview page.
+    public struct MacJob: Codable, Equatable, Sendable {
+        public var title: String
+        public var detail: String
+        /// 0…1, nil = running without a known percentage.
+        public var progress: Double?
+        public var started: String
+        public init(title: String, detail: String = "", progress: Double? = nil, started: Date = Date()) {
+            self.title = title; self.detail = detail
+            self.progress = progress.map { ($0 * 1000).rounded() / 1000 }
+            self.started = Workshop.isoString(started)
+        }
+    }
+    public struct MacRecent: Codable, Equatable, Sendable {
+        public var title: String
+        public var success: Bool
+        public var date: String
+        public init(title: String, success: Bool, date: Date) { self.title = title; self.success = success; self.date = Workshop.isoString(date) }
+    }
+    public static func isoString(_ date: Date) -> String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
+        return f.string(from: date)
     }
 
     /// A booking made when printing (see `Collection.printBookings`).

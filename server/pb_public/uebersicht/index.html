@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1c1c1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Werkstatt">
+<title>Werkstatt – Übersicht</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f2f7; --card: #fff; --text: #1c1c1e; --dim: #6e6e73; --line: #e5e5ea;
+          --accent: #0a84ff; --green: #30a14e; --orange: #e8890c; --red: #d70015; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --dim: #98989d; --line: #2c2c2e; --green: #32d74b; --orange: #ff9f0a; --red: #ff453a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width: 720px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { font-size: 28px; margin: 0; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 22px 4px 8px; font-weight: 600; }
+  .dim { color: var(--dim); font-size: 14px; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--dim); }
+  .dot.on { background: var(--green); } .dot.busy { background: var(--accent); }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--dim); white-space: nowrap; }
+  .job { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .job b { font-weight: 600; }
+  .bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .6s; }
+  .bar.indet i { width: 35%; animation: slide 1.4s infinite ease-in-out; }
+  @keyframes slide { from { margin-left: -35%; } to { margin-left: 100%; } }
+  details { margin-top: 8px; } summary { cursor: pointer; color: var(--dim); font-size: 14px; }
+  ul { list-style: none; margin: 6px 0 0; padding: 0; } li { font-size: 14px; padding: 3px 0; display: flex; gap: 8px; }
+  .ok { color: var(--green); } .fail { color: var(--red); } .warn { color: var(--orange); }
+  form { display: grid; gap: 10px; }
+  input { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; }
+  button { font: inherit; font-weight: 600; padding: 12px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button.link { background: none; color: var(--accent); padding: 0; font-weight: 400; font-size: 14px; }
+  .error { color: var(--red); font-size: 14px; min-height: 1em; }
+  .empty { text-align: center; color: var(--dim); padding: 24px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Werkstatt</h1>
+    <div class="dim"><span id="who"></span> <button class="link" id="logout" hidden>Abmelden</button></div>
+  </header>
+
+  <section id="login" class="card" hidden>
+    <p class="dim" style="margin-top:0">Anmelden mit dem Werkstatt-Konto (wie in OS Studio).</p>
+    <form id="loginForm">
+      <input id="user" autocomplete="username" placeholder="Benutzer, z. B. Erlangen" required>
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Passwort" required>
+      <button type="submit">Anmelden</button>
+      <div class="error" id="loginError"></div>
+    </form>
+  </section>
+
+  <section id="overview" hidden>
+    <div class="dim" id="stamp"></div>
+    <h2>Macs</h2>
+    <div id="macs"></div>
+    <div id="requestsBox" hidden>
+      <h2>Teile-Anfragen</h2>
+      <div id="requests"></div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const api = (path) => new URL(path, location.origin).toString();
+const KEY = "osstudioOverviewToken";
+let token = localStorage.getItem(KEY) || "";
+let me = null, timer = null;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else if (k === "style") node.style.cssText = v; else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return node;
+}
+function identity(user) {
+  const t = user.trim();
+  if (!t || t.includes("@")) return t;
+  let n = t.toLowerCase();
+  for (const [a, b] of [["ä", "ae"], ["ö", "oe"], ["ü", "ue"], ["ß", "ss"]]) n = n.split(a).join(b);
+  return n.replace(/\s+/g, "") + "@kseitz.com";
+}
+async function call(path, options = {}) {
+  const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+  if (token) headers.Authorization = token;
+  const res = await fetch(api(path), Object.assign({}, options, { headers, credentials: "omit", cache: "no-store" }));
+  if (res.status === 401 || res.status === 403) { signOut(); throw new Error("auth"); }
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+function signOut() {
+  token = ""; me = null; localStorage.removeItem(KEY);
+  clearInterval(timer); timer = null;
+  show(false);
+}
+function show(signedIn) {
+  document.getElementById("login").hidden = signedIn;
+  document.getElementById("overview").hidden = !signedIn;
+  document.getElementById("logout").hidden = !signedIn;
+  document.getElementById("who").textContent = signedIn && me ? (me.name || "") : "";
+}
+function ago(date) {
+  const s = Math.max(0, (Date.now() - date.getTime()) / 1000);
+  if (s < 60) return "gerade eben";
+  if (s < 3600) return "vor " + Math.round(s / 60) + " Min.";
+  if (s < 86400) return "vor " + Math.round(s / 3600) + " Std.";
+  return date.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+}
+function parseDate(text) {
+  if (!text) return null;
+  const d = new Date(String(text).replace(" ", "T"));
+  return isNaN(d) ? null : d;
+}
+const partName = (k) => k === "battery" ? "Akku" : "Display";
+
+function renderMacs(items) {
+  const box = document.getElementById("macs");
+  box.replaceChildren();
+  if (!items.length) { box.append(el("div", { class: "card empty" }, "Noch kein Mac meldet sich. In OS Studio unter Werkstatt „Diesen Mac in der Übersicht zeigen“ einschalten.")); return; }
+  items.sort((a, b) => (a.location_name || "").localeCompare(b.location_name || "", "de") || (a.mac_name || "").localeCompare(b.mac_name || "", "de"));
+  for (const mac of items) {
+    const seen = parseDate(mac.updated);
+    const online = seen && Date.now() - seen.getTime() < 3 * 60 * 1000;
+    const jobs = Array.isArray(mac.jobs) ? mac.jobs : [];
+    const busy = online && jobs.length > 0;
+    const card = el("div", { class: "card" },
+      el("div", { class: "row" },
+        el("span", { class: "dot" + (busy ? " busy" : online ? " on" : "") }),
+        el("div", { class: "grow" },
+          el("div", { class: "name" }, mac.mac_name || "Mac"),
+          el("div", { class: "dim" }, (online ? (busy ? "arbeitet" : "bereit") : "offline · zuletzt " + (seen ? ago(seen) : "unbekannt"))
+            + (mac.app_version ? " · OS Studio " + mac.app_version : ""))),
+        mac.location_name ? el("span", { class: "tag" }, mac.location_name) : null));
+    if (online) for (const job of jobs) {
+      const p = typeof job.progress === "number" ? Math.round(job.progress * 100) : null;
+      const started = parseDate(job.started);
+      card.append(el("div", { class: "job" },
+        el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, job.title || "Vorgang"), job.detail ? el("div", { class: "dim" }, job.detail) : null),
+          el("div", { style: "font-weight:600;font-variant-numeric:tabular-nums" }, p == null ? "…" : p + " %")),
+        el("div", { class: "bar" + (p == null ? " indet" : "") }, el("i", p == null ? {} : { style: "width:" + p + "%" })),
+        started ? el("div", { class: "dim", style: "margin-top:4px" }, "läuft seit " + started.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })) : null));
+    }
+    const recent = Array.isArray(mac.recent) ? mac.recent : [];
+    if (recent.length) {
+      const list = el("ul");
+      for (const r of recent) {
+        const d = parseDate(r.date);
+        list.append(el("li", {}, el("span", { class: r.success ? "ok" : "fail" }, r.success ? "✓" : "✕"),
+          el("span", { class: "grow" }, r.title || ""), el("span", { class: "dim" }, d ? ago(d) : "")));
+      }
+      card.append(el("details", {}, el("summary", {}, "Zuletzt erledigt"), list));
+    }
+    box.append(card);
+  }
+}
+
+const STATES = { open: "angefragt", accepted: "wird mitgebracht", sent: "unterwegs", received: "angekommen", declined: "geht nicht" };
+function renderRequests(items, names) {
+  const open = items.filter((r) => ["open", "accepted", "sent"].includes(r.status));
+  document.getElementById("requestsBox").hidden = open.length === 0;
+  const box = document.getElementById("requests");
+  box.replaceChildren();
+  for (const r of open) {
+    const incoming = me && r.to_location === me.id;
+    const other = names[incoming ? r.from_location : r.to_location] || "anderer Standort";
+    box.append(el("div", { class: "card" },
+      el("div", { class: "row" },
+        el("div", { class: "grow" },
+          el("b", {}, (r.quantity || 1) + "× " + partName(r.kind) + " " + (r.model || "")),
+          el("div", { class: "dim" }, (incoming ? "von " : "an ") + other + " · " + (STATES[r.status] || r.status)),
+          r.note ? el("div", { class: "dim" }, "„" + r.note + "“") : null),
+        incoming && r.status === "open" ? el("span", { class: "tag warn" }, "offen") : null)));
+  }
+}
+
+async function refresh() {
+  try {
+    const macs = await call("/api/collections/mac_status/records?perPage=200&skipTotal=1");
+    renderMacs(macs.items || []);
+    const names = {};
+    for (const m of macs.items || []) if (m.location_name) names[m.location] = m.location_name;
+    if (me) names[me.id] = me.name;
+    try {
+      const reqs = await call("/api/collections/part_requests/records?perPage=50&skipTotal=1&sort=-created");
+      renderRequests(reqs.items || [], names);
+    } catch (_) { document.getElementById("requestsBox").hidden = true; }
+    document.getElementById("stamp").textContent = "Aktualisiert " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " · alle 10 s";
+  } catch (e) {
+    if (e.message !== "auth") document.getElementById("stamp").textContent = "Server gerade nicht erreichbar – neuer Versuch in 10 s";
+  }
+}
+function begin() {
+  show(true);
+  refresh();
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
+
+document.getElementById("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = document.getElementById("loginError");
+  error.textContent = "";
+  try {
+    token = "";
+    const res = await fetch(api("/api/collections/users/auth-with-password"), {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit",
+      body: JSON.stringify({ identity: identity(document.getElementById("user").value), password: document.getElementById("pass").value }),
+    });
+    if (res.status === 429) { error.textContent = "Zu viele Versuche – bitte eine Minute warten."; return; }
+    if (!res.ok) { error.textContent = "Benutzer oder Passwort stimmt nicht."; return; }
+    const data = await res.json();
+    token = data.token; me = { id: data.record.id, name: data.record.name || data.record.email };
+    localStorage.setItem(KEY, token);
+    document.getElementById("pass").value = "";
+    begin();
+  } catch (_) { error.textContent = "Server nicht erreichbar."; }
+});
+document.getElementById("logout").addEventListener("click", signOut);
+
+(async () => {
+  if (!token) { show(false); return; }
+  try {
+    const data = await call("/api/collections/users/auth-refresh", { method: "POST" });
+    token = data.token; me = { id: data.record.id, name: data.record.name || data.record.email };
+    localStorage.setItem(KEY, token);
+    begin();
+  } catch (_) { show(false); }
+})();
+</script>
+</body>
+</html>

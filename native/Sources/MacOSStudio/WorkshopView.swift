@@ -53,6 +53,14 @@ enum WorkshopKeychain {
         for part in otherParts where seen[part.locationId] == nil { seen[part.locationId] = Workshop.locationDisplayName(part.locationName.isEmpty ? part.locationId : part.locationName) }
         return seen.map { ($0.key, $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
+    /// Part requests between locations that involve this one (asked by it or asked of it).
+    @Published private(set) var requests: [Workshop.PartRequest] = []
+    /// Requests from other locations still waiting for an answer here.
+    var incomingOpen: [Workshop.PartRequest] { requests.filter { $0.toLocation == locationId && $0.status == .open } }
+    func locationName(_ id: String) -> String {
+        if id == locationId { return Workshop.locationDisplayName(userName) }
+        return otherLocations.first { $0.id == id }?.name ?? String(localized: "anderer Standort")
+    }
     @Published private(set) var loaners: [Workshop.Loaner] = []
     @Published private(set) var notes: [Workshop.Note] = []
     @Published private(set) var loading = false
@@ -109,9 +117,68 @@ enum WorkshopKeychain {
         locationId = auth.id
         WorkshopKeychain.store(auth.token, for: account)
     }
+    /// Requests (servers without them yet: none). New ones from another location also come as a Mac notification.
+    func refreshRequests() async {
+        guard let client else { return }
+        guard let list = try? await client.list(.partRequests, sort: "-created", as: Workshop.PartRequest.self) else { return }
+        requests = list
+        let key = "workshopSeenRequests"
+        var seen = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        for request in incomingOpen where !seen.contains(request.id) {
+            seen.insert(request.id)
+            Notifier.shared.postWorkshop(title: String(localized: "Teile-Anfrage von \(locationName(request.fromLocation))"),
+                                         body: "\(request.quantity)× \(request.kind == .battery ? String(localized: "Akku") : String(localized: "Display")) \(request.model)"
+                                             + (request.note.isEmpty ? "" : " – \(request.note)"))
+        }
+        UserDefaults.standard.set(Array(seen.suffix(300)), forKey: key)
+    }
+    private var requestTimer: Timer?
+    /// Requests are checked every 2 minutes while signed in.
+    func startRequestTimer() {
+        guard requestTimer == nil else { return }
+        requestTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in
+            Task { @MainActor in if WorkshopStore.shared.connected { await WorkshopStore.shared.refreshRequests() } }
+        }
+    }
+
+    /// Asks the location owning `part` for `quantity` of it.
+    func requestPart(_ part: Workshop.Part, quantity: Int, note: String) async {
+        let request = Workshop.PartRequest(fromLocation: locationId, toLocation: part.locationId, kind: part.kind, model: part.model,
+                                           quality: part.quality, quantity: quantity, note: note)
+        await change { client in
+            let saved: Workshop.PartRequest = try await client.save(.partRequests, id: "", fields: request.fields)
+            requests.insert(saved, at: 0)
+        }
+    }
+    /// Answers or completes a request. "Mitgegeben" takes the parts out of this location's stock,
+    /// "Angekommen" puts them into it (a new stock entry if there is none for that model yet).
+    func setStatus(_ request: Workshop.PartRequest, _ status: Workshop.PartRequest.Status, answer: String? = nil) async {
+        var fields: [String: Any] = ["status": status.rawValue]
+        if let answer { fields["answer"] = answer }
+        var ok = false
+        await change { client in
+            let saved: Workshop.PartRequest = try await client.save(.partRequests, id: request.id, fields: fields)
+            if let index = requests.firstIndex(where: { $0.id == saved.id }) { requests[index] = saved }
+            ok = true
+        }
+        guard ok else { return }
+        if status == .sent, let part = request.matchingPart(in: parts) {
+            await adjust(part, by: -min(request.quantity, part.stock))
+        } else if status == .received {
+            if let part = request.matchingPart(in: parts) {
+                await adjust(part, by: request.quantity)
+            } else {
+                await save(Workshop.Part(kind: request.kind, model: request.model, quality: request.quality, stock: request.quantity))
+            }
+        }
+    }
+    func deleteRequest(_ request: Workshop.PartRequest) async {
+        await change { client in try await client.delete(.partRequests, id: request.id); requests.removeAll { $0.id == request.id } }
+    }
+
     func signOut() {
         WorkshopKeychain.store(nil, for: account)
-        client = nil; userName = ""; locationId = ""; parts = []; otherParts = []; loaners = []; notes = []; loaded = nil
+        client = nil; userName = ""; locationId = ""; parts = []; otherParts = []; requests = []; loaners = []; notes = []; loaded = nil
     }
 
     func reload() async {
@@ -126,6 +193,7 @@ enum WorkshopKeychain {
             // Older servers have no view of all locations yet: then simply nothing to show.
             let mine = locationId
             otherParts = ((try? await client.list(.partsAll, sort: "model,kind") as [Workshop.Part]) ?? []).filter { $0.locationId != mine }
+            await refreshRequests()
             loaded = Date()
             message = nil
         } catch {
@@ -258,6 +326,7 @@ struct WorkshopView: View {
     @State private var stockLocation = ""
     @State private var loanerFilter = 0
     @State private var editPart: Workshop.Part?
+    @State private var askPart: Workshop.Part?
     @State private var editLoaner: Workshop.Loaner?
     @State private var editNote: Workshop.Note?
     @State private var confirmDelete: (() -> Void)?
@@ -296,6 +365,11 @@ struct WorkshopView: View {
             }
         }
         .sheet(item: $editPart) { part in PartEditor(part: part) { saved in Task { await store.save(saved) } } }
+        .sheet(item: $askPart) { part in
+            PartRequestSheet(part: part, location: store.locationName(part.locationId)) { quantity, note in
+                Task { await store.requestPart(part, quantity: quantity, note: note) }
+            }
+        }
         .sheet(item: $editLoaner) { loaner in LoanerEditor(loaner: loaner) { saved in Task { await store.save(saved) } } }
         .sheet(item: $editNote) { note in NoteEditor(note: note, model: currentModel ?? "") { saved in Task { await store.save(saved) } } }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
@@ -391,6 +465,7 @@ struct WorkshopView: View {
     // MARK: Parts
 
     @ViewBuilder private var partsList: some View {
+        requestList
         if !store.otherLocations.isEmpty {
             HStack(spacing: 8) {
                 Text("Lager").font(.callout).foregroundStyle(.secondary)
@@ -446,6 +521,7 @@ struct WorkshopView: View {
         }
         ForEach(shown) { part in partRow(part, readOnly: false) }
         PrintBookingCard().padding(.top, 6)
+        RemoteStatusCard()
     }
     private func deviceMatch(_ model: String) -> some View {
         let display = store.parts.filter { $0.kind == .display && $0.fits(model) }.reduce(0) { $0 + $1.stock }
@@ -482,6 +558,9 @@ struct WorkshopView: View {
             Spacer()
             if part.isLow { Text("knapp").font(.caption.weight(.bold)).foregroundStyle(.orange) }
             if readOnly {
+                Button("Anfragen …") { askPart = part }.controlSize(.small)
+                    .help("Diesen Standort bitten, dir das Teil mitzubringen oder zu schicken")
+                    .disabled(part.stock <= 0)
                 Text(verbatim: "\(part.stock)").font(.title3.monospacedDigit().weight(.semibold)).frame(minWidth: 34)
                     .foregroundStyle(part.isLow ? Color.orange : Color.primary)
                     .help("Bestand – nur ansehen")
@@ -499,6 +578,68 @@ struct WorkshopView: View {
         }
         .padding(12).card(radius: 12)
         .contentShape(Rectangle()).onTapGesture(count: 2) { if !readOnly { editPart = part } }
+    }
+
+    // MARK: Requests between locations
+
+    /// Open requests (both directions) and those finished in the last 3 days.
+    @ViewBuilder private var requestList: some View {
+        let recent = Date().addingTimeInterval(-3 * 86400)
+        let shown = store.requests.filter { $0.isOpen || ($0.updated ?? .distantPast) > recent }
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Anfragen zwischen den Standorten", systemImage: "arrow.left.arrow.right").font(.callout.weight(.semibold))
+                ForEach(shown) { request in requestRow(request) }
+            }
+            .padding(12).card(radius: 12, tint: store.incomingOpen.isEmpty ? nil : .accentColor)
+        }
+    }
+    private func requestRow(_ request: Workshop.PartRequest) -> some View {
+        let incoming = request.toLocation == store.locationId
+        let other = store.locationName(incoming ? request.fromLocation : request.toLocation)
+        let part = request.kind == .battery ? String(localized: "Akku") : String(localized: "Display")
+        let state: String = switch request.status {
+        case .open: incoming ? String(localized: "wartet auf deine Antwort") : String(localized: "angefragt")
+        case .accepted: incoming ? String(localized: "du bringst es mit") : String(localized: "\(other) bringt es mit")
+        case .sent: incoming ? String(localized: "mitgegeben") : String(localized: "unterwegs – bei Ankunft bestätigen")
+        case .received: String(localized: "angekommen")
+        case .declined: String(localized: "geht nicht")
+        }
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: incoming ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill")
+                .foregroundStyle(incoming ? Color.accentColor : Color.secondary).font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "\(request.quantity)× \(part) \(request.model)" + (request.quality.isEmpty ? "" : " (\(request.quality))"))
+                    .font(.callout.weight(.medium))
+                Text(verbatim: (incoming ? String(localized: "von \(other)") : String(localized: "an \(other)")) + " · " + state
+                     + (request.created.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
+                    .font(.caption).foregroundStyle(request.status == .declined ? Color.orange : Color.secondary)
+                if !request.note.isEmpty { Text(verbatim: "„\(request.note)“").font(.caption).foregroundStyle(.secondary) }
+                if !request.answer.isEmpty { Text(verbatim: String(localized: "Antwort: \(request.answer)")).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            if incoming {
+                switch request.status {
+                case .open:
+                    Button("Bringe ich mit") { Task { await store.setStatus(request, .accepted) } }.controlSize(.small)
+                    Button("Geht nicht") { Task { await store.setStatus(request, .declined) } }.controlSize(.small)
+                case .accepted:
+                    Button("Mitgegeben") { Task { await store.setStatus(request, .sent) } }.controlSize(.small)
+                        .help("Nimmt \(request.quantity) aus deinem Lager")
+                default: EmptyView()
+                }
+            } else {
+                switch request.status {
+                case .open, .accepted:
+                    Button("Zurückziehen") { Task { await store.deleteRequest(request) } }.controlSize(.small)
+                case .sent:
+                    Button("Angekommen") { Task { await store.setStatus(request, .received) } }.controlSize(.small)
+                        .help("Legt \(request.quantity) in dein Lager")
+                case .received, .declined:
+                    Button("Entfernen") { Task { await store.deleteRequest(request) } }.controlSize(.small)
+                }
+            }
+        }
     }
 
     // MARK: Loaners
@@ -791,5 +932,34 @@ private struct CountField: NSViewRepresentable {
         func controlTextDidEndEditing(_ note: Notification) {
             (note.object as? NSTextField)?.stringValue = "\(parent.value)"
         }
+    }
+}
+
+/// "Anfragen …": how many, and a note for the other location.
+struct PartRequestSheet: View {
+    let part: Workshop.Part
+    let location: String
+    let send: (Int, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var quantity = 1
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(verbatim: String(localized: "Bei \(location) anfragen")).font(.title3.weight(.semibold))
+            Text(verbatim: "\(part.kind == .battery ? String(localized: "Akku") : String(localized: "Display")) \(part.model)"
+                 + (part.quality.isEmpty ? "" : " · \(part.quality)") + " · " + String(localized: "dort \(part.stock) auf Lager"))
+                .foregroundStyle(.secondary)
+            Stepper(value: $quantity, in: 1...max(1, min(part.stock, 20))) { Text("Anzahl: \(quantity)") }
+            TextField("Notiz, z. B. „für Kunde morgen früh“", text: $note).textFieldStyle(.roundedBorder)
+            Text("\(location) sieht die Anfrage in OS Studio und bekommt eine Mitteilung. Das Lager ändert sich erst beim Mitgeben und Ankommen.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Anfragen") { send(quantity, note); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(22).frame(width: 420)
     }
 }

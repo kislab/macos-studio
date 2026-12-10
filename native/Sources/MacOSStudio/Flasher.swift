@@ -26,6 +26,8 @@ import StudioCore
     @Published var running = false
     @Published var progress: Double?
     @Published var phase = ""
+    /// Title of the running restore/erase for the workshop overview.
+    private var jobTitle = ""
     @Published var log = ""
     @Published var result: Bool?                    // true = done, false = failed
     @Published var error: String?
@@ -217,7 +219,7 @@ import StudioCore
         publishRestoreECIDs()
         steps = CfgUtil.StepProgress(); stepInfo = ""
         activeFile = args.firstIndex(of: "-I").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil }
-        phase = start
+        phase = start; jobTitle = history.title
         // Keep the Mac (and its USB ports) awake for the whole restore.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: String(localized: "iPhone/iPad wird wiederhergestellt"))
         defer { studio.busy = false; running = false; command = nil; activeECID = nil; DockProgress.clear(); ProcessInfo.processInfo.endActivity(activity) }
@@ -302,12 +304,12 @@ import StudioCore
         steps.consume(chunk)
         if let overall = steps.overall {
             // Step-wise output: one steady bar over all steps instead of the per-step percent.
-            progress = overall; DockProgress.show(overall / 100)
+            progress = overall; DockProgress.show(overall / 100, title: jobTitle, detail: phase)
             stepInfo = String(localized: "Schritt \(steps.step) von \(steps.total)") + (steps.title.isEmpty ? "" : " · \(steps.title)")
                 + String(localized: " · \(Int(steps.stepPercent.rounded())) % dieses Schritts")
             if !steps.title.isEmpty { phase = steps.title }
         } else {
-            if let value = CfgUtil.percent(in: chunk) { progress = value; DockProgress.show(value / 100) }
+            if let value = CfgUtil.percent(in: chunk) { progress = value; DockProgress.show(value / 100, title: jobTitle, detail: phase) }
             if let line = CfgUtil.lastLine(in: chunk) { phase = line }
         }
     }
