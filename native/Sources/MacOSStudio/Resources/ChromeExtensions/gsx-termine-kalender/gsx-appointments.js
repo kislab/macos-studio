@@ -5,12 +5,22 @@ const isRescheduled = (a) => /neu\s*festgelegt|reschedul/i.test(a.status || '');
 const eventTitle = (a) => [isRescheduled(a) ? 'Apple Termin (Neu festgelegt)' : 'Apple Termin',
   [a.firstName, a.lastName].filter(Boolean).join(' '), a.product].filter(Boolean).join(', ');
 
-// Wird per chrome.scripting in die GSX-Terminliste injiziert (Termine › Heute).
-// Liest jede Zeile anhand der Spaltenüberschriften aus und gibt eine Liste zurück:
-// [{ id, firstName, lastName, start (ISO), status, product, serial }]
+// Zeiträume: Heute oder eine ganze Woche (Montag bis Sonntag). Ende ist exklusiv.
+// Über Date(Jahr, Monat, Tag) gerechnet, damit die Zeitumstellung keinen Tag verschiebt.
+function rangeFor(kind, now = new Date()) {
+  const day = (offset) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  if (kind === 'today') return { from: day(0), to: day(1) };
+  const monday = -((now.getDay() + 6) % 7) + (kind === 'next' ? 7 : 0);
+  return { from: day(monday), to: day(monday + 7) };
+}
+
+// Wird per chrome.scripting in die GSX-Terminliste injiziert.
+// Liest jede Zeile anhand der Spaltenüberschriften aus und gibt zurück:
+// { appts: [{ id, firstName, lastName, start (ISO), status, product, serial }], morePages, incomplete }
+// AG-Grid hält nur die sichtbaren Zeilen im Dokument – deshalb wird die Liste einmal durchgescrollt.
 // Telefonnummern und Fallnummern werden bewusst nicht gelesen.
 // Funktioniert mit AG-Grid (GSX) und mit normalen HTML-Tabellen.
-function readGsxAppointments() {
+async function readGsxAppointments() {
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const COLS = {
     id: /^(Termin|Reservation|Reservierung)$/i,
@@ -45,22 +55,71 @@ function readGsxAppointments() {
   const rows = []; // je Zeile: { key: text }
 
   // --- AG-Grid: Kopfzellen haben col-id, Datenzellen ebenso; Zeilen über row-index zusammenführen
-  const headers = Array.from(document.querySelectorAll('.ag-header-cell[col-id]'));
-  if (headers.length) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const visible = (el) => el.getClientRects().length > 0;
+  let morePages = false;
+  let incomplete = false;
+  // Jede sichtbare Liste für sich, sonst vermischen sich gleiche Zeilennummern mehrerer Listen
+  const wrappers = Array.from(document.querySelectorAll('.ag-root-wrapper')).filter(visible);
+  for (const grid of wrappers.length ? wrappers : [document]) {
     const colKey = {};
-    for (const h of headers) {
-      const k = keyFor(h.querySelector('.ag-header-cell-text')?.textContent || h.textContent);
-      if (k) colKey[h.getAttribute('col-id')] = k;
-    }
     const byIndex = new Map();
-    for (const cell of document.querySelectorAll('.ag-row [col-id]')) {
-      const k = colKey[cell.getAttribute('col-id')];
-      const row = cell.closest('.ag-row');
-      if (!k || !row) continue;
-      const idx = row.getAttribute('row-index') ?? row.getAttribute('row-id');
-      if (!byIndex.has(idx)) byIndex.set(idx, {});
-      byIndex.get(idx)[k] = clean(cell.textContent);
+    const collect = () => {
+      for (const h of grid.querySelectorAll('.ag-header-cell[col-id]')) {
+        const k = keyFor(h.querySelector('.ag-header-cell-text')?.textContent || h.textContent);
+        if (k) colKey[h.getAttribute('col-id')] = k;
+      }
+      for (const cell of grid.querySelectorAll('.ag-row [col-id]')) {
+        const k = colKey[cell.getAttribute('col-id')];
+        const row = cell.closest('.ag-row');
+        if (!k || !row) continue;
+        const idx = row.getAttribute('row-index') ?? row.getAttribute('row-id');
+        if (!byIndex.has(idx)) byIndex.set(idx, {});
+        const text = clean(cell.textContent);
+        if (text) byIndex.get(idx)[k] = text;
+      }
+    };
+    collect();
+    if (!Object.values(colKey).includes('date')) continue;
+
+    const view = grid.querySelector('.ag-body-viewport');
+    if (view && view.scrollHeight > view.clientHeight + 1) {
+      const before = view.scrollTop;
+      // AG-Grid zeichnet neue Zeilen verzögert. Nach jedem Schritt warten, bis der sichtbare Bereich
+      // oben und unten gefüllt ist und nichts mehr lädt (höchstens 5 s, sonst gilt die Liste als unvollständig).
+      const filled = () => {
+        if (grid.querySelector('.ag-row-loading, .ag-loading')) return false;
+        const area = view.getBoundingClientRect();
+        const rects = Array.from(grid.querySelectorAll('.ag-row')).map((r) => r.getBoundingClientRect());
+        return rects.some((r) => r.top <= area.top + r.height && r.bottom > area.top)
+          && rects.some((r) => r.bottom >= area.bottom - r.height && r.top < area.bottom);
+      };
+      const settle = async () => {
+        for (let i = 0; i < 100; i++) {
+          await sleep(50);
+          if (filled()) return;
+        }
+        incomplete = true;
+      };
+      view.scrollTop = 0;
+      await settle();
+      collect();
+      const deadline = Date.now() + 30000;
+      while (view.scrollTop + view.clientHeight < view.scrollHeight - 1 && Date.now() < deadline) {
+        const last = view.scrollTop;
+        view.scrollTop = last + Math.max(40, view.clientHeight * 0.8);
+        await settle();
+        collect();
+        if (view.scrollTop <= last) break;
+      }
+      if (view.scrollTop + view.clientHeight < view.scrollHeight - 1) incomplete = true;
+      // Lücken in der Zeilennummerierung = beim Scrollen übersprungene Zeilen
+      const numbers = Array.from(byIndex.keys()).map(Number).filter(Number.isInteger);
+      if (numbers.length && Math.max(...numbers) - Math.min(...numbers) + 1 > numbers.length) incomplete = true;
+      view.scrollTop = before;
     }
+    const next = grid.querySelector('.ag-paging-panel [ref="btNext"], .ag-paging-panel [data-ref="btNext"]');
+    if (next && visible(next) && !next.classList.contains('ag-disabled') && next.getAttribute('aria-disabled') !== 'true') morePages = true;
     rows.push(...byIndex.values());
   }
 
@@ -78,7 +137,7 @@ function readGsxAppointments() {
     }
   }
 
-  return rows
+  const appts = rows
     .map((r) => {
       const start = parseDate(r.date);
       return start && {
@@ -92,4 +151,5 @@ function readGsxAppointments() {
       };
     })
     .filter(Boolean);
+  return { appts, morePages, incomplete };
 }

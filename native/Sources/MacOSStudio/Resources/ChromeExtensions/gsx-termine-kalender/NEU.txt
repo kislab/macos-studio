@@ -1,1 +1,1 @@
-Neu festgelegte Termine werden jetzt übernommen – im Kalender als „Apple Termin (Neu festgelegt), Name, Produkt“. Nur stornierte Termine werden noch ausgelassen.
+Ganze Woche auf einmal: Oben wählst du jetzt „Heute“, „Diese Woche“ oder „Nächste Woche“ – dafür in GSX „Alle Termine“ öffnen. Die Termine sind nach Tagen sortiert; einzelne Tage oder Termine lassen sich abwählen. Lange Listen in GSX werden vollständig gelesen. Neu festgelegte Termine stehen weiterhin als „Apple Termin (Neu festgelegt)“ im Kalender, stornierte bleiben draußen.

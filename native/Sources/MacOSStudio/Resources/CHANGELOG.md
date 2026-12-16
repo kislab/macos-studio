@@ -1,3 +1,11 @@
+Version 1.24.0
+
+• GSX-Termine für die ganze Woche: Die Chrome-Erweiterung „GSX Termine → Kalender“ (1.4.0) hat jetzt oben die Auswahl „Heute“, „Diese Woche“ und „Nächste Woche“. Dafür in GSX „Alle Termine“ öffnen. Die Termine sind nach Tagen sortiert, ganze Tage oder einzelne Termine lassen sich abwählen.
+
+• Lange Terminlisten werden vollständig gelesen, auch Zeilen weiter unten in der Liste. Zeigt GSX nur heute an oder hat die Liste weitere Seiten, weist die Erweiterung darauf hin.
+
+• So kommst du daran: Extras → Chrome → „GSX Termine → Kalender“ aktualisieren, dann die Erweiterung in Chrome neu laden.
+
 Version 1.23.1
 
 • Neue Website-Adresse: OS Studio hat jetzt eine eigene Domain – osstudio.shop. Die App verlinkt die neue Adresse, alte Links auf kislab.github.io leiten automatisch weiter.
