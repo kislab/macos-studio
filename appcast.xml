@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.24.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.24.0 — GSX-Termine für die ganze Woche</h3>
-<ul><li><b>GSX Termine → Kalender 1.4.0:</b> Oben wählst du jetzt „Heute“, „Diese Woche“ oder „Nächste Woche“. Dafür in GSX „Alle Termine“ öffnen. Die Termine sind nach Tagen sortiert, ganze Tage oder einzelne Termine lassen sich abwählen.</li><li><b>Lange Listen vollständig:</b> Auch Termine weiter unten in der GSX-Liste werden gelesen. Zeigt GSX nur heute an oder hat die Liste weitere Seiten, erscheint ein Hinweis.</li><li><b>Aktualisieren:</b> Extras → Chrome → „GSX Termine → Kalender“ aktualisieren, dann die Erweiterung in Chrome neu laden.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 106.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.24.0 — GSX appointments for the whole week</h3>
-<ul><li><b>GSX Termine → Kalender 1.4.0:</b> Choose &quot;Heute&quot; (today), &quot;Diese Woche&quot; (this week) or &quot;Nächste Woche&quot; (next week) at the top; open &quot;Alle Termine&quot; (all appointments) in GSX first. Appointments are grouped by day; whole days or single appointments can be deselected.</li><li><b>Long lists read completely:</b> Appointments further down the GSX list are included. If GSX only shows today or the list has more pages, the extension says so.</li><li><b>To update:</b> Extras → Chrome → update &quot;GSX Termine → Kalender&quot;, then reload the extension in Chrome.</li></ul>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 106.</p>]]></description>
-      <sparkle:version>106</sparkle:version>
-      <sparkle:shortVersionString>1.24.0</sparkle:shortVersionString>
+      <title>OS Studio 1.24.1</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.24.1 — Keine Schlüsselbund-Abfrage mehr nach Updates</h3>
+<ul><li><b>Einmal erlauben reicht:</b> macOS fragte nach jedem Update erneut, ob OS Studio auf die gespeicherte Werkstatt-Anmeldung zugreifen darf. Das ist behoben. Nach diesem Update kann die Frage noch ein letztes Mal kommen.</li><li><b>Neu seit 1.24.0:</b> Die Chrome-Erweiterung „GSX Termine → Kalender“ übernimmt auf Wunsch die ganze Woche.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 107.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.24.1 — No more keychain prompt after updates</h3>
+<ul><li><b>Allow once is enough:</b> After every update macOS asked again whether OS Studio may use the saved workshop sign-in. That is fixed. The question may appear one last time after this update.</li><li><b>New since 1.24.0:</b> The Chrome extension &quot;GSX Termine → Kalender&quot; can export the whole week.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 107.</p>]]></description>
+      <sparkle:version>107</sparkle:version>
+      <sparkle:shortVersionString>1.24.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.24.0/OS-Studio-1.24.0-Universal.zip" sparkle:edSignature="29Y0NE5LhtXgwuzWmW2oWi3rwAPDF6hCUCwDBIPWFNdpktOPWR3ejiA7W+LE83owicSEQJ1buJuFrNcEKYKtBg==" length="10493602" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.24.1/OS-Studio-1.24.1-Universal.zip" sparkle:edSignature="F+DMYIYI1yva/G6hxURfODNKhSlY5JkAU+djizTugehjTNBoxXiE/Wpl0T+AJlQDReYlHniIAk8wmD9nWq1TBw==" length="10501828" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LU3VTg0lzkYDqyY6s0lyCEhFqm4Q91wfVQcwiydRO9LKX14rKPJ1GvbOoqm0E2EJdaNsl5y8xJUmdG1L4SQsAg==
-length: 2808
+edSignature: VPrIOfSta6uhflM+Es95KlxdAbd3Yp2R8H8Jvm75dlW2vAUVvaajOYZw60PnI+7Pn1boZRwpKq5XiVl9koDWCA==
+length: 2289
 -->
