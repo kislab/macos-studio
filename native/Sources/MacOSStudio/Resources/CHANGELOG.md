@@ -1,3 +1,7 @@
+Version 1.24.1
+
+• Keine Schlüsselbund-Abfrage mehr nach jedem Update: Bisher wollte macOS nach einem Update erneut wissen, ob OS Studio auf die gespeicherte Werkstatt-Anmeldung zugreifen darf, auch nach „Immer erlauben“. Nach diesem Update kann die Frage noch ein letztes Mal kommen – dann einmal erlauben.
+
 Version 1.24.0
 
 • GSX-Termine für die ganze Woche: Die Chrome-Erweiterung „GSX Termine → Kalender“ (1.4.0) hat jetzt oben die Auswahl „Heute“, „Diese Woche“ und „Nächste Woche“. Dafür in GSX „Alle Termine“ öffnen. Die Termine sind nach Tagen sortiert, ganze Tage oder einzelne Termine lassen sich abwählen.

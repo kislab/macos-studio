@@ -549,6 +549,14 @@ final class CoreTests {
                                         catalog: [item("26B131", devices: 3)])
         XCTAssertEqual(merged[0].supportedDevices.count, 3)
     }
+    func testLoginTokenStore() throws {
+        XCTAssertEqual(LoginTokenStore.addCommand(token: "aZ.1", account: "https://x|a\"b\\c", service: "OS Studio", keychain: nil),
+                       "add-generic-password -U -X 615a2e31 -a \"https://x|a\\\"b\\\\c\" -s \"OS Studio\"\n")
+        // Line breaks must not smuggle in a second command; odd tokens are refused, not altered
+        XCTAssertTrue(LoginTokenStore.addCommand(token: "t", account: "a\ndelete-keychain", service: "s", keychain: nil) == nil)
+        XCTAssertTrue(LoginTokenStore.addCommand(token: "t t", account: "a", service: "s", keychain: nil) == nil)
+        XCTAssertTrue(LoginTokenStore.addCommand(token: String(repeating: "x", count: 2500), account: "a", service: "s", keychain: nil) == nil)
+    }
     func testChromeExtension() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("studio-ext-" + UUID().uuidString)
@@ -906,6 +914,7 @@ final class LockedFlag: @unchecked Sendable {
         tests.testHostRelation()
         tests.testBuildTargets()
         try tests.testMaintenance()
+        try tests.testLoginTokenStore()
         try tests.testChromeExtension()
         try tests.testProgressAndMetrics()
         try tests.testDiskValidationFailsClosed()
@@ -1336,7 +1345,7 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n2","location":"u1"}"#.utf8)).locationId, "u1")
         XCTAssertEqual(try JSONDecoder().decode(Workshop.Part.self, from: Data(#"{"id":"p2","location":"u1","stock":2.0}"#.utf8)).stock, 2)
         XCTAssertEqual(Workshop.Client(server: URL(string: "http://h:1")!).url("/api/x", query: [.init(name: "sort", value: "-a,b")]).absoluteString, "http://h:1/api/x?sort=-a,b")
-        print("32 Swift test groups passed: local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
+        print("33 Swift test groups passed: login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
     }
 }
 

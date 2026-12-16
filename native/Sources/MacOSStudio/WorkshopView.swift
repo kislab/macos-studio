@@ -6,7 +6,10 @@ import StudioCore
 
 /// Sign-in token for the workshop database, kept in the login keychain (never the password).
 enum WorkshopKeychain {
-    private static let service = "OS Studio Werkstatt-Datenbank"
+    private static let keychain = LoginTokenStore(service: "OS Studio Werkstatt-Anmeldung")
+    /// Entry of versions up to 1.24.0, tied to one build: macOS asked for permission again after every update.
+    private static let oldService = "OS Studio Werkstatt-Datenbank"
+    private static let movedKey = "workshopTokenMoved"
     /// Test copies keep the token in memory only.
     private static let ephemeral = ProcessInfo.processInfo.environment["OSSTUDIO_WORKSHOP_EPHEMERAL"] == "1"
     nonisolated(unsafe) private static var memory: [String: String] = [:]
@@ -14,21 +17,26 @@ enum WorkshopKeychain {
     static func token(for account: String) -> String? {
         // Test copies may start signed in (token from the local test server).
         if ephemeral { return memory[account] ?? ProcessInfo.processInfo.environment["OSSTUDIO_WORKSHOP_TOKEN"] }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        if let token = keychain.token(for: account) { return token }
+        // Move the old entry once. macOS may ask one last time; after "Deny" the user just signs in again.
+        guard !UserDefaults.standard.bool(forKey: movedKey) else { return nil }
+        UserDefaults.standard.set(true, forKey: movedKey)
+        var query = oldEntry(account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
+              let token = String(data: data, encoding: .utf8) else { return nil }
+        if keychain.store(token, for: account) { SecItemDelete(oldEntry(account) as CFDictionary) }
+        return token
     }
     static func store(_ token: String?, for account: String) {
         if ephemeral { memory[account] = token; return }
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard let token else { return }
-        var add = base
-        add[kSecValueData as String] = Data(token.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        SecItemDelete(oldEntry(account) as CFDictionary)
+        if let token { keychain.store(token, for: account) } else { keychain.remove(account) }
+    }
+    private static func oldEntry(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: oldService, kSecAttrAccount as String: account]
     }
 }
 
