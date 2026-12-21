@@ -1,72 +1,9 @@
 import Foundation
 
-/// Shared workshop database (PocketBase on the user's own server): iPhone parts stock, loaner devices with documents
+/// Shared workshop database (PocketBase on the user's own server): loaner devices with documents
 /// and team notes. Models mirror the server's collections; `Workshop.Client` talks to its REST API.
 public enum Workshop {
     // MARK: Records
-
-    public enum PartKind: String, Codable, CaseIterable, Sendable { case display, battery }
-
-    /// iPhone display or battery in stock.
-    public struct Part: Codable, Identifiable, Equatable, Sendable {
-        public var id: String
-        public var kind: PartKind
-        public var model: String
-        public var partNumber: String
-        public var supplier: String
-        public var quality: String
-        public var stock: Int
-        public var minStock: Int
-        public var note: String
-        /// Serial numbers of the parts in stock, one per line.
-        public var serials: String
-        /// Location (a `users` account, e.g. "Erlangen") the record belongs to; each location only sees its own.
-        public var locationId: String
-        /// Name of that location – only filled in the read-only view of all locations (`iphone_parts_all`).
-        public var locationName = ""
-
-        public init(id: String = "", kind: PartKind = .display, model: String = "", partNumber: String = "", supplier: String = "",
-                    quality: String = "", stock: Int = 0, minStock: Int = 1, note: String = "", serials: String = "", locationId: String = "") {
-            self.id = id; self.kind = kind; self.model = model; self.partNumber = partNumber; self.supplier = supplier
-            self.quality = quality; self.stock = stock; self.minStock = minStock; self.note = note
-            self.serials = serials; self.locationId = locationId
-        }
-        enum CodingKeys: String, CodingKey { case id, kind, model, partNumber = "part_number", supplier, quality, stock, minStock = "min_stock", note, serials, locationId = "location", locationName = "location_name" }
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = try c.decode(String.self, forKey: .id)
-            kind = (try? c.decode(PartKind.self, forKey: .kind)) ?? .display
-            locationName = c.string(.locationName)
-            model = c.string(.model); partNumber = c.string(.partNumber); supplier = c.string(.supplier)
-            quality = c.string(.quality); note = c.string(.note); serials = c.string(.serials)
-            stock = c.int(.stock); minStock = c.int(.minStock)
-            locationId = c.string(.locationId)
-        }
-        public func encode(to encoder: Encoder) throws {
-            var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(id, forKey: .id); try c.encode(model, forKey: .model); try c.encode(stock, forKey: .stock)
-        }
-        /// Low when the stock reached the minimum (nothing in stock counts as low too).
-        public var isLow: Bool { stock <= max(minStock, 0) }
-        public var fields: [String: Any] {
-            ["kind": kind.rawValue, "model": model.trimmed, "part_number": partNumber.trimmed, "supplier": supplier.trimmed,
-             "quality": quality.trimmed, "stock": max(stock, 0), "min_stock": max(minStock, 0), "note": note.trimmed,
-             "serials": serialList.joined(separator: "\n")]
-        }
-        /// Serial numbers, one per line or separated by commas/semicolons; blanks and duplicates dropped, order kept.
-        public var serialList: [String] {
-            var seen = Set<String>()
-            return serials.components(separatedBy: CharacterSet(charactersIn: "\n\r,;\t"))
-                .map(\.trimmed).filter { !$0.isEmpty && seen.insert($0.uppercased()).inserted }
-        }
-        public func matches(_ query: String) -> Bool {
-            let q = query.trimmed
-            return q.isEmpty || [model, partNumber, supplier, quality, note].contains { $0.localizedCaseInsensitiveContains(q) }
-                || serialList.contains { $0.localizedCaseInsensitiveContains(q) }
-        }
-        /// Part fits the connected device: same model name, ignoring case and spaces.
-        public func fits(_ modelName: String) -> Bool { Workshop.sameModel(model, modelName) }
-    }
 
     /// Replacement device lent to a customer, with the signed loan agreement or handover form attached.
     public struct Loaner: Codable, Identifiable, Equatable, Sendable {
@@ -157,8 +94,8 @@ public enum Workshop {
 
     // MARK: Helpers
 
-    static func sameModel(_ a: String, _ b: String) -> Bool {
-        // "iPhone 13 Pro" = "13 Pro" = "Apple iPhone13 pro" = "iPhone 13 Pro (A2638)"
+    /// Same iPhone model, ignoring case, spaces and extras: "iPhone 13 Pro" = "13 Pro" = "Apple iPhone13 pro" = "iPhone 13 Pro (A2638)".
+    public static func sameModel(_ a: String, _ b: String) -> Bool {
         let key = { (s: String) -> String in
             var t = s.lowercased().replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression)
             for word in ["apple", "iphone"] { t = t.replacingOccurrences(of: word, with: "") }
@@ -264,67 +201,13 @@ public enum Workshop {
     }
 
     public enum Collection: String, Sendable {
-        case parts = "iphone_parts", loaners, notes = "team_notes"
-        /// Read-only: the parts of every location (a PocketBase view; nothing can be changed through it).
-        case partsAll = "iphone_parts_all"
-        /// One entry per location, order and part kind, so an order is taken from stock only once, on any Mac.
-        case printBookings = "print_bookings"
+        case loaners, notes = "team_notes"
         /// What each shop Mac is doing (overview page); every location reads all, writes its own.
         case macStatus = "mac_status"
-        /// "Can you bring me one?" between locations.
-        case partRequests = "part_requests"
     }
 
     /// Any saved record, when only its id matters.
     public struct RecordID: Decodable, Sendable { public var id: String }
-
-    /// A location asks another one for parts.
-    public struct PartRequest: Decodable, Identifiable, Equatable, Sendable {
-        public enum Status: String, Codable, CaseIterable, Sendable {
-            /// asked · "bringe ich mit" · handed over (giver took it out of stock) · arrived (asker put it into stock) · not possible
-            case open, accepted, sent, received, declined
-        }
-        public var id: String
-        public var fromLocation: String
-        public var toLocation: String
-        public var kind: PartKind
-        public var model: String
-        public var quality: String
-        public var quantity: Int
-        public var note: String
-        public var status: Status
-        public var answer: String
-        public var created: Date?
-        public var updated: Date?
-        enum CodingKeys: String, CodingKey {
-            case id, fromLocation = "from_location", toLocation = "to_location", kind, model, quality, quantity, note, status, answer, created, updated
-        }
-        public init(id: String = "", fromLocation: String, toLocation: String, kind: PartKind, model: String, quality: String = "",
-                    quantity: Int = 1, note: String = "", status: Status = .open, answer: String = "") {
-            self.id = id; self.fromLocation = fromLocation; self.toLocation = toLocation; self.kind = kind; self.model = model
-            self.quality = quality; self.quantity = quantity; self.note = note; self.status = status; self.answer = answer
-        }
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = c.string(.id); fromLocation = c.string(.fromLocation); toLocation = c.string(.toLocation)
-            kind = (try? c.decode(PartKind.self, forKey: .kind)) ?? .display
-            model = c.string(.model); quality = c.string(.quality); note = c.string(.note); answer = c.string(.answer)
-            quantity = max(c.int(.quantity), 1)
-            status = Status(rawValue: c.string(.status)) ?? .open
-            created = Workshop.date(c.string(.created)); updated = Workshop.date(c.string(.updated))
-        }
-        public var fields: [String: Any] {
-            ["from_location": fromLocation, "to_location": toLocation, "kind": kind.rawValue, "model": model.trimmed,
-             "quality": quality.trimmed, "quantity": max(quantity, 1), "note": note.trimmed, "status": status.rawValue]
-        }
-        /// Still something to do (not handed over/arrived/declined).
-        public var isOpen: Bool { status == .open || status == .accepted || status == .sent }
-        /// The part in a stock list this request is about (same kind and model; same quality preferred).
-        public func matchingPart(in parts: [Part]) -> Part? {
-            let same = parts.filter { $0.kind == kind && sameModel($0.model, model) }
-            return same.first { $0.quality.trimmed.lowercased() == quality.trimmed.lowercased() } ?? same.first
-        }
-    }
 
     /// What one Mac reports for the overview page.
     public struct MacJob: Codable, Equatable, Sendable {
@@ -348,30 +231,6 @@ public enum Workshop {
     public static func isoString(_ date: Date) -> String {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
         return f.string(from: date)
-    }
-
-    /// A booking made when printing (see `Collection.printBookings`).
-    public struct PrintClaim: Decodable, Sendable, Equatable {
-        public var id: String
-        public var order: String
-        public var kind: String
-        public var undone: Bool
-        public var created: Date?
-        enum CodingKeys: String, CodingKey { case id, order, kind, undone, created }
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = c.string(.id); order = c.string(.order); kind = c.string(.kind)
-            undone = (try? c.decodeIfPresent(Bool.self, forKey: .undone)) ?? false
-            created = Workshop.date(c.string(.created))
-        }
-        /// Filter for bookings (not undone) of this kind whose numbers include one of `numbers` (digits only).
-        public static func filter(kind: PartKind, numbers: [String]) -> String? {
-            let safe = numbers.filter { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
-            guard !safe.isEmpty else { return nil }
-            return "kind='\(kind.rawValue)' && undone=false && (" + safe.map { "numbers~' \($0) '" }.joined(separator: " || ") + ")"
-        }
-        /// " 28602572 4711 " – padded, so `~ ' 4711 '` never matches inside a longer number.
-        public static func numbersField(_ numbers: [String]) -> String { " " + numbers.joined(separator: " ") + " " }
     }
 
     public enum Failure: LocalizedError, Equatable {

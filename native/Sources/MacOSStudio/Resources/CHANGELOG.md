@@ -1,3 +1,9 @@
+Version 1.25.0
+
+• Werkstatt ohne Ersatzteil-Lager: Die iPhone-Displays und -Akkus sind aus der Werkstatt entfernt. Dazu gehören auch die Teile-Anfragen zwischen den Standorten, das automatische Abbuchen beim Drucken eines Auftrags und der Lager-Hinweis beim angeschlossenen iPhone. Leihgeräte, Team-Notizen und die Übersicht von unterwegs bleiben wie gehabt.
+
+• Eine Berechtigung weniger: OS Studio liest FileMaker nicht mehr aus und braucht dafür keine Bedienungshilfen-Freigabe mehr. Sie kann in den Systemeinstellungen unter Datenschutz & Sicherheit → Bedienungshilfen ausgeschaltet werden.
+
 Version 1.24.1
 
 • Keine Schlüsselbund-Abfrage mehr nach jedem Update: Bisher wollte macOS nach einem Update erneut wissen, ob OS Studio auf die gespeicherte Werkstatt-Anmeldung zugreifen darf, auch nach „Immer erlauben“. Nach diesem Update kann die Frage noch ein letztes Mal kommen – dann einmal erlauben.

@@ -45,9 +45,7 @@ struct MacOSStudioApp: App {
                     startup.started = true
                     delegate.model = model
                     Notifier.shared.setUp(model)
-                    PrintBooking.shared.start()
                     RemoteStatus.shared.start()
-                    WorkshopStore.shared.startRequestTimer()
                     FirmwareShare.shared.start()
                     updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
                     // Update first: if there is a newer version it is loaded and installed right here,
@@ -389,11 +387,9 @@ struct StudioView: View {
         case .settings: model.section == "settings"
         }
     }
-    /// Overdue loaners (red) or parts running low (orange) on "Werkstatt".
+    /// Overdue loaners (red) on "Werkstatt".
     private var workshopBadge: (String, Color)? {
-        if !workshop.incomingOpen.isEmpty { return ("\(workshop.incomingOpen.count)", .blue) }
         if !workshop.overdueLoaners.isEmpty { return ("\(workshop.overdueLoaners.count)", .red) }
-        if !workshop.lowParts.isEmpty { return ("\(workshop.lowParts.count)", .orange) }
         return nil
     }
     /// Mode of a plugged-in iPhone/iPad, shown next to "Gerät".

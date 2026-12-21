@@ -1155,17 +1155,6 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertFalse(asked.contains("\r\nEvil"))
         XCTAssertNil(Share.clientName(in: String(String(decoding: Share.request(path: "/list"), as: UTF8.self).dropLast(4))))
         // Workshop database: records, dates, server address, errors, upload body.
-        let partJSON = #"{"id":"p1","kind":"battery","model":"iPhone 15 Pro","part_number":"661-1","supplier":"","quality":"Original","stock":1,"min_stock":2,"note":"","created":"","updated":""}"#
-        let part = try JSONDecoder().decode(Workshop.Part.self, from: Data(partJSON.utf8))
-        XCTAssertEqual(part.kind, .battery); XCTAssertEqual(part.minStock, 2); XCTAssertTrue(part.isLow)
-        XCTAssertTrue(part.fits("iphone 15pro")); XCTAssertFalse(part.fits("iPhone 15")); XCTAssertFalse(Workshop.Part(model: " ").fits(" "))
-        XCTAssertFalse(Workshop.Part(stock: 3, minStock: 2).isLow); XCTAssertTrue(Workshop.Part(stock: 0, minStock: 0).isLow)
-        XCTAssertEqual(Workshop.Part(model: " iPhone 13 ", stock: -4).fields["model"] as? String, "iPhone 13")
-        let serialPart = Workshop.Part(model: "iPhone 14", serials: " F2L1 \n\nF2L2, f2l1; F2L3\r\n")
-        XCTAssertEqual(serialPart.serialList, ["F2L1", "F2L2", "F2L3"])
-        XCTAssertEqual(serialPart.fields["serials"] as? String, "F2L1\nF2L2\nF2L3")
-        XCTAssertTrue(serialPart.matches("f2l2")); XCTAssertTrue(serialPart.matches("14")); XCTAssertFalse(serialPart.matches("XYZ"))
-        XCTAssertEqual(Workshop.Part(stock: -4).fields["stock"] as? Int, 0)
         let loanJSON = #"{"id":"l1","collectionId":"c9","device":"Leih-iPhone","serial":"F2","borrower_name":"Erika","borrower_phone":"","lent_at":"2026-12-01 09:00:00.000Z","due_at":"2026-12-05 12:00:00.000Z","returned_at":"","document":["vertrag_ab12cd34ef.pdf"],"note":""}"#
         let loan = try JSONDecoder().decode(Workshop.Loaner.self, from: Data(loanJSON.utf8))
         XCTAssertTrue(loan.isOpen); XCTAssertEqual(loan.documents, ["vertrag_ab12cd34ef.pdf"]); XCTAssertEqual(loan.collectionId, "c9")
@@ -1185,143 +1174,10 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(Workshop.serverURL(" https://db.example.com ")?.absoluteString, "https://db.example.com")
         XCTAssertEqual(Workshop.serverURL("werkstatt.example.com")?.absoluteString, "https://werkstatt.example.com")
         XCTAssertEqual(Workshop.loginIdentity(" Nürnberg "), "nuernberg@kseitz.com")
-        // Repair detection from a FileMaker record
-        typealias R = Workshop.RepairDetector
-        let rec: [(name: String, value: String)] = [("Auftragsnummer", " 24-1187 "), ("Gerät", "Apple iPhone13 pro max 256GB"), ("Leistung", "Akkutausch inkl. Dichtung")]
-        let rep = try XCTUnwrap(R.analyze(rec))
-        XCTAssertEqual(rep.kinds, [.battery]); XCTAssertEqual(rep.model, "iPhone 13 Pro Max"); XCTAssertEqual(rep.order, "24-1187"); XCTAssertEqual(rep.key, "order:24-1187")
-        let both = try XCTUnwrap(R.analyze([("", "iPhone 12: Display-Tausch und Akku getauscht")]))
-        XCTAssertEqual(both.kinds, [.battery, .display]); XCTAssertEqual(both.model, "iPhone 12"); XCTAssertNil(both.order)
-        XCTAssertEqual(both.key, R.analyze([("", "iPhone 12: Display-Tausch und Akku getauscht")])?.key)
-        XCTAssertNil(R.analyze([("Leistung", "Akku geprüft, Diagnose iPhone 14")]))
-        XCTAssertEqual(R.iPhoneModel(in: "iphone se 2. gen"), "iPhone SE 2. Gen")
-        XCTAssertEqual(R.iPhoneModel(in: "iPhone XS Max defekt"), "iPhone XS Max")
-        XCTAssertEqual(R.iPhoneModel(in: "iPhone 16e"), "iPhone 16 E")
-        XCTAssertEqual(R.iPhoneModel(in: "Model: iPhone 15 Pro, Farbe"), "iPhone 15 Pro")
-        XCTAssertEqual(R.iPhoneModel(in: "24-2005\niPhone 14\nDisplaytausch"), "iPhone 14")
-        // Many ways to write it, typos included
-        let W = RepairWords.self
-        for yes in ["Akkutausch", "Akku-Tausch", "Akku tausch", "Akku getauscht", "Akku wurde getauscht", "Akkuwechsel", "Akku gewechselt",
-                    "neuer Akku", "Akku neu", "Akku erneuert", "Akkuersatz", "Batterietausch", "Batterie gewechselt", "Battery replacement",
-                    "Akutausch", "Akkutasch", "Akkutauch", "Akkkutausch", "Akku tauschen", "Akkku getauscht", "Akkuaustausch", "Akku ausgetauscht",
-                    "Akku eingebaut", "Akkureparatur", "AKKUTAUSCH!", "akku-wechsel", "Akku", "Austausch Akku", "Batteriewechsel", "Batt. Tausch"] {
-            precondition(W.mentions(.battery, in: yes), "battery should match: \(yes)")
-        }
-        for no in ["Akku geprüft", "Akku defekt", "Akkuzustand 81 %", "kein Akkutausch", "Akkutausch abgelehnt", "Akku: nicht getauscht",
-                   "Displaytausch", "Diagnose", "Akkutest", "KV Akkutausch"] {
-            precondition(!W.mentions(.battery, in: no), "battery should not match: \(no)")
-        }
-        for yes in ["Displaytausch", "Display-Tausch", "Display getauscht", "Dispaly Tausch", "Diplaytausch", "Dsiplaywechsel", "neues Display",
-                    "Display erneuert", "Displayreparatur", "Bildschirm getauscht", "Bildschirmtausch", "Screen replacement", "Display", "LCD Tausch", "Displaytasch"] {
-            precondition(W.mentions(.display, in: yes), "display should match: \(yes)")
-        }
-        for no in ["Panzerglas neu", "Display gesprungen", "Displayschutzfolie gewechselt", "kein Displaytausch", "Akkutausch"] {
-            precondition(!W.mentions(.display, in: no), "display should not match: \(no)")
-        }
-        let both2 = try XCTUnwrap(R.analyze([("Fehlerbeschreibung", "Akku defekt, hält nicht"), ("Leistung", "Dispaly getauscht"), ("Modell", "13 Pro")]))
-        XCTAssertEqual(both2.kinds, [.battery, .display]); XCTAssertEqual(both2.model, "iPhone 13 Pro")
-        // Fault description ("Angaben" on the Fehlerbeschreibung tab): naming the part is enough
-        for yes in ["Akku defekt", "Akku hält nicht", "Akku schwach, Gerät geht aus", "Akkuzustand 71 %", "Aku kaputt", "Batterie bläht sich", "Akkutausch"] {
-            precondition(W.fault(.battery, in: yes), "fault battery: \(yes)")
-        }
-        for yes in ["Display gesprungen", "Displaybruch", "Dispaly kaputt", "Bildschirm schwarz", "Touch geht nicht, Display flackert"] {
-            precondition(W.fault(.display, in: yes), "fault display: \(yes)")
-        }
-        for no in ["Akku ok", "Akku i.O.", "Akku geprüft", "kein Akkutausch", "Akkutest", "KV Akku", "Panzerglas gesprungen", "Lautsprecher kratzt", "Akku einwandfrei"] {
-            precondition(!W.fault(.battery, in: no) && !W.fault(.display, in: no), "fault none: \(no)")
-        }
-        XCTAssertEqual(try XCTUnwrap(R.analyze([("Nummer", "28601293"), ("Angaben", "Display gesprungen, Akku ok"), ("Modellbez.", "iPhone 15 Pro Max")])).kinds, [.display])
-        XCTAssertNil(R.analyze([("Kunde", "Akku Meier"), ("Notiz", "Display gesprungen")]))
-        XCTAssertTrue(Workshop.Part(model: "13 Pro").fits("iPhone 13 Pro")); XCTAssertTrue(Workshop.Part(model: "iPhone 13 Pro (A2638)").fits("Apple iPhone13 Pro"))
-        XCTAssertFalse(Workshop.Part(model: "iPhone 13").fits("iPhone 13 Pro"))
-        // Reading the FileMaker window from the screen: labels left of / above the fields
-        typealias Item = Workshop.RepairDetector.ScreenItem
-        let screen: [Item] = [
-            Item(role: "AXStaticText", value: "Auftragsnr.:", frame: CGRect(x: 20, y: 100, width: 80, height: 16)),
-            Item(role: "AXTextField", value: "24-3311", frame: CGRect(x: 110, y: 98, width: 120, height: 20)),
-            Item(role: "AXStaticText", value: "Modell", frame: CGRect(x: 20, y: 130, width: 60, height: 16)),
-            Item(role: "AXTextField", value: "13 Pro", frame: CGRect(x: 110, y: 128, width: 120, height: 20)),
-            Item(role: "AXStaticText", value: "Durchgeführte Arbeiten", frame: CGRect(x: 20, y: 170, width: 160, height: 16)),
-            Item(role: "AXTextArea", value: "Akku wurde getauscht\nTest ok", frame: CGRect(x: 20, y: 190, width: 300, height: 60)),
-            Item(role: "AXTextField", label: "Kunde", value: "XXX", frame: CGRect(x: 400, y: 98, width: 120, height: 20)),
-            Item(role: "AXStaticText", value: "Reparaturauftrag", frame: CGRect(x: 20, y: 40, width: 200, height: 24)),
-        ]
-        let screenFields = R.fields(fromScreen: screen)
-        XCTAssertEqual(screenFields.map(\.name), ["Auftragsnr.", "Modell", "Durchgeführte Arbeiten", "Kunde", ""])
-        let fromScreen = try XCTUnwrap(R.analyze(screenFields))
-        XCTAssertEqual(fromScreen.kinds, [.battery]); XCTAssertEqual(fromScreen.model, "iPhone 13 Pro"); XCTAssertEqual(fromScreen.order, "24-3311")
-        // Main window without model + print window of the same order with model
-        let mainWindow: [(name: String, value: String)] = [("Nummer", "28601293"), ("Angaben", "Akkutausch"), ("", "Original Apple Akku")]
-        let printWindow: [(name: String, value: String)] = [("Auftrag", "28601293"), ("Gerät", "Apple iPhone 12 mini")]
-        let otherOrder: [(name: String, value: String)] = [("Nummer", "28600001"), ("Gerät", "iPhone 15")]
-        let best = try XCTUnwrap(R.best([mainWindow, otherOrder, printWindow]))
-        XCTAssertEqual(best.repair.kinds, [.battery]); XCTAssertEqual(best.repair.model, "iPhone 12 Mini"); XCTAssertEqual(best.repair.order, "28601293")
-        XCTAssertNil(R.best([otherOrder]))
-        // FileMaker "Service" layout: the order is "Nummer", not "Seriennummer"/"Kundennummer"; model on the Artikel tab
-        let artikel: [(name: String, value: String)] = [("Kundennummer", "K-5521"), ("Seriennummer", "F2LXX123"), ("Nummer", "28601293"), ("Modellbez.", "iPhone 15 Pro Max"), ("Maximale Kosten", "119,00  €")]
-        let seen = R.orderAndModel(artikel)
-        XCTAssertEqual(seen.order, "28601293"); XCTAssertEqual(seen.model, "iPhone 15 Pro Max")
-        XCTAssertEqual(R.orderAndModel([("Seriennummer", "F2LXX123"), ("Auftrag", "R-770")]).order, "R-770")
-        XCTAssertNil(R.orderAndModel([("Seriennummer", "F2LXX123")]).order)
-        // "1" is no order number (position, quantity, list row); the real one wins
-        XCTAssertNil(R.orderAndModel([("Nr", "1"), ("Pos.-Nr.", "2")]).order)
-        XCTAssertEqual(R.orderAndModel([("Nr", "1"), ("Nummer", "28601293")]).order, "28601293")
-        XCTAssertEqual(R.orderAndModel([("Auftrag", "1"), ("Anzahl", "120"), ("Vorgang", "24-2006")]).order, "24-2006")
-        // Real print (10.12.): FileMaker preview without labels; the print dialog is skipped by the reader
-        let preview: [(name: String, value: String)] = [("", "28602572"), ("", "Max Muster Hauptstr. 1 91052 Erlangen"), ("", "Erlangen"), ("", "07.12.2026"),
-            ("", "1234567"), ("", "iPhone"), ("", "iPhone 14\u{200E}"), ("", "GSX : Maximale Kapazität79 % – VerschlechtertKD wünscht einen Akkutausch, da Kap. niedrig."),
-            ("", "Kunde wünscht KV"), ("", "28602572"), ("", "Druck RMA vor Ort KeSe")]
-        let printed = try XCTUnwrap(R.analyze(preview))
-        XCTAssertEqual(printed.kinds, [.battery]); XCTAssertEqual(printed.model, "iPhone 14"); XCTAssertEqual(printed.order, "28602572")
-        XCTAssertEqual(R.visible("iPhone 14\u{200E}"), "iPhone 14")
-        // Never borrow from another order: now = 28602572 (no repair text), snapshot of 28602566 with Akkutausch
-        let nowOther: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Lautsprecher kratzt")]
-        let earlier: [(name: String, value: String)] = [("Nummer", "28602566"), ("Angaben", "Akkutausch"), ("Modellbez.", "iPhone 15 Pro")]
-        XCTAssertNil(R.best([nowOther, earlier]))
-        let sameEarlier: [(name: String, value: String)] = [("Nummer", "28602572"), ("Modellbez.", "iPhone 14")]
-        let nowSame: [(name: String, value: String)] = [("Nummer", "28602572"), ("Angaben", "Akku defekt")]
-        XCTAssertEqual(R.best([nowSame, earlier, sameEarlier])?.repair.model, "iPhone 14")
-        XCTAssertTrue(R.isPlausibleOrder("28601293")); XCTAssertFalse(R.isPlausibleOrder("1"))
-        // Numbers kept with a booking: order + labelled AN/RE numbers, never customer/phone numbers
-        let service: [(name: String, value: String)] = [("Nummer", "28602572"), ("AN-Nr.", "AN-104455"), ("Rechnung", "RE 2026-77812"),
-                                                          ("Kundennummer", "500123"), ("Telefon", "0911 123456"), ("Angaben", "Akkutausch"), ("Modellbez.", "iPhone 14")]
-        let svc = R.analyze(service)!
-        XCTAssertEqual(svc.numbers, ["28602572", "104455", "77812"])
-        XCTAssertFalse(svc.seenNumbers.contains("500123"))
-        // Auszugsbeleg with only the AN number labelled differently and the service number unlabelled
-        let receipt: [(name: String, value: String)] = [("Beleg-Nr", "77001234"), ("", "28602572"), ("", "500123"), ("", "Akkutausch iPhone 14")]
-        let r2 = R.analyze(receipt)!
-        XCTAssertTrue(r2.seenNumbers.contains("28602572"))
-        XCTAssertEqual(Workshop.PrintClaim.filter(kind: .battery, numbers: ["28602572", "x'1"]), "kind='battery' && undone=false && (numbers~' 28602572 ')")
-        XCTAssertNil(Workshop.PrintClaim.filter(kind: .battery, numbers: []))
-        XCTAssertEqual(Workshop.PrintClaim.numbersField(["1", "2"]), " 1 2 ")
-        // List portal "Servicefälle" (other records) under a column header "Nummer": no label for its rows
-        let withList: [Item] = [
-            Item(role: "AXStaticText", value: "Nummer", frame: CGRect(x: 20, y: 200, width: 60, height: 16)),
-            Item(role: "AXTextField", value: "28600001", frame: CGRect(x: 20, y: 220, width: 90, height: 18), inList: true),
-            Item(role: "AXStaticText", value: "Nummer", frame: CGRect(x: 552, y: 212, width: 60, height: 16)),
-            Item(role: "AXTextField", value: "28602572", frame: CGRect(x: 662, y: 212, width: 100, height: 18)),
-        ]
-        let listFields = R.fields(fromScreen: withList)
-        XCTAssertEqual(R.orderAndModel(listFields).order, "28602572")
-        XCTAssertFalse(listFields.contains { $0.name == "Nummer" && $0.value == "28600001" })
-        // Read-only view of all locations carries the location name
-        let allJSON = #"{"id":"p1","kind":"battery","model":"iPhone 13","stock":4,"min_stock":1,"location":"u2","location_name":"nuernberg"}"#
-        let other = try JSONDecoder().decode(Workshop.Part.self, from: Data(allJSON.utf8))
-        XCTAssertEqual(other.locationName, "nuernberg"); XCTAssertEqual(other.locationId, "u2"); XCTAssertEqual(other.stock, 4)
-        XCTAssertEqual(Workshop.Collection.partsAll.rawValue, "iphone_parts_all")
+        XCTAssertTrue(Workshop.sameModel("13 Pro", "iPhone 13 Pro")); XCTAssertTrue(Workshop.sameModel("iPhone 13 Pro (A2638)", "Apple iPhone13 Pro"))
+        XCTAssertFalse(Workshop.sameModel("iPhone 13", "iPhone 13 Pro")); XCTAssertFalse(Workshop.sameModel(" ", " "))
         XCTAssertEqual(Workshop.locationDisplayName("nuernberg"), "Nürnberg"); XCTAssertEqual(Workshop.locationDisplayName("erlangen@kseitz.com"), "Erlangen")
         XCTAssertEqual(Workshop.locationDisplayName("Nürnberg"), "Nürnberg")
-        XCTAssertEqual(R.iPhoneModel(in: "iPhone 8\nPlus-Kunde"), "iPhone 8")
-        XCTAssertEqual(R.iPhoneModel(in: "iPhone 12 mini\n"), "iPhone 12 Mini")
-        let stock = [Workshop.Part(id: "a", kind: .battery, model: "iPhone 13 Pro Max", quality: "Nachbau", stock: 5),
-                     Workshop.Part(id: "b", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 2),
-                     Workshop.Part(id: "c", kind: .battery, model: "iPhone 13 Pro Max", quality: "Original", stock: 0),
-                     Workshop.Part(id: "d", kind: .display, model: "iPhone 13 Pro Max", quality: "Original", stock: 4)]
-        XCTAssertEqual(R.part(for: .battery, model: "iPhone 13 Pro Max", in: stock)?.id, "b")
-        XCTAssertNil(R.part(for: .battery, model: "iPhone 12", in: stock)); XCTAssertNil(R.part(for: .battery, model: nil, in: stock))
-        let parsed = R.fields(fromScriptOutput: "Nr\u{1F}5\u{1E}Text\u{1F}a\nb\u{1E}")
-        XCTAssertEqual(parsed.map(\.name), ["Nr", "Text"]); XCTAssertEqual(parsed.map(\.value), ["5", "a\nb"])
         XCTAssertEqual(Workshop.loginIdentity("Erlangen"), "erlangen@kseitz.com")
         XCTAssertEqual(Workshop.loginIdentity("Bad Tölz"), "badtoelz@kseitz.com")
         XCTAssertEqual(Workshop.loginIdentity("Someone@Example.com"), "Someone@Example.com")
@@ -1343,7 +1199,6 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertEqual(try Workshop.Client.auth(Data(#"{"token":"T","record":{"id":"u2","email":"n@x.de","name":""}}"#.utf8)).name, "n@x.de")
         XCTAssertThrows { _ = try Workshop.Client.auth(Data(#"{"token":"T","record":{}}"#.utf8)) }
         XCTAssertEqual(try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n2","location":"u1"}"#.utf8)).locationId, "u1")
-        XCTAssertEqual(try JSONDecoder().decode(Workshop.Part.self, from: Data(#"{"id":"p2","location":"u1","stock":2.0}"#.utf8)).stock, 2)
         XCTAssertEqual(Workshop.Client(server: URL(string: "http://h:1")!).url("/api/x", query: [.init(name: "sort", value: "-a,b")]).absoluteString, "http://h:1/api/x?sort=-a,b")
         print("33 Swift test groups passed: login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
     }
@@ -1360,11 +1215,6 @@ func workshopLive(_ server: URL) async throws {
     XCTAssertTrue(wrong)
     let ca = Workshop.Client(server: server, token: a.token), cb = Workshop.Client(server: server, token: b.token)
     XCTAssertEqual(try await ca.refresh().id, a.id)
-    var partFields = Workshop.Part(kind: .battery, model: "iPhone 15 Pro", stock: 2, minStock: 1, serials: "SN1\nSN2").fields; partFields["location"] = a.id
-    let part: Workshop.Part = try await ca.save(.parts, id: "", fields: partFields)
-    XCTAssertEqual(part.locationId, a.id); XCTAssertEqual(part.stock, 2); XCTAssertEqual(part.serialList, ["SN1", "SN2"])
-    let more: Workshop.Part = try await ca.save(.parts, id: part.id, fields: ["stock+": 3])
-    XCTAssertEqual(more.stock, 5)
     var loanFields = Workshop.Loaner(device: "Leih-iPhone 13", borrowerName: "Test", dueAt: Date(timeIntervalSinceNow: -3 * 86400)).fields; loanFields["location"] = a.id
     let loan: Workshop.Loaner = try await ca.save(.loaners, id: "", fields: loanFields)
     XCTAssertTrue(loan.isOverdue())
@@ -1379,21 +1229,18 @@ func workshopLive(_ server: URL) async throws {
     var noteFields = Workshop.Note(title: "Fehler 4013", body: "Kabel tauschen", model: "iPhone 12", errorCode: "4013").fields; noteFields["location"] = a.id
     let note: Workshop.Note = try await ca.save(.notes, id: "", fields: noteFields)
     // Location B sees none of it and can't change it.
-    let bParts: [Workshop.Part] = try await cb.list(.parts, sort: "model")
     let bLoans: [Workshop.Loaner] = try await cb.list(.loaners, sort: "-lent_at")
     let bNotes: [Workshop.Note] = try await cb.list(.notes, sort: "-updated")
-    XCTAssertTrue(bParts.isEmpty && bLoans.isEmpty && bNotes.isEmpty)
+    XCTAssertTrue(bLoans.isEmpty && bNotes.isEmpty)
     var blocked = false
-    do { let _: Workshop.Part = try await cb.save(.parts, id: part.id, fields: ["stock": 0]) } catch { blocked = true }
+    do { let _: Workshop.Loaner = try await cb.save(.loaners, id: loan.id, fields: ["device": "x"]) } catch { blocked = true }
     XCTAssertTrue(blocked)
     var foreign = false
-    do { let _: Workshop.Part = try await cb.save(.parts, id: "", fields: partFields) } catch { foreign = true }
+    do { let _: Workshop.Loaner = try await cb.save(.loaners, id: "", fields: loanFields) } catch { foreign = true }
     XCTAssertTrue(foreign)
-    let aParts: [Workshop.Part] = try await ca.list(.parts, sort: "model,kind")
-    XCTAssertEqual(aParts.map(\.id), [part.id])
-    try await ca.delete(.parts, id: part.id); try await ca.delete(.loaners, id: loan.id); try await ca.delete(.notes, id: note.id)
-    let left: [Workshop.Part] = try await ca.list(.parts, sort: "model")
-    XCTAssertTrue(left.isEmpty)
+    try await ca.delete(.loaners, id: loan.id); try await ca.delete(.notes, id: note.id)
+    let left: [Workshop.Loaner] = try await ca.list(.loaners, sort: "-lent_at")
+    XCTAssertFalse(left.contains { $0.id == loan.id })
     try? FileManager.default.removeItem(at: pdf)
     print("Workshop live check passed against \(server.absoluteString)")
 }
