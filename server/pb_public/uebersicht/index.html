@@ -70,10 +70,6 @@
     <div class="dim" id="stamp"></div>
     <h2>Macs</h2>
     <div id="macs"></div>
-    <div id="requestsBox" hidden>
-      <h2>Teile-Anfragen</h2>
-      <div id="requests"></div>
-    </div>
   </section>
 </main>
 <script>
@@ -129,7 +125,6 @@ function parseDate(text) {
   const d = new Date(String(text).replace(" ", "T"));
   return isNaN(d) ? null : d;
 }
-const partName = (k) => k === "battery" ? "Akku" : "Display";
 
 function renderMacs(items) {
   const box = document.getElementById("macs");
@@ -172,36 +167,10 @@ function renderMacs(items) {
   }
 }
 
-const STATES = { open: "angefragt", accepted: "wird mitgebracht", sent: "unterwegs", received: "angekommen", declined: "geht nicht" };
-function renderRequests(items, names) {
-  const open = items.filter((r) => ["open", "accepted", "sent"].includes(r.status));
-  document.getElementById("requestsBox").hidden = open.length === 0;
-  const box = document.getElementById("requests");
-  box.replaceChildren();
-  for (const r of open) {
-    const incoming = me && r.to_location === me.id;
-    const other = names[incoming ? r.from_location : r.to_location] || "anderer Standort";
-    box.append(el("div", { class: "card" },
-      el("div", { class: "row" },
-        el("div", { class: "grow" },
-          el("b", {}, (r.quantity || 1) + "× " + partName(r.kind) + " " + (r.model || "")),
-          el("div", { class: "dim" }, (incoming ? "von " : "an ") + other + " · " + (STATES[r.status] || r.status)),
-          r.note ? el("div", { class: "dim" }, "„" + r.note + "“") : null),
-        incoming && r.status === "open" ? el("span", { class: "tag warn" }, "offen") : null)));
-  }
-}
-
 async function refresh() {
   try {
     const macs = await call("/api/collections/mac_status/records?perPage=200&skipTotal=1");
     renderMacs(macs.items || []);
-    const names = {};
-    for (const m of macs.items || []) if (m.location_name) names[m.location] = m.location_name;
-    if (me) names[me.id] = me.name;
-    try {
-      const reqs = await call("/api/collections/part_requests/records?perPage=50&skipTotal=1&sort=-created");
-      renderRequests(reqs.items || [], names);
-    } catch (_) { document.getElementById("requestsBox").hidden = true; }
     document.getElementById("stamp").textContent = "Aktualisiert " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " · alle 10 s";
   } catch (e) {
     if (e.message !== "auth") document.getElementById("stamp").textContent = "Server gerade nicht erreichbar – neuer Versuch in 10 s";
