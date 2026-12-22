@@ -1,0 +1,8 @@
+---
+# OS Studio Rettung: German keyboard, straight to the desktop and into the rescue program.
+global:
+    setkmap: "de-latin1-nodeadkeys"
+    dostartx: true
+gui_autostart:
+    100:
+        exec: "bash /run/archiso/bootmnt/osstudio/start.sh"

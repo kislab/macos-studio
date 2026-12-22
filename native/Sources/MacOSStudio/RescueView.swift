@@ -154,42 +154,12 @@ private struct RescueWriteSheet: View {
     let item: SystemRescue
     let file: URL
     @Environment(\.dismiss) private var dismiss
-    @State private var targets: [ImageTarget] = []
-    @State private var selected = ""
-    @State private var searching = true
-    @State private var problem: String?
-
-    private var target: ImageTarget? { targets.first { $0.id == selected } }
-    private var tooSmall: Bool { target.map { $0.bytes < (item.bytes ?? 0) } ?? false }
-    private static func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    @State private var target: ImageTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label("SystemRescue \(item.version) auf USB schreiben", systemImage: "externaldrive.badge.plus").font(.title2.bold())
-            HStack {
-                Picker("USB-Laufwerk", selection: $selected) {
-                    Text("Bitte auswählen").tag("")
-                    ForEach(targets) { Text(verbatim: "\($0.title) · \(Self.size($0.bytes))").tag($0.id) }
-                }.disabled(searching)
-                if searching { ProgressView().controlSize(.small) }
-                Button { Task { await search() } } label: { Image(systemName: "arrow.clockwise") }
-                    .help("USB-Laufwerke neu suchen").disabled(searching)
-            }
-            if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
-            else if targets.isEmpty, !searching {
-                Text("Kein USB-Laufwerk gefunden. Stick anschließen und neu suchen.").font(.callout).foregroundStyle(.secondary)
-            }
-            if let target {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Alles auf „\(target.title)“ (\(Self.size(target.bytes))) wird gelöscht.").font(.headline)
-                        Text(tooSmall ? "Der USB-Stick ist zu klein für dieses Abbild." : "Das lässt sich nicht rückgängig machen. Interne Laufwerke sind ausgeschlossen.").font(.callout).fixedSize(horizontal: false, vertical: true)
-                    }
-                } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                    .foregroundStyle(tooSmall ? .red : .orange)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-            }
+            StickPicker(studio: studio, image: file, minimum: item.bytes ?? 0, target: $target)
             Text("Danach öffnet sich Terminal und fragt nach deinem Mac-Passwort. Der Stick wird zum Schluss vollständig geprüft und ausgeworfen. macOS kann ihn nicht lesen, das ist normal.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -201,16 +171,9 @@ private struct RescueWriteSheet: View {
                     Task { await studio.writeImage(file, name: "SystemRescue \(item.version)", bytes: bytes, sha256: hash, to: target) }
                 }
                 .buttonStyle(.borderedProminent).tint(.red)
-                .disabled(target == nil || tooSmall || searching || studio.busy || item.bytes == nil)
+                .disabled(target == nil || (target?.bytes ?? 0) < (item.bytes ?? .max) || studio.busy)
             }
         }
         .padding(24).frame(width: 540)
-        .task { await search() }
-    }
-    private func search() async {
-        searching = true; problem = nil
-        defer { searching = false }
-        do { targets = try await studio.imageTargets(excluding: file) } catch { targets = []; problem = error.localizedDescription }
-        if target == nil { selected = targets.count == 1 ? targets[0].id : "" }
     }
 }

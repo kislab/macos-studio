@@ -204,6 +204,8 @@ public enum Workshop {
         case loaners, notes = "team_notes"
         /// What each shop Mac is doing (overview page); every location reads all, writes its own.
         case macStatus = "mac_status"
+        /// Data rescue: reports from the rescue sticks and the sticks' own logins.
+        case rescues = "rescue_jobs", rescueSticks = "rescue_sticks"
     }
 
     /// Any saved record, when only its id matters.

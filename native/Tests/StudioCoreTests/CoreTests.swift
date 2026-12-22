@@ -176,6 +176,41 @@ final class CoreTests {
         XCTAssertTrue(good.output.contains(ImageWriter.doneMarker))
         XCTAssertEqual(try await run("bad", sha256: String(repeating: "0", count: 64)).status, ImageWriter.mismatchExit)
     }
+    func testRescueStick() throws {
+        let menu = "set timeout=30\n\tarchiso_param=\"archisolabel=RESCUE1304\"\nmenuentry 'Boot SystemRescue using default options' {\n"
+        XCTAssertEqual(RescueStick.volumeLabel(bootMenu: menu), "RESCUE1304")
+        XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=too long; rm"))
+        XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=RESCUE123456789\""))   // FAT allows 11 characters
+        XCTAssertTrue(RescueStick.adaptedMenu(menu).contains("set timeout=5\n") && RescueStick.adaptedMenu(menu).contains("'OS Studio Rettung (SystemRescue)'"))
+        XCTAssertEqual(RescueStick.checksum(String(repeating: "A", count: 128) + "  airootfs.sfs\n"), String(repeating: "a", count: 128))
+        XCTAssertNil(RescueStick.checksum("abc  airootfs.sfs"))
+        let a = RescueStick.Access.random(), b = RescueStick.Access.random()
+        XCTAssertTrue(a != b && a.password.count == 48 && a.username.range(of: "^stick-[a-f0-9]{12}$", options: .regularExpression) != nil)
+        XCTAssertEqual(a.fields(location: "L", label: String(repeating: "x", count: 200))["label"] as? String, String(repeating: "x", count: 80))
+
+        let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("studio-stick-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let volume = root.appendingPathComponent("v"), resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/MacOSStudio/Resources/Rescue").standardizedFileURL
+        for f in ["boot/grub", "sysrescue.d"] { try fm.createDirectory(at: volume.appendingPathComponent(f), withIntermediateDirectories: true) }
+        try Data(menu.utf8).write(to: volume.appendingPathComponent(RescueStick.bootMenu))
+        try Data("x".utf8).write(to: volume.appendingPathComponent("sysrescue.d/._100-defaults.yaml"))
+        try RescueStick.addProgram(to: volume, from: resources, access: a.file(server: URL(string: "https://h")!, location: "Erlangen"))
+        XCTAssertFalse(fm.fileExists(atPath: volume.appendingPathComponent("sysrescue.d/._100-defaults.yaml").path))
+        XCTAssertTrue(fm.fileExists(atPath: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml").path))
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: volume.appendingPathComponent("osstudio/zugang.json"))) as? [String: String]
+        XCTAssertEqual(saved ?? [:], ["server": "https://h", "username": a.username, "password": a.password, "location": "Erlangen"])
+
+        var r = try JSONDecoder().decode(Workshop.Rescue.self, from: Data(#"{"id":"1","title":"4711","state":"running","progress":0.4,"bad_bytes":512,"folder":"OS-Studio-Rettung/4711 a","updated":"2026-12-22 16:04:20.317Z"}"#.utf8))
+        XCTAssertTrue(r.progress == 0.4 && r.badBytes == 512 && r.disk.isEmpty && r.matches("471") && !r.matches("zzz"))
+        let date = try XCTUnwrap(r.updated)
+        XCTAssertFalse(r.isSilent(now: date.addingTimeInterval(200)))
+        XCTAssertTrue(r.isSilent(now: date.addingTimeInterval(400)))
+        XCTAssertNil(r.location(volumes: [volume]))
+        try fm.createDirectory(at: volume.appendingPathComponent(r.folder), withIntermediateDirectories: true)
+        XCTAssertTrue(r.location(volumes: [volume]) != nil)
+        r.folder = "../v"
+        XCTAssertNil(r.location(volumes: [volume]))
+    }
     func testVDM() {
         XCTAssertEqual(VDM.fourCC("VDMs"), 0x56444D73)
         XCTAssertEqual(VDM.fourCC("DBMa"), 0x44424D61)
@@ -978,6 +1013,7 @@ final class LockedFlag: @unchecked Sendable {
         tests.testDeviceModeMatch()
         tests.testVDM()
         try tests.testSystemRescue()
+        try tests.testRescueStick()
         try await tests.testImageWriter()
         tests.testFileVerify()
         try tests.testIPSWFlash()
@@ -1271,7 +1307,7 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertThrows { _ = try Workshop.Client.auth(Data(#"{"token":"T","record":{}}"#.utf8)) }
         XCTAssertEqual(try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n2","location":"u1"}"#.utf8)).locationId, "u1")
         XCTAssertEqual(Workshop.Client(server: URL(string: "http://h:1")!).url("/api/x", query: [.init(name: "sort", value: "-a,b")]).absoluteString, "http://h:1/api/x?sort=-a,b")
-        print("35 Swift test groups passed: SystemRescue, image writer, login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
+        print("36 Swift test groups passed: SystemRescue, rescue stick and reports, image writer, login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
     }
 }
 

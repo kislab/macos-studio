@@ -1,0 +1,126 @@
+import CryptoKit
+import Foundation
+
+/// "OS Studio Rettung": SystemRescue on a FAT32 stick plus our rescue program and its own login for the workshop database.
+/// FAT32 instead of a raw image, so files can be added. Starts on Intel Macs and PCs with UEFI.
+public enum RescueStick {
+    /// Smallest stick: SystemRescue plus room for the additions.
+    public static let minimumBytes: Int64 = 3_500_000_000
+    public static let folder = "osstudio"
+    public static let programFiles = ["rettung.py", "rettung_core.py", "start.sh"]
+    public static let configFile = "osstudio.yaml"
+    public static let bootMenu = "boot/grub/grubsrcd.cfg"
+    public static let system = "sysresccd/x86_64/airootfs.sfs"
+    public static let systemChecksum = "sysresccd/x86_64/airootfs.sha512"
+
+    /// Volume name SystemRescue looks for when it starts ("RESCUE1304"), from its boot menu.
+    public static func volumeLabel(bootMenu: String) -> String? {
+        guard let range = bootMenu.range(of: #"archisolabel=[A-Z0-9_]{1,11}(?=["\s])"#, options: .regularExpression) else { return nil }
+        return String(bootMenu[range].dropFirst("archisolabel=".count))
+    }
+    /// Our name for the first entry and a short wait; everything else stays as SystemRescue ships it.
+    public static func adaptedMenu(_ text: String) -> String {
+        text.replacingOccurrences(of: "set timeout=30", with: "set timeout=5")
+            .replacingOccurrences(of: "'Boot SystemRescue using default options'", with: "'OS Studio Rettung (SystemRescue)'")
+    }
+    /// SHA-512 from the "<hash>  airootfs.sfs" file next to the system image.
+    public static func checksum(_ text: String) -> String? {
+        let hash = text.split(whereSeparator: { $0.isWhitespace }).first.map { $0.lowercased() } ?? ""
+        return hash.count == 128 && hash.allSatisfy(\.isHexDigit) ? hash : nil
+    }
+    public static func sha512(of file: URL, progress: (Double) -> Void = { _ in }) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)      // read the stick, not the Mac's memory
+        let total = Double(try handle.seekToEnd()); try handle.seek(toOffset: 0)
+        var hasher = SHA512(), done = 0.0
+        while try autoreleasepool(invoking: {
+            guard let data = try handle.read(upToCount: 8 << 20), !data.isEmpty else { return false }
+            hasher.update(data: data); done += Double(data.count); progress(done / max(total, 1)); return true
+        }) {}
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The stick's own login. The password exists only on the stick; the server keeps a hash.
+    public struct Access: Equatable, Sendable {
+        public let username: String, password: String
+        public static func random() -> Access {
+            func hex(_ count: Int) -> String { (0..<count).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined() }
+            return Access(username: "stick-" + hex(6), password: hex(24))
+        }
+        public func file(server: URL, location: String) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["server": server.absoluteString, "username": username, "password": password, "location": location], options: [.sortedKeys])
+        }
+        public func fields(location: String, label: String) -> [String: Any] {
+            ["username": username, "password": password, "passwordConfirm": password, "location": location, "label": String(label.prefix(80))]
+        }
+    }
+    /// Copies our program, configuration and login next to SystemRescue and removes the "._" files macOS leaves on FAT
+    /// (SystemRescue would read them as broken configuration).
+    public static func addProgram(to volume: URL, from resources: URL, access: Data) throws {
+        let fm = FileManager.default
+        let own = volume.appendingPathComponent(folder)
+        try fm.createDirectory(at: own, withIntermediateDirectories: true)
+        for name in programFiles { try Data(contentsOf: resources.appendingPathComponent(name)).write(to: own.appendingPathComponent(name)) }
+        try access.write(to: own.appendingPathComponent("zugang.json"))
+        try Data(contentsOf: resources.appendingPathComponent(configFile)).write(to: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml"))
+        let menu = volume.appendingPathComponent(bootMenu)
+        try Data(adaptedMenu(try String(contentsOf: menu, encoding: .utf8)).utf8).write(to: menu)
+        // Foundation's directory listing hides "._" files, so find(1) removes them.
+        let find = Process()
+        find.executableURL = URL(fileURLWithPath: "/usr/bin/find")
+        find.arguments = [volume.path, "-xdev", "-type", "f", "-name", "._*", "-delete"]
+        find.standardError = FileHandle.nullDevice      // folders macOS keeps to itself (.Trashes)
+        try find.run(); find.waitUntilExit()
+    }
+}
+
+public extension Workshop {
+    /// Report of one rescue, written by a rescue stick.
+    struct Rescue: Codable, Identifiable, Equatable, Sendable {
+        public var id = "", title = "", machine = "", disk = "", serial = "", health = "", healthDetail = ""
+        public var mode = "", state = "", target = "", folder = "", message = ""
+        public var diskBytes = 0.0, rescuedBytes = 0.0, badBytes = 0.0, progress = 0.0
+        public var created: Date?, updated: Date?
+        enum CodingKeys: String, CodingKey {
+            case id, title, machine, disk, serial = "disk_serial", health, healthDetail = "health_detail", mode, state, target, folder, message
+            case diskBytes = "disk_bytes", rescuedBytes = "rescued_bytes", badBytes = "bad_bytes", progress, created, updated
+        }
+        public init() {}
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
+            func number(_ key: CodingKeys) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil) ?? 0 }
+            id = try c.decode(String.self, forKey: .id)
+            title = text(.title); machine = text(.machine); disk = text(.disk); serial = text(.serial); health = text(.health); healthDetail = text(.healthDetail)
+            mode = text(.mode); state = text(.state); target = text(.target); folder = text(.folder); message = text(.message)
+            diskBytes = number(.diskBytes); rescuedBytes = number(.rescuedBytes); badBytes = number(.badBytes); progress = min(1, max(0, number(.progress)))
+            created = Workshop.date(text(.created)); updated = Workshop.date(text(.updated))
+        }
+        /// Running, but the stick has not reported for a while: switched off, or no internet.
+        public func isSilent(now: Date = Date()) -> Bool { state == "running" && now.timeIntervalSince(updated ?? now) > 300 }
+        public func matches(_ query: String) -> Bool {
+            query.isEmpty || [title, machine, disk, serial, target, message].contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+        /// The rescued folder on a mounted drive; only a plain path below the drive is accepted.
+        public func location(volumes: [URL]) -> URL? {
+            let parts = folder.split(separator: "/").map(String.init)
+            guard parts.count == 2, !parts.contains(".."), !parts.contains(".") else { return nil }
+            return volumes.map { $0.appendingPathComponent(folder) }.first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+    /// Login of one rescue stick; deleting it locks the stick out.
+    struct StickAccess: Codable, Identifiable, Equatable, Sendable {
+        public var id = "", label = "", username = ""
+        public var created: Date?
+        enum CodingKeys: String, CodingKey { case id, label, username, created }
+        public init() {}
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            label = ((try? c.decodeIfPresent(String.self, forKey: .label)) ?? nil) ?? ""
+            username = ((try? c.decodeIfPresent(String.self, forKey: .username)) ?? nil) ?? ""
+            created = Workshop.date(((try? c.decodeIfPresent(String.self, forKey: .created)) ?? nil) ?? "")
+        }
+    }
+}

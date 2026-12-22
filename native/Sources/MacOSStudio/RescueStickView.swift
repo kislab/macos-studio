@@ -1,0 +1,235 @@
+import AppKit
+import StudioCore
+import SwiftUI
+
+/// Tab "Datenrettung" of "Werkstatt": reports from the rescue sticks of this location.
+struct RescueList: View {
+    @ObservedObject var store: WorkshopStore
+    let query: String
+    let createStick: () -> Void
+    @State private var deleting: Workshop.Rescue?
+    @State private var locking: Workshop.StickAccess?
+    @State private var opening = ""
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if store.rescueMissing {
+                Label("Der Werkstatt-Server kennt die Datenrettung noch nicht. Dafür muss auf dem Server einmal das Update eingespielt werden.", systemImage: "server.rack")
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12, tint: .orange)
+            } else {
+                let shown = store.rescues.filter { $0.matches(query) }
+                if shown.isEmpty { store.rescues.isEmpty ? AnyView(intro) : AnyView(Text("Nichts gefunden.").foregroundStyle(.secondary).padding(20).frame(maxWidth: .infinity)) }
+                ForEach(shown) { row($0) }
+                if !store.sticks.isEmpty { stickList }
+            }
+        }
+        .confirmationDialog("Bericht löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { rescue in
+            Button("Löschen", role: .destructive) { Task { await store.delete(rescue) } }
+        } message: { _ in Text("Gelöscht wird nur der Bericht. Die geretteten Daten auf der Festplatte bleiben erhalten.") }
+        .confirmationDialog("Rettungs-Stick sperren?", isPresented: Binding(get: { locking != nil }, set: { if !$0 { locking = nil } }), presenting: locking) { stick in
+            Button("Sperren", role: .destructive) { Task { await store.lock(stick) } }
+        } message: { _ in Text("Der Stick kann danach keine Berichte mehr senden. Retten geht damit weiter. Zum Entsperren den Stick neu erstellen.") }
+        .alert("Hinweis", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") { problem = nil } } message: { Text(problem ?? "") }
+    }
+
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle(String(localized: "So rettest du eine Festplatte"), symbol: "lifepreserver")
+            Text("1. Rettungs-Stick erstellen. Er wird dabei gelöscht.")
+            Text("2. Den Intel-Mac oder PC mit der kaputten Festplatte vom Stick starten. Am Mac dafür die Wahltaste (⌥) gedrückt halten.")
+            Text("3. Eine leere Festplatte im Format ExFAT für die geretteten Daten anschließen und den Anweisungen folgen.")
+            Text("Der Bericht erscheint hier von selbst, sobald der Rechner Internet hat.").foregroundStyle(.secondary)
+            Button("Rettungs-Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).padding(.top, 4)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+
+    private static func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+
+    private func row(_ r: Workshop.Rescue) -> some View {
+        let silent = r.isSilent()
+        let (text, color): (String, Color) = switch r.state {
+        case "done": r.badBytes > 0 ? (String(localized: "Fertig, mit Lücken"), .orange) : (String(localized: "Fertig"), .green)
+        case "paused": (String(localized: "Angehalten"), .orange)
+        case "failed": (String(localized: "Fehlgeschlagen"), .red)
+        default: silent ? (String(localized: "Keine Verbindung"), .orange) : (String(localized: "Läuft"), .blue)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                IconTile(symbol: r.mode == "files" ? "folder" : "internaldrive", color: color)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: r.title.isEmpty ? r.disk : r.title).font(.headline)
+                        StatusBadge(text: text, color: color)
+                        if r.health == "bad" { StatusBadge(text: String(localized: "Festplatte defekt"), color: .red) }
+                    }
+                    Text(verbatim: [r.disk, Self.size(r.diskBytes), r.machine].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(r.healthDetail)
+                }
+                Spacer()
+                if r.state == "running", !silent { PercentText(value: r.progress * 100) }
+                else if let date = r.updated { Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
+                if r.state != "running" {
+                    Button(opening == r.id ? "Wird geöffnet …" : "Daten öffnen") { open(r) }.disabled(!opening.isEmpty)
+                        .help("Die Festplatte mit den geretteten Daten muss an diesem Mac angeschlossen sein")
+                }
+                Menu {
+                    Button("Bericht löschen …", role: .destructive) { deleting = r }
+                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+            }
+            if r.state == "running" { StudioBar(value: r.progress, color: silent ? .orange : .accentColor) }
+            VStack(alignment: .leading, spacing: 2) {
+                if silent { Text("Der Rettungs-Rechner hat sich seit einer Weile nicht gemeldet. Er ist aus oder ohne Internet.").font(.callout) }
+                else if !r.message.isEmpty { Text(verbatim: r.message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                Text(verbatim: [String(localized: "\(Self.size(r.rescuedBytes)) gerettet"), r.badBytes > 0 ? String(localized: "\(Self.size(r.badBytes)) nicht lesbar") : "",
+                                r.target.isEmpty ? "" : String(localized: "auf „\(r.target)“")].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }.padding(.leading, 42)
+        }
+        .padding(12).card(radius: 12, tint: r.state == "failed" ? .red : nil)
+    }
+
+    /// Opens the rescued files in Finder; a disk image is attached read-only first.
+    private func open(_ r: Workshop.Rescue) {
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
+        guard let folder = r.location(volumes: volumes) else {
+            problem = String(localized: "Bitte die Festplatte „\(r.target)“ mit den geretteten Daten an diesen Mac anschließen."); return
+        }
+        let image = folder.appendingPathComponent("festplatte.dmg")
+        guard r.mode == "image", FileManager.default.fileExists(atPath: image.path) else { NSWorkspace.shared.open(folder); return }
+        opening = r.id
+        Task {
+            defer { opening = "" }
+            let result = try? await Command().run("/usr/bin/hdiutil", ["attach", "-readonly", "-noverify", "-imagekey", "diskimage-class=CRawDiskImage", image.path], timeout: 180)
+            let mounts = (result?.output ?? "").split(separator: "\n").compactMap { line in line.range(of: "/Volumes/").map { String(line[$0.lowerBound...]).trimmingCharacters(in: .whitespaces) } }
+            if let result, result.status == 0, !mounts.isEmpty { for mount in mounts { NSWorkspace.shared.open(URL(fileURLWithPath: mount)) } }
+            else {
+                NSWorkspace.shared.activateFileViewerSelecting([image])
+                problem = result?.status == 0
+                    ? String(localized: "Das Abbild ist geöffnet, enthält aber kein direkt lesbares Volume. Ist es mit FileVault verschlüsselt, lässt es sich im Festplattendienstprogramm mit dem Passwort des Kunden entsperren.")
+                    : String(localized: "macOS konnte das Abbild nicht öffnen. Es liegt im gezeigten Ordner.")
+            }
+        }
+    }
+
+    private var stickList: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(store.sticks) { stick in
+                    HStack {
+                        Image(systemName: "externaldrive").foregroundStyle(.secondary)
+                        Text(verbatim: stick.label.isEmpty ? stick.username : stick.label)
+                        if let date = stick.created { Text(date.formatted(date: .abbreviated, time: .omitted)).foregroundStyle(.secondary) }
+                        Spacer()
+                        Button("Sperren …") { locking = stick }
+                    }
+                }
+                Text("Jeder Stick hat einen eigenen Zugang und kann nur Berichte senden. Ist ein Stick verloren gegangen, sperre ihn hier.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.padding(.top, 8)
+        } label: { Text("Rettungs-Sticks (\(store.sticks.count))").font(.headline) }
+        .padding(12).card(radius: 12)
+    }
+}
+
+/// Create a rescue stick: load SystemRescue if needed, choose the stick, confirm the erase.
+struct RescueStickSheet: View {
+    @ObservedObject var studio: StudioModel
+    @ObservedObject var store: WorkshopStore
+    @ObservedObject private var system = RescueStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var target: ImageTarget?
+    @State private var label = ""
+
+    var body: some View {
+        let file = system.file
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Rettungs-Stick erstellen", systemImage: "lifepreserver").font(.title2.bold())
+            Text("Der Stick startet einen Intel-Mac oder PC direkt in das Rettungsprogramm und sendet Berichte an „\(store.userName)“.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let file {
+                StickPicker(studio: studio, image: file, minimum: RescueStick.minimumBytes, target: $target)
+                TextField("Name des Sticks", text: $label, prompt: Text("Name des Sticks, z. B. Stick Theke")).textFieldStyle(.roundedBorder)
+                Text("Dauert je nach Stick 2 bis 15 Minuten. Zum Starten braucht der PC UEFI, das haben fast alle ab 2012. An Macs mit T2-Chip muss das Starten von USB erlaubt sein.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Zuerst wird SystemRescue \(system.item.version) geladen, die Grundlage des Sticks.").font(.callout)
+                if system.downloading {
+                    HStack { StudioBar(value: system.progress.map { $0 / 100 }, color: .orange); PercentText(value: system.progress) }
+                    Text(system.phase).font(.caption).foregroundStyle(.secondary)
+                }
+                if let error = system.error { Text(error).font(.callout).foregroundStyle(.red) }
+            }
+            HStack {
+                Spacer()
+                Button("Abbrechen", role: .cancel) { if system.downloading { system.cancel() }; dismiss() }.keyboardShortcut(.cancelAction)
+                if let file {
+                    Button("Löschen und erstellen", role: .destructive) {
+                        guard let target else { return }
+                        let name = label.trimmingCharacters(in: .whitespaces)
+                        dismiss()
+                        Task { await studio.createRescueStick(system.item, file: file, target: target, label: name.isEmpty ? target.title : name, store: store) }
+                    }
+                    .buttonStyle(.borderedProminent).tint(.red)
+                    .disabled(target == nil || (target?.bytes ?? 0) < RescueStick.minimumBytes || studio.busy || system.item.sha256 == nil)
+                } else {
+                    Button(system.canResume ? "Fortsetzen" : "Laden", systemImage: "arrow.down") { system.error = nil; Task { await system.start() } }
+                        .buttonStyle(.borderedProminent).disabled(system.downloading)
+                }
+            }
+        }
+        .padding(24).frame(width: 540)
+        .task { await system.load() }
+    }
+}
+
+/// Choice of a whole USB drive with the warning about what gets erased.
+struct StickPicker: View {
+    @ObservedObject var studio: StudioModel
+    let image: URL
+    let minimum: Int64
+    @Binding var target: ImageTarget?
+    @State private var targets: [ImageTarget] = []
+    @State private var searching = true
+    @State private var problem: String?
+    private static func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Picker("USB-Laufwerk", selection: Binding(get: { target?.id ?? "" }, set: { id in target = targets.first { $0.id == id } })) {
+                    Text("Bitte auswählen").tag("")
+                    ForEach(targets) { Text(verbatim: "\($0.title) · \(Self.size($0.bytes))").tag($0.id) }
+                }.disabled(searching)
+                if searching { ProgressView().controlSize(.small) }
+                Button { Task { await search() } } label: { Image(systemName: "arrow.clockwise") }
+                    .help("USB-Laufwerke neu suchen").disabled(searching)
+            }
+            if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
+            else if targets.isEmpty, !searching {
+                Text("Kein USB-Laufwerk gefunden. Stick anschließen und neu suchen.").font(.callout).foregroundStyle(.secondary)
+            }
+            if let target {
+                let tooSmall = target.bytes < minimum
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Alles auf „\(target.title)“ (\(Self.size(target.bytes))) wird gelöscht.").font(.headline)
+                        Text(tooSmall ? "Der USB-Stick ist zu klein." : "Das lässt sich nicht rückgängig machen. Interne Laufwerke sind ausgeschlossen.")
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .foregroundStyle(tooSmall ? .red : .orange)
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .task { await search() }
+    }
+    private func search() async {
+        searching = true; problem = nil
+        defer { searching = false }
+        do { targets = try await studio.imageTargets(excluding: image) } catch { targets = []; problem = error.localizedDescription }
+        if target == nil || !targets.contains(where: { $0 == target }) { target = targets.count == 1 ? targets[0] : nil }
+    }
+}

@@ -270,7 +270,7 @@ struct StudioView: View {
             else if model.section == "firmware" { FirmwareView(store: firmware, flasher: flasher, studio: model, photos: photos) }
             else if model.section == "extras" { ExtrasView(monitor: monitor, photos: photos, openDevice: { firmware.section = .device; model.section = "firmware" },
                                                                refreshDevices: { Task { await flasher.refresh() } }, tab: $ui.extrasTab) }
-            else if model.section == "workshop" { WorkshopView(monitor: monitor) }
+            else if model.section == "workshop" { WorkshopView(monitor: monitor, studio: model) }
             else if model.section == "history" { HistoryView() }
             else if model.section == "macHealth" { MacHealthView() }
             else if model.section == "settings" { SettingsView(updates: updates, model: model, firmware: firmware, photos: photos, discovery: model.discovery) }

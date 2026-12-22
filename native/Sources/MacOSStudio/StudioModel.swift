@@ -1153,6 +1153,97 @@ import StudioCore
             ActivityLog.shared.record(.usb, title, detail: ActivityLog.firstLine(error.localizedDescription), success: false)
         }
     }
+    /// Creates a stick with SystemRescue, our rescue program and an own login. Needs no administrator password:
+    /// the stick is formatted as FAT32 and files are copied onto it.
+    func createRescueStick(_ item: SystemRescue, file: URL, target: ImageTarget, label: String, store: WorkshopStore) async {
+        guard !busy, !loading, !scanning, let sha256 = item.sha256 else { return }
+        busy = true; flashing = true; progress = nil; amount = nil; mbits = nil; total = 0
+        privacyPane = nil; completedPath = ""
+        activeTitle = String(localized: "Rettungs-Stick erstellen"); log = ""; status = String(localized: "Abbild wird geprüft …")
+        let title = String(localized: "Rettungs-Stick „\(label)“")
+        var accessID: String?
+        defer { busy = false; flashing = false; DockProgress.clear() }
+        func show(_ text: String, _ percent: Double?) {
+            status = text; progress = percent
+            DockProgress.show(percent.map { $0 / 100 }, title: activeTitle, detail: text)
+        }
+        func tool(_ path: String, _ arguments: [String], timeout: TimeInterval, _ message: String) async throws {
+            let result = try await Command().run(path, arguments, timeout: timeout)
+            appendLog(result.output)
+            guard result.status == 0, !result.timedOut else { throw failure(message + "\n\n" + String(result.output.suffix(600))) }
+        }
+        do {
+            guard target.bytes >= RescueStick.minimumBytes else { throw failure(String(localized: "Der USB-Stick ist zu klein.")) }
+            guard let resources = Bundle.module.url(forResource: "Rescue", withExtension: nil) else { throw failure(String(localized: "Das Rettungsprogramm fehlt in OS Studio. Bitte OS Studio neu installieren.")) }
+            let actual = try await Task.detached(priority: .userInitiated) { try SystemRescue.sha256(of: file) }.value
+            guard actual == sha256.lowercased() else { throw failure(String(localized: "Das Abbild ist beschädigt oder unvollständig. Bitte löschen und neu laden. Der USB-Stick wurde nicht verändert.")) }
+            let menu = try await Command().run("/usr/bin/bsdtar", ["-xOf", file.path, RescueStick.bootMenu], timeout: 60)
+            guard let volume = RescueStick.volumeLabel(bootMenu: menu.output) else { throw failure(String(localized: "Diese Version von SystemRescue wird noch nicht unterstützt. Der USB-Stick wurde nicht verändert.")) }
+            // Login first: without the server nothing gets erased.
+            status = String(localized: "Zugang für den Stick wird angelegt …")
+            let access: (id: String, file: Data)
+            do { access = try await store.createStickAccess(label: label) }
+            catch { throw failure(String(localized: "Der Werkstatt-Server konnte keinen Zugang für den Stick anlegen. Der USB-Stick wurde nicht verändert.\n\n") + WorkshopStore.describe(error)) }
+            accessID = access.id
+            status = String(localized: "Ziel-Laufwerk erneut prüfen …")
+            guard try await imageTargets(excluding: file).contains(target) else { throw failure(String(localized: "Das Ziel-Laufwerk hat sich geändert. Bitte erneut auswählen.")) }
+
+            show(String(localized: "USB-Stick wird gelöscht"), nil)
+            try await tool("/usr/sbin/diskutil", ["eraseDisk", "FAT32", volume, "MBR", target.identifier], timeout: 180, String(localized: "Der USB-Stick ließ sich nicht formatieren."))
+            let partition = target.identifier + "s1"
+            func mounted() async throws -> URL {
+                let info = try await diskPlist(partition)
+                guard info["VolumeName"] as? String == volume, info["Internal"] as? Bool == false, let mount = info["MountPoint"] as? String, mount.hasPrefix("/Volumes/") else {
+                    throw failure(String(localized: "Der USB-Stick wurde nach dem Formatieren nicht gefunden. Bitte neu anschließen und noch einmal versuchen."))
+                }
+                return URL(fileURLWithPath: mount)
+            }
+            let root = try await mounted()
+            // Copying counts as 0–70 %, checking as 70–100 %.
+            show(String(localized: "Rettungssystem wird kopiert"), 0)
+            let need = Double(item.bytes ?? 1)
+            let watcher = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled, let values = try? FileManager.default.attributesOfFileSystem(forPath: root.path),
+                          let size = (values[.systemSize] as? NSNumber)?.doubleValue, let free = (values[.systemFreeSize] as? NSNumber)?.doubleValue else { continue }
+                    show(String(localized: "Rettungssystem wird kopiert"), min(69, (size - free) / need * 70))
+                }
+            }
+            defer { watcher.cancel() }
+            try await tool("/usr/bin/bsdtar", ["-xf", file.path, "-C", root.path, "--no-same-permissions", "--no-same-owner"], timeout: 7200, String(localized: "Das Kopieren auf den USB-Stick ist fehlgeschlagen."))
+            try await Task.detached(priority: .userInitiated) { try RescueStick.addProgram(to: root, from: resources, access: access.file) }.value
+            // Unmounting writes everything out; the check then reads from the stick itself.
+            try await tool("/usr/sbin/diskutil", ["unmount", partition], timeout: 1800, String(localized: "Der USB-Stick wird noch von einem anderen Programm benutzt."))
+            watcher.cancel()
+            try await tool("/usr/sbin/diskutil", ["mount", partition], timeout: 120, String(localized: "Der USB-Stick ließ sich nach dem Kopieren nicht mehr öffnen."))
+            let check = try await mounted()
+            show(String(localized: "USB-Stick wird geprüft"), 70)
+            let expected = RescueStick.checksum(try await Command().run("/usr/bin/bsdtar", ["-xOf", file.path, RescueStick.systemChecksum], timeout: 60).output)
+            let written = try await Task.detached(priority: .userInitiated) { [weak self] in
+                var shown = 0
+                return try RescueStick.sha512(of: check.appendingPathComponent(RescueStick.system)) { part in
+                    guard Int(part * 30) > shown else { return }
+                    shown = Int(part * 30)
+                    Task { @MainActor in if self?.flashing == true { self?.progress = max(self?.progress ?? 0, 70 + part * 30) } }
+                }
+            }.value
+            guard let expected, written == expected,
+                  (try? Data(contentsOf: check.appendingPathComponent(RescueStick.folder + "/zugang.json"))) == access.file else {
+                throw failure(String(localized: "Der USB-Stick stimmt nach dem Schreiben nicht mit dem Abbild überein. Er ist vermutlich defekt – bitte einen anderen Stick verwenden."))
+            }
+            _ = try? await Command().run("/usr/sbin/diskutil", ["eject", target.identifier], timeout: 300)
+            accessID = nil
+            progress = 100; status = String(localized: "Rettungs-Stick ist fertig und kann abgezogen werden")
+            ActivityLog.shared.record(.usb, title, detail: status, success: true)
+            await store.reload()
+        } catch {
+            if let accessID { await store.discardStickAccess(accessID) }
+            progress = nil
+            status = String(localized: "USB-Erstellung nicht abgeschlossen"); self.error = error.localizedDescription
+            ActivityLog.shared.record(.usb, title, detail: ActivityLog.firstLine(error.localizedDescription), success: false)
+        }
+    }
     /// Bundles app/system info and the recent log into a text file for bug reports (#9).
     func exportDiagnostics() {
         let info = Bundle.main.infoDictionary

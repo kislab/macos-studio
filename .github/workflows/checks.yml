@@ -24,6 +24,8 @@ jobs:
       - name: Run StudioChecks
         working-directory: native
         run: swift run StudioChecks
+      - name: Rescue stick program
+        run: python3 native/Tests/rettung_test.py
       - name: English translations complete
         working-directory: native
         run: ./check-strings.sh

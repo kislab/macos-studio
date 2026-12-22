@@ -54,6 +54,10 @@ enum WorkshopKeychain {
     @Published private(set) var locationId = ""
     @Published private(set) var loaners: [Workshop.Loaner] = []
     @Published private(set) var notes: [Workshop.Note] = []
+    @Published private(set) var rescues: [Workshop.Rescue] = []
+    @Published private(set) var sticks: [Workshop.StickAccess] = []
+    /// The server has no rescue collections yet (its update has not been installed).
+    @Published private(set) var rescueMissing = false
     @Published private(set) var loading = false
     @Published private(set) var loaded: Date?
     @Published var message: String?
@@ -109,7 +113,7 @@ enum WorkshopKeychain {
     }
     func signOut() {
         WorkshopKeychain.store(nil, for: account)
-        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; loaded = nil
+        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; rescues = []; sticks = []; loaded = nil
     }
 
     func reload() async {
@@ -120,12 +124,37 @@ enum WorkshopKeychain {
             async let l: [Workshop.Loaner] = client.list(.loaners, sort: "-lent_at")
             async let n: [Workshop.Note] = client.list(.notes, sort: "-updated")
             (loaners, notes) = try await (l, n)
+            await loadRescues(client)
             loaded = Date()
             message = nil
         } catch {
             handle(error)
         }
     }
+
+    /// Separate from the rest: a server without the rescue update must not break loaners and notes.
+    private func loadRescues(_ client: Workshop.Client) async {
+        do {
+            async let r: [Workshop.Rescue] = client.list(.rescues, sort: "-created")
+            async let s: [Workshop.StickAccess] = client.list(.rescueSticks, sort: "-created")
+            (rescues, sticks) = try await (r, s)
+            rescueMissing = false
+        } catch Workshop.Failure.http(404, _) { rescueMissing = true } catch {}
+    }
+    func delete(_ rescue: Workshop.Rescue) async {
+        await change { client in try await client.delete(.rescues, id: rescue.id); rescues.removeAll { $0.id == rescue.id } }
+    }
+    func lock(_ stick: Workshop.StickAccess) async {
+        await change { client in try await client.delete(.rescueSticks, id: stick.id); sticks.removeAll { $0.id == stick.id } }
+    }
+    /// Login for a new stick; the returned file goes onto it.
+    func createStickAccess(label: String) async throws -> (id: String, file: Data) {
+        guard let client else { throw Workshop.Failure.invalidResponse }
+        let access = RescueStick.Access.random()
+        let saved: Workshop.StickAccess = try await client.save(.rescueSticks, id: "", fields: access.fields(location: locationId, label: label))
+        return (saved.id, try access.file(server: client.server, location: userName))
+    }
+    func discardStickAccess(_ id: String) async { try? await client?.delete(.rescueSticks, id: id) }
 
     /// Runs one change, then shows the server's answer; a rejected token signs out.
     private func change(_ work: (Workshop.Client) async throws -> Void) async {
@@ -222,6 +251,8 @@ enum WorkshopKeychain {
 struct WorkshopView: View {
     @ObservedObject var store = WorkshopStore.shared
     @ObservedObject var monitor: DeviceMonitor
+    @ObservedObject var studio: StudioModel
+    @State private var creatingStick = false
     @State private var tab = 0
     @State private var password = ""
     @State private var showServer = WorkshopStore.shared.serverText.trimmingCharacters(in: .whitespaces) != Workshop.defaultServer
@@ -236,7 +267,7 @@ struct WorkshopView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 PageHeader(title: String(localized: "Werkstatt"),
-                           subtitle: String(localized: "Leihgeräte und Team-Notizen deines Standorts – auf allen Macs dort gleich."))
+                           subtitle: String(localized: "Leihgeräte, Team-Notizen und Datenrettungen deines Standorts – auf allen Macs dort gleich."))
                 Spacer()
                 if store.connected {
                     if store.loading { ProgressView().controlSize(.small).padding(.top, 8) }
@@ -264,6 +295,7 @@ struct WorkshopView: View {
                 if !Task.isCancelled { await store.reload() }
             }
         }
+        .sheet(isPresented: $creatingStick) { RescueStickSheet(studio: studio, store: store) }
         .sheet(item: $editLoaner) { loaner in LoanerEditor(loaner: loaner) { saved in Task { await store.save(saved) } } }
         .sheet(item: $editNote) { note in NoteEditor(note: note, model: currentModel ?? "") { saved in Task { await store.save(saved) } } }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
@@ -330,17 +362,17 @@ struct WorkshopView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen")], selection: $tab)
+                FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen"), String(localized: "Datenrettung")], selection: $tab)
                 Spacer()
                 Button {
-                    if tab == 0 { editLoaner = Workshop.Loaner() } else { editNote = Workshop.Note(model: currentModel ?? "") }
-                } label: { Label(tab == 0 ? "Leihgerät verleihen" : "Notiz schreiben", systemImage: "plus") }
-                    .buttonStyle(.borderedProminent)
+                    if tab == 0 { editLoaner = Workshop.Loaner() } else if tab == 2 { creatingStick = true } else { editNote = Workshop.Note(model: currentModel ?? "") }
+                } label: { Label(tab == 0 ? "Leihgerät verleihen" : tab == 2 ? "Rettungs-Stick erstellen …" : "Notiz schreiben", systemImage: tab == 2 ? "externaldrive.badge.plus" : "plus") }
+                    .buttonStyle(.borderedProminent).disabled(tab == 2 && (store.rescueMissing || studio.busy || studio.loading || studio.scanning))
             }
             SearchField(prompt: String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
-                    if tab == 0 { loanerList } else { notesList }
+                    if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, query: query) { creatingStick = true } } else { notesList }
                     RemoteStatusCard().padding(.top, 6)
                 }
                 .padding(.bottom, 12)
