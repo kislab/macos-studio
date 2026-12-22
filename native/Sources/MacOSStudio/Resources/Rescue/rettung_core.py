@@ -499,3 +499,109 @@ def wifi_networks():
 def wifi_connect(name, password):
     code, out, err = run("nmcli", "dev", "wifi", "connect", name, *(["password", password] if password else []), timeout=60)
     if code != 0: raise RuntimeError("Verbindung fehlgeschlagen. Bitte das WLAN-Passwort prüfen.")
+
+
+def online():
+    """Kind of the active connection ("Netzwerkkabel", "WLAN …") or None."""
+    code, out, _ = run("nmcli", "-t", "-e", "no", "-f", "TYPE,STATE,CONNECTION", "dev", timeout=15)
+    best = None
+    for line in out.splitlines() if code == 0 else ():
+        kind, state, name = (line.split(":", 2) + ["", ""])[:3]
+        if state != "connected": continue
+        if kind == "ethernet": return "Netzwerkkabel"
+        if kind == "wifi": best = f"WLAN „{name}“"
+    return best
+
+
+# ---------------------------------------------------------------- setup: display, keyboard, remembered settings
+
+KEYBOARDS = [("de", "nodeadkeys", "Deutsch", "PC-Tastatur"), ("de", "mac_nodeadkeys", "Deutsch", "Apple-Tastatur"), ("ch", "de_nodeadkeys", "Schweiz", "Deutsch"),
+             ("us", "", "Englisch", "USA"), ("gb", "", "Englisch", "Großbritannien"), ("fr", "nodeadkeys", "Französisch", "AZERTY"), ("tr", "", "Türkisch", "Q-Tastatur"), ("pl", "", "Polnisch", "Programmierer")]
+SIZES = [(0.85, "Klein"), (1.0, "Normal"), (1.25, "Groß"), (1.6, "Sehr groß"), (2.0, "Retina / 4K")]
+DEFAULTS = {"theme": "dark", "keyboard": 0, "size": None, "screens": {}}
+SETTINGS = "einstellungen.json"
+
+
+def parse_screens(text):
+    """`xrandr --query` → [{name, modes: [(width, height)], current, best}] of the connected displays, main display first."""
+    found = []
+    for line in text.splitlines():
+        head = re.match(r"(\S+) (connected|disconnected)( primary)?", line)
+        if head: found.append({"name": head[1], "on": head[2] == "connected", "main": bool(head[3]), "modes": [], "current": None, "best": None}); continue
+        mode = re.match(r"\s+(\d+)x(\d+)\s+(.*)", line)
+        if not mode or not found: continue
+        m = (int(mode[1]), int(mode[2])); s = found[-1]
+        if m not in s["modes"]: s["modes"].append(m)
+        if "*" in mode[3]: s["current"] = m
+        if "+" in mode[3] and not s["best"]: s["best"] = m
+    found = [s for s in found if s["on"] and s["modes"]]
+    for s in found: s["modes"].sort(key=lambda m: (-m[0] * m[1], -m[0]))
+    return sorted(found, key=lambda s: not s["main"])
+
+
+def screens():
+    code, out, _ = run("xrandr", "--query", timeout=15)
+    return parse_screens(out) if code == 0 else []
+
+
+def aspect(mode):
+    """"16:9" and so on; panels are often a few pixels off."""
+    ratio = mode[0] / mode[1]
+    name, value = min((("4:3", 4 / 3), ("5:4", 1.25), ("3:2", 1.5), ("16:10", 1.6), ("16:9", 16 / 9), ("21:9", 2.37), ("32:9", 32 / 9)), key=lambda x: abs(x[1] - ratio))
+    return name
+
+
+def useful_modes(screen, count=6):
+    """A short list to choose from: nothing too small for the program, always with the recommended and the current one.
+    Same shape as the display first, and nothing larger than recommended before anything smaller."""
+    keep = {m for m in (screen["best"], screen["current"]) if m}
+    rest = [m for m in screen["modes"] if m not in keep and m[0] >= 1024 and m[1] >= 700]
+    best = screen["best"] or screen["current"]
+    if best: rest.sort(key=lambda m: (m[0] * m[1] > best[0] * best[1], aspect(m) != aspect(best), -m[0] * m[1]))
+    return sorted(keep | set(rest[:max(0, count - len(keep))]), key=lambda m: (-m[0] * m[1], -m[0]))
+
+
+def set_mode(name, mode):
+    code, _, err = run("xrandr", "--output", name, "--mode", f"{mode[0]}x{mode[1]}", timeout=20)
+    if code != 0: raise RuntimeError("Diese Auflösung kann der Bildschirm nicht anzeigen.")
+
+
+def set_keyboard(index):
+    layout, variant = KEYBOARDS[index][:2]
+    return run("setxkbmap", "-layout", layout, "-variant", variant, timeout=15)[0] == 0
+
+
+def fitting_size(height):
+    return 2.0 if height >= 2000 else 1.6 if height >= 1600 else 1.25 if height >= 1300 else 0.85 if height < 780 else 1.0
+
+
+def screen_key(name):
+    """Remembers a resolution per computer model and connector. No serial numbers."""
+    return f"{machine()} · {name}"
+
+
+def load_settings(folder):
+    try:
+        with open(os.path.join(folder, SETTINGS), encoding="utf-8") as f: stored = json.load(f)
+    except (OSError, ValueError): stored = {}
+    s = {k: type(v)(v) if isinstance(v, dict) else v for k, v in DEFAULTS.items()}
+    if not isinstance(stored, dict): return s
+    if stored.get("theme") in ("dark", "light"): s["theme"] = stored["theme"]
+    k = stored.get("keyboard")
+    if type(k) is int and 0 <= k < len(KEYBOARDS): s["keyboard"] = k
+    if stored.get("size") in [x for x, _ in SIZES]: s["size"] = stored["size"]
+    if isinstance(stored.get("screens"), dict):
+        s["screens"] = {str(a): [int(b[0]), int(b[1])] for a, b in stored["screens"].items() if isinstance(b, list) and len(b) == 2 and all(type(x) is int for x in b)}
+    return s
+
+
+def save_settings(folder, settings, boot=BOOT):
+    """Keeps the choices for this session and, if possible, on the stick for the next start."""
+    write_json(os.path.join(folder, SETTINGS), settings)
+    stick = os.path.join(boot, "osstudio")
+    if not os.path.isdir(stick): return False
+    if run("mount", "-o", "remount,rw", boot)[0] != 0: return False
+    try:
+        write_json(os.path.join(stick, SETTINGS), settings); return True
+    except OSError: return False
+    finally: run("sync", "-f", boot); run("mount", "-o", "remount,ro", boot)

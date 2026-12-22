@@ -61,4 +61,27 @@ r.push(dict(job, progress=.2)); r.step(); assert calls[-1][0] == "PATCH" and "ke
 mode["gone"] = True; r.push(dict(job, progress=.3)); r.step(); r.step(); assert not r.pending and calls[-1][0] == "POST", "a deleted report is created again"
 mode["locked"] = True; r.token = None; r.push(dict(job, state="done")); r.step(); assert r.pending and states[-1][0] is False and "gesperrt" in states[-1][1]
 server.shutdown(); r.token = None; server.server_close(); r.step(); assert r.pending and states[-1] == (False, "Kein Internet")
+
+# setup assistant: displays, resolutions, remembered settings
+x = c.parse_screens("""Screen 0: minimum 320 x 200, current 2560 x 1600, maximum 8192 x 8192
+HDMI-1 disconnected (normal left inverted right x axis y axis)
+   800x600 60.00
+eDP-1 connected primary 2560x1600+0+0 (normal left inverted right x axis y axis) 286mm x 179mm
+   2560x1600     59.99*+  48.00
+   1920x1200     60.00
+   1920x1080     60.00
+   1280x800      60.00
+   640x480       60.00
+DP-1 connected 1024x768+0+0
+   1024x768      60.00*
+""")
+assert [s["name"] for s in x] == ["eDP-1", "DP-1"] and x[0]["best"] == x[0]["current"] == (2560, 1600)
+assert c.useful_modes(x[0]) == [(2560, 1600), (1920, 1200), (1920, 1080), (1280, 800)] and c.useful_modes(x[0], 3) == [(2560, 1600), (1920, 1200), (1280, 800)], "same shape first"
+assert c.useful_modes(x[1]) == [(1024, 768)] and c.aspect((1366, 768)) == "16:9" and c.fitting_size(1600) == 1.6 and c.parse_screens("") == []
+with tempfile.TemporaryDirectory() as d:
+    assert c.load_settings(d) == c.DEFAULTS and c.load_settings(d)["screens"] is not c.DEFAULTS["screens"]
+    open(os.path.join(d, c.SETTINGS), "w").write('{"theme": "light", "keyboard": 99, "size": 3, "screens": {"Mac · eDP-1": [1920, 1200], "x": ["a", 1]}}')
+    s = c.load_settings(d); assert (s["theme"], s["keyboard"], s["size"], s["screens"]) == ("light", 0, None, {"Mac · eDP-1": [1920, 1200]}), "wrong values are ignored"
+    assert c.save_settings(d, s, boot=os.path.join(d, "none")) is False and c.load_settings(d) == s
+    open(os.path.join(d, c.SETTINGS), "w").write("[]"); assert c.load_settings(d) == c.DEFAULTS
 print("Rettungsprogramm: alle Prüfungen bestanden")

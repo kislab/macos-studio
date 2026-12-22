@@ -1,0 +1,9 @@
+#!/bin/bash
+# Runs once while the system starts, before the graphics. Replaces the desktop by the rescue program.
+mkdir -p /root/osstudio && cp -r /run/archiso/bootmnt/osstudio/. /root/osstudio/ && chmod 700 /root/osstudio && rm -f /root/osstudio/osstudio.img
+echo 'exec bash /root/osstudio/start.sh' > /root/.xprofile
+# No login text over the start animation.
+: > /etc/issue
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+printf '[Service]\nTTYReset=no\nTTYVHangup=no\nTTYVTDisallocate=no\n' > /etc/systemd/system/getty@tty1.service.d/zz-osstudio.conf
+systemctl daemon-reload

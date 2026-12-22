@@ -177,11 +177,13 @@ final class CoreTests {
         XCTAssertEqual(try await run("bad", sha256: String(repeating: "0", count: 64)).status, ImageWriter.mismatchExit)
     }
     func testRescueStick() throws {
-        let menu = "set timeout=30\n\tarchiso_param=\"archisolabel=RESCUE1304\"\nmenuentry 'Boot SystemRescue using default options' {\n"
+        let menu = "set timeout=30\n\tarchiso_param=\"archisolabel=RESCUE1304\"\nmenuentry 'Boot SystemRescue using default options' {\n\tlinux /vmlinuz iomem=relaxed\n\tinitrd /x86_64/sysresccd.img\n}\n"
         XCTAssertEqual(RescueStick.volumeLabel(bootMenu: menu), "RESCUE1304")
         XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=too long; rm"))
         XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=RESCUE123456789\""))   // FAT allows 11 characters
-        XCTAssertTrue(RescueStick.adaptedMenu(menu).contains("set timeout=5\n") && RescueStick.adaptedMenu(menu).contains("'OSStudio Revive'"))
+        let own = RescueStick.adaptedMenu(menu)
+        XCTAssertTrue(own.contains("set timeout_style=hidden\n\tset timeout=1\n") && own.contains("menuentry 'OSStudio Revive' {\n\tlinux /vmlinuz iomem=relaxed rdinit=/osstudio-revive quiet"))
+        XCTAssertTrue(own.contains("sysresccd.img /osstudio/osstudio.img\n}") && own.contains("anzeigen)' {\n\tlinux /vmlinuz iomem=relaxed\n\tinitrd /x86_64/sysresccd.img\n}"))   // the original start stays available
         XCTAssertEqual(RescueStick.checksum(String(repeating: "A", count: 128) + "  airootfs.sfs\n"), String(repeating: "a", count: 128))
         XCTAssertNil(RescueStick.checksum("abc  airootfs.sfs"))
         let a = RescueStick.Access.random(), b = RescueStick.Access.random()

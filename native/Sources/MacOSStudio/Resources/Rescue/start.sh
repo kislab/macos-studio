@@ -1,5 +1,11 @@
 #!/bin/bash
-# Started by SystemRescue's desktop (gui_autostart). Copies the program to memory, so it keeps running if the stick is slow.
-mkdir -p /root/osstudio && cp -r /run/archiso/bootmnt/osstudio/. /root/osstudio/ && chmod 700 /root/osstudio && cd /root/osstudio
-# A crash must not leave the technician with an empty desktop.
-for attempt in 1 2 3; do python3 rettung.py >> /var/log/osstudio-rettung.log 2>&1 && break; sleep 2; done
+# The whole graphical session: a window manager without desktop or panel, and the rescue program.
+cd /root/osstudio
+exec >> /var/log/osstudio-rettung.log 2>&1
+xsetroot -solid '#1c1c1e' -cursor_name left_ptr
+xset s off -dpms
+xfwm4 --compositor=off --sm-client-disable &
+# A crash must not leave the technician with an empty screen; only after several the normal desktop appears.
+for attempt in 1 2 3 4 5; do python3 rettung.py && break; sleep 1; done
+pkill -x osstudio-revive
+exec startxfce4

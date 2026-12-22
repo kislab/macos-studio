@@ -7,7 +7,8 @@ public enum RescueStick {
     /// Smallest stick: SystemRescue plus room for the additions.
     public static let minimumBytes: Int64 = 3_500_000_000
     public static let folder = "osstudio"
-    public static let programFiles = ["rettung.py", "rettung_core.py", "start.sh"]
+    public static let programFiles = ["rettung.py", "rettung_core.py", "start.sh", "logo.png", "start.png", "osstudio.img"]
+    public static let autorun = "autorun"
     public static let configFile = "osstudio.yaml"
     public static let bootMenu = "boot/grub/grubsrcd.cfg"
     public static let system = "sysresccd/x86_64/airootfs.sfs"
@@ -18,10 +19,24 @@ public enum RescueStick {
         guard let range = bootMenu.range(of: #"archisolabel=[A-Z0-9_]{1,11}(?=["\s])"#, options: .regularExpression) else { return nil }
         return String(bootMenu[range].dropFirst("archisolabel=".count))
     }
-    /// Our name for the first entry and a short wait; everything else stays as SystemRescue ships it.
+    /// The menu stays hidden and the first entry starts at once with OS Studio's own start animation (osstudio.img). Holding Esc or Shift shows the menu.
     public static func adaptedMenu(_ text: String) -> String {
-        text.replacingOccurrences(of: "set timeout=30", with: "set timeout=5")
-            .replacingOccurrences(of: "'Boot SystemRescue using default options'", with: "'OSStudio Revive'")
+        var text = text.replacingOccurrences(of: "set timeout=30", with: "set timeout_style=hidden\n\tset timeout=1")
+            .replacingOccurrences(of: "set color_normal=black/cyan", with: "set color_normal=dark-gray/black")
+            .replacingOccurrences(of: "echo \"Switching to gfxterm\"", with: "insmod png\n\t\tinsmod gfxterm_background")
+            .replacingOccurrences(of: "\t\tterminal_output gfxterm\n", with: "\t\tterminal_output gfxterm\n\t\tbackground_image /osstudio/start.png\n\t\techo\n")
+            .replacingOccurrences(of: "set menu_color_normal=black/cyan", with: "set menu_color_normal=light-gray/black")
+            .replacingOccurrences(of: "set menu_color_highlight=black/light-gray", with: "set menu_color_highlight=white/blue")
+            .replacingOccurrences(of: "set gfxmode=640x480", with: "set gfxmode=auto")
+        let name = "'Boot SystemRescue using default options'"
+        guard let start = text.range(of: name), let end = text.range(of: "\n}", range: start.upperBound ..< text.endIndex) else { return text }
+        let entry = String(text[start.lowerBound ..< end.lowerBound])
+        let quiet = entry.replacingOccurrences(of: name, with: "'OSStudio Revive'")
+            .replacingOccurrences(of: "iomem=relaxed", with: "iomem=relaxed rdinit=/osstudio-revive quiet loglevel=0 vt.global_cursor_default=0 systemd.show_status=false rd.udev.log_level=0")
+            .replacingOccurrences(of: "x86_64/sysresccd.img", with: "x86_64/sysresccd.img /osstudio/osstudio.img")
+        // The original entry stays in the hidden menu, for machines on which something hangs.
+        text.replaceSubrange(start.lowerBound ..< end.lowerBound, with: quiet + "\n}\n\nmenuentry 'OSStudio Revive (Startmeldungen anzeigen)'" + entry.dropFirst(name.count))
+        return text
     }
     /// SHA-512 from the "<hash>  airootfs.sfs" file next to the system image.
     public static func checksum(_ text: String) -> String? {
@@ -64,6 +79,8 @@ public enum RescueStick {
         for name in programFiles { try Data(contentsOf: resources.appendingPathComponent(name)).write(to: own.appendingPathComponent(name)) }
         try access.write(to: own.appendingPathComponent("zugang.json"))
         try Data(contentsOf: resources.appendingPathComponent(configFile)).write(to: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml"))
+        try fm.createDirectory(at: volume.appendingPathComponent("autorun"), withIntermediateDirectories: true)
+        try Data(contentsOf: resources.appendingPathComponent(autorun)).write(to: volume.appendingPathComponent("autorun/autorun"))
         let menu = volume.appendingPathComponent(bootMenu)
         try Data(adaptedMenu(try String(contentsOf: menu, encoding: .utf8)).utf8).write(to: menu)
         // Foundation's directory listing hides "._" files, so find(1) removes them.
