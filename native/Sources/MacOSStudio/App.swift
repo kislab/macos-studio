@@ -47,7 +47,7 @@ struct MacOSStudioApp: App {
                     Notifier.shared.setUp(model)
                     RemoteStatus.shared.start()
                     FirmwareShare.shared.start()
-                    updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working }
+                    updates.isBusy = { model.busy || model.loading || model.scanning || model.localScanning || MaintenanceStore.shared.working || RescueStore.shared.downloading }
                     // Update first: if there is a newer version it is loaded and installed right here,
                     // and OS Studio restarts before anything else happens.
                     await updates.checkOnLaunch()
@@ -236,7 +236,7 @@ struct StudioView: View {
             Button("Abbrechen", role: .destructive) { model.cancelTerminalJob() }
             Button("Weiter erstellen", role: .cancel) {}
         } message: {
-            Text("Vor dem Löschen bleibt der USB-Stick unverändert. Läuft createinstallmedia bereits, ist der Stick danach unvollständig und muss neu erstellt werden.")
+            Text("Vor dem Löschen bleibt der USB-Stick unverändert. Hat das Schreiben bereits begonnen, ist der Stick danach unvollständig und muss neu erstellt werden.")
         }
         .confirmationDialog("USB-Laufwerk vollständig löschen?", isPresented: $ui.confirmErase, titleVisibility: .visible) {
             Button("Laufwerk löschen und Installer erstellen", role: .destructive) { ui.details = true; Task { await model.flash() } }
@@ -425,6 +425,7 @@ struct StudioView: View {
             if model.loading { ProgressView(model.catalogStatus).padding() }
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    if model.selectedMac.isEmpty, RescueCard.matches(model.query) { RescueCard(studio: model) }
                     ForEach(InstallerGroup.groups(model.filteredInstallers)) { group in
                         VStack(alignment: .leading, spacing: 12) {
                             installerRow(group.primary, compact: false)

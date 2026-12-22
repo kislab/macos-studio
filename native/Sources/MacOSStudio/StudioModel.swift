@@ -982,60 +982,7 @@ import StudioCore
             try job.write(rootCommand: shell, headline: String(localized: "OS Studio – bootfähigen USB-Stick erstellen\nInstaller: \(selectedInstaller)\nZiel: \(target.name) (\(target.identifier)) – wird gelöscht"))
             let header = String(localized: "Installer: \(selectedInstaller)\nZiel: \(target.name) · \(target.identifier) · \(target.mount)\nDer Vorgang läuft im Terminal-Fenster; Schritte und Fortschritt erscheinen hier live.\n\n")
             appendLog(header)
-            let config = NSWorkspace.OpenConfiguration(); config.activates = true
-            guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { throw failure(String(localized: "Terminal wurde nicht gefunden.")) }
-            do { _ = try await NSWorkspace.shared.open([job.script], withApplicationAt: terminal, configuration: config) }
-            catch { throw failure(String(localized: "Terminal konnte nicht geöffnet werden: ") + error.localizedDescription) }
-            status = String(localized: "Im Terminal-Fenster das Mac-Passwort eingeben. Der USB-Stick wird dort erstellt …")
-            cancelRequestedAt = nil; activeJob = job; waitingForTerminal = true
-            defer { waitingForTerminal = false; activeJob = nil; DockProgress.clear() }
-            var exit: Int32?
-            var shown = ""
-            let opened = Date()
-            while exit == nil {
-                // Cancel requested but no reaction: Terminal is most likely still asking for the password.
-                if let asked = cancelRequestedAt, Date().timeIntervalSince(asked) > 20, job.output().isEmpty {
-                    throw failure(String(localized: "Abgebrochen. Im Terminal-Fenster ist vermutlich noch die Passwortabfrage offen – bitte das Fenster schließen. Auch nach einer Passworteingabe bricht der Vorgang sofort ab; der USB-Stick wurde nicht verändert."))
-                }
-                // The root command stops within seconds of a cancel request. No status after a minute means the
-                // Terminal window was closed and nobody will ever write one – don't wait forever.
-                if let asked = cancelRequestedAt, Date().timeIntervalSince(asked) > 60, job.exitStatus() == nil {
-                    log = header + USBProgress.clean(job.output())
-                    throw failure(String(localized: "Abgebrochen. Das Terminal-Fenster antwortet nicht mehr (vermutlich geschlossen). Der USB-Stick ist möglicherweise unvollständig und muss vor einer weiteren Verwendung neu erstellt oder formatiert werden."))
-                }
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                exit = job.exitStatus()
-                // Without a cancel request: notice a closed Terminal window (or a script that never started)
-                // instead of waiting forever. The status is written before the shell ends, so read it once more.
-                if exit == nil, cancelRequestedAt == nil {
-                    let running = job.shellRunning()
-                    if running == false || (running == nil && Date().timeIntervalSince(opened) > 120 && job.output().isEmpty) {
-                        exit = job.exitStatus()
-                        if exit == nil {
-                            let current = USBProgress.clean(job.output())
-                            log = header + current
-                            if running == nil { throw failure(String(localized: "Terminal hat die USB-Erstellung nicht gestartet. Der USB-Stick wurde nicht verändert.")) }
-                            let touched = current.contains(USBProgress.prepareMarker) || current.contains(USBProgress.startMarker)
-                            throw failure(touched
-                                ? String(localized: "Das Terminal-Fenster wurde geschlossen, bevor der Vorgang fertig war. Der USB-Stick ist möglicherweise unvollständig und muss vor einer weiteren Verwendung neu erstellt oder formatiert werden.")
-                                : String(localized: "Das Terminal-Fenster wurde geschlossen, bevor der Vorgang fertig war. Der USB-Stick wurde nicht verändert."))
-                        }
-                    }
-                }
-                // Mirror the Terminal output live: current step, percentage and log.
-                let current = job.output()
-                if current != shown {
-                    shown = current
-                    log = header + USBProgress.clean(current)
-                    if let live = USBProgress.parse(current) {
-                        progress = live.percent
-                        status = live.percent.map { "\(live.step) · \(Int($0)) %" } ?? live.step + " …"
-                        DockProgress.show(live.percent.map { $0 / 100 }, title: String(localized: "USB-Stick erstellen"), detail: status)
-                    }
-                }
-            }
-            let output = USBProgress.clean(job.output())
-            log = header + output
+            let (exit, output) = try await runInTerminal(job, header: header) { USBProgress.parse($0) }
             guard exit == 0 else {
                 switch exit {
                 case TerminalJob.cancelledExit:
@@ -1066,6 +1013,144 @@ import StudioCore
         } catch {
             status = String(localized: "USB-Erstellung nicht abgeschlossen"); self.error = error.localizedDescription
             ActivityLog.shared.record(.usb, usbTitle, detail: ActivityLog.firstLine(error.localizedDescription), success: false)
+        }
+    }
+    /// Opens the job in Terminal and mirrors its output until it ends; used for macOS installers and disk images.
+    private func runInTerminal(_ job: TerminalJob, header: String, parse: (String) -> USBProgress?) async throws -> (exit: Int32?, output: String) {
+        let config = NSWorkspace.OpenConfiguration(); config.activates = true
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { throw failure(String(localized: "Terminal wurde nicht gefunden.")) }
+        do { _ = try await NSWorkspace.shared.open([job.script], withApplicationAt: terminal, configuration: config) }
+        catch { throw failure(String(localized: "Terminal konnte nicht geöffnet werden: ") + error.localizedDescription) }
+        status = String(localized: "Im Terminal-Fenster das Mac-Passwort eingeben. Der USB-Stick wird dort erstellt …")
+        cancelRequestedAt = nil; activeJob = job; waitingForTerminal = true
+        defer { waitingForTerminal = false; activeJob = nil; DockProgress.clear() }
+        var exit: Int32?
+        var shown = ""
+        let opened = Date()
+        while exit == nil {
+            // Cancel requested but no reaction: Terminal is most likely still asking for the password.
+            if let asked = cancelRequestedAt, Date().timeIntervalSince(asked) > 20, job.output().isEmpty {
+                throw failure(String(localized: "Abgebrochen. Im Terminal-Fenster ist vermutlich noch die Passwortabfrage offen – bitte das Fenster schließen. Auch nach einer Passworteingabe bricht der Vorgang sofort ab; der USB-Stick wurde nicht verändert."))
+            }
+            // The root command stops within seconds of a cancel request. No status after a minute means the
+            // Terminal window was closed and nobody will ever write one – don't wait forever.
+            if let asked = cancelRequestedAt, Date().timeIntervalSince(asked) > 60, job.exitStatus() == nil {
+                log = header + USBProgress.clean(job.output())
+                throw failure(String(localized: "Abgebrochen. Das Terminal-Fenster antwortet nicht mehr (vermutlich geschlossen). Der USB-Stick ist möglicherweise unvollständig und muss vor einer weiteren Verwendung neu erstellt oder formatiert werden."))
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            exit = job.exitStatus()
+            // Without a cancel request: notice a closed Terminal window (or a script that never started)
+            // instead of waiting forever. The status is written before the shell ends, so read it once more.
+            if exit == nil, cancelRequestedAt == nil {
+                let running = job.shellRunning()
+                if running == false || (running == nil && Date().timeIntervalSince(opened) > 120 && job.output().isEmpty) {
+                    exit = job.exitStatus()
+                    if exit == nil {
+                        let current = USBProgress.clean(job.output())
+                        log = header + current
+                        if running == nil { throw failure(String(localized: "Terminal hat die USB-Erstellung nicht gestartet. Der USB-Stick wurde nicht verändert.")) }
+                        let touched = current.contains(USBProgress.prepareMarker) || current.contains(USBProgress.startMarker) || current.contains(ImageWriter.writeMarker)
+                        throw failure(touched
+                            ? String(localized: "Das Terminal-Fenster wurde geschlossen, bevor der Vorgang fertig war. Der USB-Stick ist möglicherweise unvollständig und muss vor einer weiteren Verwendung neu erstellt oder formatiert werden.")
+                            : String(localized: "Das Terminal-Fenster wurde geschlossen, bevor der Vorgang fertig war. Der USB-Stick wurde nicht verändert."))
+                    }
+                }
+            }
+            // Mirror the Terminal output live: current step, percentage and log.
+            let current = job.output()
+            if current != shown {
+                shown = current
+                log = header + USBProgress.clean(current)
+                if let live = parse(current) {
+                    progress = live.percent
+                    status = live.percent.map { "\(live.step) · \(Int($0)) %" } ?? live.step + " …"
+                    DockProgress.show(live.percent.map { $0 / 100 }, title: String(localized: "USB-Stick erstellen"), detail: status)
+                }
+            }
+        }
+        let output = USBProgress.clean(job.output())
+        log = header + output
+        return (exit, output)
+    }
+    // MARK: Disk image (SystemRescue)
+    /// USB drives an image can be written to; never the drive that holds the image itself.
+    func imageTargets(excluding image: URL) async throws -> [ImageTarget] {
+        func plist(_ arguments: [String]) async throws -> [String: Any] {
+            let result = try await Command().run("/usr/sbin/diskutil", arguments, timeout: 10)
+            guard result.status == 0, !result.timedOut,
+                  let value = try PropertyListSerialization.propertyList(from: Data(result.output.utf8), format: nil) as? [String: Any] else { throw failure(String(localized: "Laufwerkssuche fehlgeschlagen oder Zeitlimit erreicht.")) }
+            return value
+        }
+        let volumes = ImageTarget.volumes(list: try await plist(["list", "-plist", "external"]))
+        let physical = try await plist(["list", "-plist", "external", "physical"])
+        let holder = (try? image.resourceValues(forKeys: [.volumeURLKey]))?.volume?.path
+        var found: [ImageTarget] = []
+        for id in physical["WholeDisks"] as? [String] ?? [] {
+            guard let info = try? await plist(["info", "-plist", id]), let target = ImageTarget.validated(info, volumes: volumes[id] ?? []),
+                  !target.volumes.contains(where: { !$0.mount.isEmpty && $0.mount == holder }) else { continue }
+            found.append(target)
+        }
+        return found
+    }
+    /// Writes a checked image to a whole USB drive and compares the drive with it afterwards.
+    func writeImage(_ image: URL, name: String, bytes: Int64, sha256: String, to target: ImageTarget) async {
+        guard !busy, !loading, !scanning else { return }
+        busy = true; flashing = true; progress = nil; amount = nil; mbits = nil; total = 0
+        privacyPane = nil; completedPath = ""
+        activeTitle = String(localized: "\(name) auf USB schreiben"); log = ""; status = String(localized: "Abbild wird geprüft …")
+        let title = "\(name) → \(target.title) (\(String(format: "%.0f", Double(target.bytes) / 1e9)) GB)"
+        defer { busy = false; flashing = false }
+        do {
+            guard target.bytes >= bytes else { throw failure(String(localized: "Der USB-Stick ist zu klein für dieses Abbild.")) }
+            let job = TerminalJob(directory: FileManager.default.temporaryDirectory.appendingPathComponent("macOSStudio-Image-" + UUID().uuidString), name: "USB-Stick schreiben")
+            defer { if job.exitStatus() != nil || job.shellRunning() != true { job.remove() } }
+            // The job writes its own copy (a clone without extra space on APFS): what was checked is what gets
+            // written, and Terminal needs no access to the Downloads folder.
+            let copy = job.directory.appendingPathComponent("image.iso")
+            let prepared = FileManager.default.temporaryDirectory.appendingPathComponent("macOSStudio-Image-" + UUID().uuidString + ".iso")
+            defer { try? FileManager.default.removeItem(at: prepared) }
+            let actual = try await Task.detached(priority: .userInitiated) {
+                try FileManager.default.copyItem(at: image, to: prepared)
+                return try SystemRescue.sha256(of: prepared)
+            }.value
+            guard actual == sha256.lowercased() else {
+                throw failure(String(localized: "Das Abbild ist beschädigt oder unvollständig. Bitte löschen und neu laden. Der USB-Stick wurde nicht verändert."))
+            }
+            status = String(localized: "Ziel-Laufwerk erneut prüfen …")
+            guard try await imageTargets(excluding: image).contains(target) else { throw failure(String(localized: "Das Ziel-Laufwerk hat sich geändert. Bitte erneut auswählen.")) }
+            try job.write(rootCommand: ImageWriter.rootCommand(job: job, target: target, image: copy.path, bytes: bytes, sha256: sha256),
+                          headline: String(localized: "OS Studio – \(name) auf USB schreiben\nZiel: \(target.title) (\(target.identifier)) – wird gelöscht"))
+            try FileManager.default.moveItem(at: prepared, to: copy)
+            let header = String(localized: "Abbild: \(image.path)\nZiel: \(target.title) · \(target.identifier)\nDer Vorgang läuft im Terminal-Fenster; Schritte und Fortschritt erscheinen hier live.\n\n")
+            appendLog(header)
+            let (exit, output) = try await runInTerminal(job, header: header) { ImageWriter.parse($0, bytes: bytes) }
+            guard exit == 0 else {
+                let started = output.contains(ImageWriter.writeMarker)
+                switch exit {
+                case TerminalJob.cancelledExit:
+                    throw failure(started ? String(localized: "Schreiben abgebrochen. Der USB-Stick ist unvollständig und muss neu beschrieben oder formatiert werden.")
+                                          : String(localized: "USB-Erstellung abgebrochen. Der USB-Stick wurde nicht verändert."))
+                case TerminalJob.noWriteAccessExit:
+                    privacyPane = "Privacy_AllFiles"
+                    throw failure(Self.terminalAccessHint + String(localized: "\n\nDie Prüfung erfolgte vor dem Löschen – der USB-Stick wurde nicht verändert."))
+                case TerminalJob.targetChangedExit:
+                    throw failure(String(localized: "Das Ziel-Laufwerk hat sich vor dem Schreiben geändert. Bitte die USB-Laufwerke aktualisieren und erneut auswählen. Der USB-Stick wurde nicht verändert."))
+                case ImageWriter.busyExit:
+                    throw failure(String(localized: "Der USB-Stick wird noch von einem anderen Programm benutzt. Bitte offene Dateien schließen und erneut versuchen. Der USB-Stick wurde nicht verändert."))
+                case ImageWriter.mismatchExit:
+                    throw failure(String(localized: "Der USB-Stick stimmt nach dem Schreiben nicht mit dem Abbild überein. Er ist vermutlich defekt – bitte einen anderen Stick verwenden."))
+                default:
+                    if !started { throw failure(String(localized: "Die Administratorfreigabe im Terminal ist fehlgeschlagen. Der USB-Stick wurde nicht verändert.\n\n") + output) }
+                    throw failure(String(localized: "Schreiben fehlgeschlagen. Der USB-Stick ist unvollständig und muss neu beschrieben oder formatiert werden.\n\n") + output)
+                }
+            }
+            progress = 100; status = String(localized: "Geschrieben und geprüft · der USB-Stick kann abgezogen werden")
+            ActivityLog.shared.record(.usb, title, detail: status, success: true)
+        } catch {
+            progress = nil
+            status = String(localized: "USB-Erstellung nicht abgeschlossen"); self.error = error.localizedDescription
+            ActivityLog.shared.record(.usb, title, detail: ActivityLog.firstLine(error.localizedDescription), success: false)
         }
     }
     /// Bundles app/system info and the recent log into a text file for bug reports (#9).

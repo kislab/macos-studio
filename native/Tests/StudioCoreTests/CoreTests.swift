@@ -115,6 +115,67 @@ final class CoreTests {
         XCTAssertEqual(Disk.installerNeed(bytes: 18e9, alreadyLoaded: 18_000_000_000), 23_000_000_000)
         XCTAssertEqual(Disk.installerNeed(bytes: 0), 20_000_000_000)
     }
+    func testSystemRescue() throws {
+        let html = #"<a href="https://fastly-cdn.system-rescue.org/releases/9.06/systemrescue-9.06-amd64.iso"> <a href="https://fastly-cdn.system-rescue.org/releases/13.04/systemrescue-13.04-amd64.iso"> <a href="/releases/14.00/systemrescue-14.00-amd64.iso.sha256">"#
+        XCTAssertEqual(SystemRescue.newestVersion(html: html), "13.04")
+        XCTAssertNil(SystemRescue.newestVersion(html: "<html></html>"))
+        let hash = String(repeating: "ab", count: 32)
+        XCTAssertEqual(SystemRescue.checksum(text: hash + " *a.iso\n", fileName: "a.iso"), hash)
+        XCTAssertNil(SystemRescue.checksum(text: hash + " *b.iso", fileName: "a.iso"))
+        XCTAssertNil(SystemRescue.checksum(text: "1234 *a.iso", fileName: "a.iso"))
+        XCTAssertEqual(SystemRescue.fallback.url.absoluteString, "https://fastly-cdn.system-rescue.org/releases/13.04/systemrescue-13.04-amd64.iso")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("abc".utf8).write(to: file); defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(try SystemRescue.sha256(of: file), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+    func testImageWriter() async throws {
+        let list: [String: Any] = ["AllDisksAndPartitions": [
+            ["DeviceIdentifier": "disk4", "Partitions": [["DeviceIdentifier": "disk4s1", "VolumeName": "EFI", "VolumeUUID": "E"], ["DeviceIdentifier": "disk4s2"], ["DeviceIdentifier": "disk4s3", "VolumeName": "DATEN", "VolumeUUID": "U1", "MountPoint": "/Volumes/DATEN"]]],
+            ["DeviceIdentifier": "disk5", "APFSPhysicalStores": [["DeviceIdentifier": "disk4s2"]], "APFSVolumes": [["DeviceIdentifier": "disk5s1", "VolumeName": "Backup", "VolumeUUID": "U2", "MountPoint": "/Volumes/Backup"]]]]]
+        let volumes = try XCTUnwrap(ImageTarget.volumes(list: list)["disk4"])
+        XCTAssertEqual(volumes.map(\.name).sorted(), ["Backup", "DATEN"])
+        let info: [String: Any] = ["Internal": false, "WholeDisk": true, "BusProtocol": "USB", "VirtualOrPhysical": "Physical", "WritableMedia": true,
+                                   "DeviceIdentifier": "disk4", "Size": NSNumber(value: 8_000_000_000), "MediaName": "It's", "DeviceTreePath": "P"]
+        let target = try XCTUnwrap(ImageTarget.validated(info, volumes: volumes))
+        XCTAssertTrue(target.safetyCheck.contains("'U1'") && target.safetyCheck.contains("'U2'") && target.safetyCheck.contains("'It'\\''s'"))
+        for (key, value) in [("Internal", true), ("WholeDisk", false), ("BusProtocol", "SATA"), ("VirtualOrPhysical", "Virtual"), ("WritableMedia", false), ("DeviceIdentifier", "disk4s1")] as [(String, Any)] {
+            var wrong = info; wrong[key] = value
+            XCTAssertNil(ImageTarget.validated(wrong, volumes: []))
+        }
+        XCTAssertNil(ImageTarget.validated(info, volumes: [.init(identifier: "disk5s5", name: "Data", mount: "/System/Volumes/Data", uuid: "U")]))
+        XCTAssertNil(ImageWriter.parse("Password:", bytes: 100))
+        let start = USBProgress.checkMarker + "\r\n" + ImageWriter.writeMarker + "\r\n"
+        XCTAssertEqual(ImageWriter.parse(start + "  50 bytes (50 B) transferred 1.0s, 5 MB/s\r", bytes: 100)?.percent, 30)
+        XCTAssertEqual(ImageWriter.parse(start + "100 bytes transferred\n" + ImageWriter.verifyMarker + "\n 50 bytes (", bytes: 100)?.percent, 80)
+        XCTAssertEqual(ImageWriter.parse(start + ImageWriter.doneMarker, bytes: 100)?.percent, 100)
+
+        // The real command against a small attached disk image (no USB drive, no root needed).
+        let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("studio-image-" + UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true); defer { try? fm.removeItem(at: root) }
+        let iso = root.appendingPathComponent("it's.iso"), dmg = root.appendingPathComponent("disk.dmg")
+        try Data((0..<(5 << 20) + 2048).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }).write(to: iso)
+        let hash = try SystemRescue.sha256(of: iso)
+        _ = try await Command().run("/usr/bin/hdiutil", ["create", "-size", "12m", "-layout", "NONE", dmg.path], timeout: 60)
+        func run(_ name: String, sha256: String, safety: String = "true", cancel: Bool = false) async throws -> CommandResult {
+            let attached = try await Command().run("/usr/bin/hdiutil", ["attach", "-nomount", dmg.path], timeout: 60)
+            let id = attached.output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("/dev/disk") }.map { String($0.dropFirst(5)) } ?? ""
+            XCTAssertTrue(id.range(of: #"^disk\d+$"#, options: .regularExpression) != nil)
+            let job = TerminalJob(directory: root.appendingPathComponent(name))
+            try fm.createDirectory(at: job.directory, withIntermediateDirectories: true)
+            if cancel { job.requestCancel() }
+            let drive = ImageTarget(identifier: id, media: "", bytes: 12 << 20, port: "", volumes: [])
+            let command = ImageWriter.rootCommand(job: job, target: drive, image: iso.path, bytes: (5 << 20) + 2048, sha256: sha256, safety: safety)
+            let result = try await Command().run("/bin/bash", ["-c", command], timeout: 60)
+            if result.status != 0 { _ = try? await Command().run("/usr/bin/hdiutil", ["detach", id], timeout: 30) }
+            return result
+        }
+        XCTAssertEqual(try await run("changed", sha256: hash, safety: "false").status, TerminalJob.targetChangedExit)
+        XCTAssertEqual(try await run("cancel", sha256: hash, cancel: true).status, TerminalJob.cancelledExit)
+        let good = try await run("good", sha256: hash)
+        XCTAssertEqual(good.status, 0)
+        XCTAssertTrue(good.output.contains(ImageWriter.doneMarker))
+        XCTAssertEqual(try await run("bad", sha256: String(repeating: "0", count: 64)).status, ImageWriter.mismatchExit)
+    }
     func testVDM() {
         XCTAssertEqual(VDM.fourCC("VDMs"), 0x56444D73)
         XCTAssertEqual(VDM.fourCC("DBMa"), 0x44424D61)
@@ -916,6 +977,8 @@ final class LockedFlag: @unchecked Sendable {
         tests.testDFUGuide()
         tests.testDeviceModeMatch()
         tests.testVDM()
+        try tests.testSystemRescue()
+        try await tests.testImageWriter()
         tests.testFileVerify()
         try tests.testIPSWFlash()
         tests.testVersionValidation()
@@ -1208,7 +1271,7 @@ final class LockedFlag: @unchecked Sendable {
         XCTAssertThrows { _ = try Workshop.Client.auth(Data(#"{"token":"T","record":{}}"#.utf8)) }
         XCTAssertEqual(try JSONDecoder().decode(Workshop.Note.self, from: Data(#"{"id":"n2","location":"u1"}"#.utf8)).locationId, "u1")
         XCTAssertEqual(Workshop.Client(server: URL(string: "http://h:1")!).url("/api/x", query: [.init(name: "sort", value: "-a,b")]).absoluteString, "http://h:1/api/x?sort=-a,b")
-        print("33 Swift test groups passed: login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
+        print("35 Swift test groups passed: SystemRescue, image writer, login token store, local installers/trash, catalog, Apple catalog/gzip, integrity data/legacy installer, device discovery, serial lookup, firmware list, device photos, DFU guide, DFU/recovery matching, VDM, file verify, IPSW flasher, versions, host macOS, build targets/groups, MacTweaks tools/scripts, Chrome extension, metrics, disk protection, quoting, terminal job, USB progress, USB root command, output, timeout, cancellation, signing status, history/retry, Mac health/activation lock, firmware and installer sharing, workshop database")
     }
 }
 

@@ -1,3 +1,9 @@
+Version 1.27.0
+
+• SystemRescue als Alternative: Unter „Installer laden“ gibt es jetzt auch das Linux-Rettungssystem SystemRescue, zum Beispiel um Daten zu sichern oder Festplatten zu prüfen. OS Studio lädt die neueste Version von system-rescue.org und vergleicht die Prüfsumme. Es startet auf Intel-Macs und PCs, nicht auf Macs mit Apple-Chip.
+
+• Direkt auf USB schreiben: Nach dem Laden schreibt „Auf USB schreiben …“ SystemRescue auf einen Stick. Vorher siehst du, welcher Stick gelöscht wird. Zum Schluss wird der ganze Stick mit der Datei verglichen und ausgeworfen. Interne Laufwerke sind ausgeschlossen.
+
 Version 1.26.0
 
 • Neuer Geräte-Tab: Links stehen alle angeschlossenen iPhones und iPads, rechts das ausgewählte mit Akku, Speicher, „Wo ist?“, Reparieren und Flashen. Läuft gerade etwas, zeigt auch die Liste den Fortschritt.
