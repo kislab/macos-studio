@@ -183,7 +183,7 @@ private struct RescueWriteSheet: View {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Alles auf „\(target.title)“ (\(Self.size(target.bytes))) wird gelöscht.").font(.headline)
-                        Text(tooSmall ? "Der USB-Stick ist zu klein für dieses Abbild." : "Das lässt sich nicht rückgängig machen. Interne Laufwerke sind ausgeschlossen.").font(.callout)
+                        Text(tooSmall ? "Der USB-Stick ist zu klein für dieses Abbild." : "Das lässt sich nicht rückgängig machen. Interne Laufwerke sind ausgeschlossen.").font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
                 } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                     .foregroundStyle(tooSmall ? .red : .orange)
