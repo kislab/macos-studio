@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.25.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.25.1 — Speicherprüfung korrigiert</h3>
-<ul><li><b>macOS-Installer laden trotz „Nicht genügend freier Speicher“:</b> Die Prüfung zählt jetzt auch den Platz mit, den macOS bei Bedarf selbst freimacht, so wie der Finder. Das gilt auch für IPSW-Downloads und Installer aus dem Netzwerk.</li><li><b>Klare Zahlen:</b> Reicht der Platz wirklich nicht, nennt die Meldung den benötigten und den freien Speicher.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 109.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.25.1 — Storage check fixed</h3>
-<ul><li><b>Downloading macOS installers despite “Not enough free space”:</b> The check now also counts space macOS frees by itself when needed, as Finder does. This also applies to IPSW downloads and installers from the network.</li><li><b>Clear numbers:</b> If there really is too little space, the message states the required and the free space.</li></ul>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 109.</p>]]></description>
-      <sparkle:version>109</sparkle:version>
-      <sparkle:shortVersionString>1.25.1</sparkle:shortVersionString>
+      <title>OS Studio 1.26.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.26.0 — Neuer Geräte-Tab</h3>
+<ul><li><b>Neuer Geräte-Tab:</b> Links alle angeschlossenen Geräte, rechts das ausgewählte mit allen Werten, Reparieren und Flashen.</li><li><b>Modus wechseln beim Reparieren:</b> Ein Knopf startet das Gerät nach Rückfrage im Wiederherstellungsmodus neu. Dabei wird nichts gelöscht.</li><li><b>Neuer Ladebalken:</b> Kräftiger und mit großer Prozentzahl. Nach dem Flashen grün, bei einem Fehler rot.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 110.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.26.0 — New device page</h3>
+<ul><li><b>New device page:</b> All connected devices on the left, the selected one with its details, repair and flashing on the right.</li><li><b>Change mode when repairing:</b> One button restarts the device in recovery mode after asking. Nothing is erased.</li><li><b>New progress bar:</b> Bolder and with a large percentage. Green after flashing, red if it fails.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 110.</p>]]></description>
+      <sparkle:version>110</sparkle:version>
+      <sparkle:shortVersionString>1.26.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.25.1/OS-Studio-1.25.1-Universal.zip" sparkle:edSignature="r4L0r/YlacmvtxIA6eut+nyb6mlGUb66F61yw0ki4fJdxrbge+r7EYToCdHfGlNwlZvy7oC/FW5FtGEABydEAw==" length="9798449" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.26.0/OS-Studio-1.26.0-Universal.zip" sparkle:edSignature="dgQB3j8duwxl0KBzUAMah7WiE+BUcAx3gkB8G/woAuiTe6QcRASaNczYavrO081iQN0F7WihHDuC3kDmoE0rBQ==" length="9871814" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: gdqX8y4X1HlMyCNxfrCftdJDvQryhMfINp4bSNZDuWG7uU/+PWKav8RPo8r86fvEJ8xFcd+X/6jdgaxqWOz1DQ==
-length: 2305
+edSignature: rm98FSiP/rS3vZVsed3Y8emVqCtczH5PFXzcenjAMzobY3JkFOGwP7u4TX3Vxs042VTTAz5IDPjQ2RHjDs2oAA==
+length: 2342
 -->
