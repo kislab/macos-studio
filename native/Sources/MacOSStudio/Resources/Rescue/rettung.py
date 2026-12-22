@@ -74,6 +74,7 @@ class App(Gtk.Window):
         bar = row(12); bar.get_style_context().add_class("bar")
         bar.pack_start(label("OS Studio Rettung", "brand"), False, False, 0)
         bar.pack_end(button("Ausschalten", self.power_off), False, False, 0)
+        bar.pack_end(button("Neu starten", lambda *_: self.power_off(restart=True)), False, False, 0)
         bar.pack_end(button("WLAN …", self.wifi), False, False, 0)
         self.link = label("", "badge", "unknown"); self.link.set_valign(Gtk.Align.CENTER)
         bar.pack_end(self.link, False, False, 8)
@@ -283,9 +284,10 @@ class App(Gtk.Window):
     def next(self): self.job = None; self.title_text = ""; self.find_disks()
 
     # bar
-    def power_off(self):
+    def power_off(self, *_, restart=False):
+        verb = "neu starten" if restart else "ausschalten"
         running = self.job is not None and self.job.active
-        if not self.ask("Es läuft noch eine Rettung. Anhalten und ausschalten?" if running else "Rechner ausschalten?", "Ausschalten"): return
+        if not self.ask(f"Es läuft noch eine Rettung. Anhalten und {verb}?" if running else f"Rechner {verb}?", verb[0].upper() + verb[1:]): return
         job = self.job
         def end():
             if running:
@@ -294,8 +296,8 @@ class App(Gtk.Window):
             if job: job.target.unmount()
             deadline = time.monotonic() + 8
             while self.reporter and self.reporter.pending and time.monotonic() < deadline: time.sleep(0.3)
-            core.run("sync", timeout=120); core.run("systemctl", "poweroff", "--force")     # everything is saved and unmounted, do not wait for the desktop
-        self.waiting("Wird ausgeschaltet …"); self.work(end, lambda *_: None)
+            core.run("sync", timeout=120); core.run("systemctl", "reboot" if restart else "poweroff", "--force")     # everything is saved and unmounted, do not wait for the desktop
+        self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …"); self.work(end, lambda *_: None)
     def wifi(self):
         d = Gtk.Dialog(title="WLAN", transient_for=self, modal=True); d.add_button("Schließen", Gtk.ResponseType.CLOSE); d.set_default_size(520, 440)
         box = d.get_content_area(); box.set_spacing(12); box.set_border_width(18)
