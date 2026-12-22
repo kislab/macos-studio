@@ -357,7 +357,11 @@ struct FirmwareView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PageHeader(title: title, subtitle: subtitle)
+            HStack(alignment: .top) {
+                PageHeader(title: title, subtitle: subtitle)
+                Spacer(minLength: 12)
+                if store.section == .device { DeviceHeaderButtons(store: flasher) }
+            }
             switch store.section {
             case .download: downloadList
             case .device: DeviceView(store: flasher, firmware: store, studio: studio, photos: photos)
@@ -453,7 +457,7 @@ struct FirmwareView: View {
             Text(item.deviceNames.count > 1 ? "\(item.platform) \(item.version) · +\(item.deviceNames.count - 1) " + String(localized: "weitere") : "\(item.platform) \(item.version) · \(item.build)")
                 .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             if isActive {
-                if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
+                StudioBar(value: store.progress.map { $0 / 100 })
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
@@ -494,7 +498,7 @@ struct FirmwareView: View {
                         Spacer()
                         if let value = store.progress { Text("\(Int(value)) %").font(.callout).monospacedDigit().foregroundStyle(.secondary) }
                     }
-                    if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
+                    StudioBar(value: store.progress.map { $0 / 100 })
                     Text(store.expected > 0 ? String(format: "%.2f von %.2f GB", store.written / 1e9, store.expected / 1e9) + (store.mbits.map { String(format: " · %.0f Mbit/s", $0) } ?? "") : store.phase)
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     HStack {

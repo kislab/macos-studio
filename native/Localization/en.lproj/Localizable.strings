@@ -290,7 +290,6 @@
 "Prüfsumme stimmt mit Apples Angabe überein" = "Checksum matches Apple’s value";
 "Apple veröffentlicht für diese Datei keine Prüfsumme – nicht geprüft" = "Apple publishes no checksum for this file – not checked";
 "Protokoll anzeigen" = "Show Log";
-"%lld %% gesamt" = "%lld %% overall";
 "Unbekanntes Gerät" = "Unknown device";
 "nicht kompatibel" = "not compatible";
 "Keine Details von cfgutil." = "No details from cfgutil.";
@@ -645,7 +644,6 @@
 "Update" = "Update";
 "Updates kommen automatisch, sobald eine neue Version erscheint." = "Updates arrive automatically as soon as a new version is out.";
 "Vorgang" = "Task";
-"Wiederh." = "Recovery";
 "iPhone oder iPad" = "iPhone or iPad";
 "iPhone oder iPad flashen" = "Flash iPhone or iPad";
 "macOS laden" = "Download macOS";
@@ -654,9 +652,7 @@
 "Erstellen" = "Create";
 "Katalog" = "Catalog";
 "Lade Katalog …" = "Loading catalog …";
-"Daten bleiben erhalten" = "Data is kept";
 "Reparieren – Daten bleiben erhalten" = "Repair – data is kept";
-"Wie „Revive“ im Apple Configurator: Das System wird neu installiert, Fotos, Apps und Daten bleiben auf dem Gerät. Immer zuerst versuchen – Flashen löscht dagegen alles." = "Like “Revive” in Apple Configurator: the system is reinstalled, photos, apps and data stay on the device. Always try this first – flashing erases everything.";
 
 
 /* 1.10.0 */
@@ -684,7 +680,6 @@
 "Flashen löscht das Gerät vollständig. Daten behalten? Zuerst unter Gerät › Reparieren. Apple muss die gewählte Version noch signieren." = "Flashing erases the device completely. Want to keep data? Use Device › Repair first. Apple must still sign the chosen version.";
 "Frei" = "Free";
 "Für USB" = "For USB";
-"Geht im Wiederherstellungsmodus – unten „Aktivieren“ oder unter DFU & Wiederherstellung." = "Works in recovery mode – “Activate” below or under DFU & Recovery.";
 "Geladen" = "Downloaded";
 "Geladen und bereit" = "Downloaded and ready";
 "Gerät, Modell oder Version …" = "Device, model or version …";
@@ -743,7 +738,6 @@
 "Aus" = "Off";
 "Gerät entsperren und auf „Vertrauen“ tippen – dann erscheinen hier Akku, Speicher, Seriennummer und „Wo ist?“." = "Unlock the device and tap “Trust” – battery, storage, serial number and Find My then appear here.";
 "Geräte" = "Devices";
-"Geräte-Infos" = "Device info";
 "Kein Gerät angeschlossen" = "No device connected";
 "Keine Aktivierungssperre nach dem Flashen." = "No Activation Lock after flashing.";
 "Nach dem Flashen fragt das Gerät nach der Apple-ID des Besitzers (Aktivierungssperre)." = "After flashing, the device asks for the owner's Apple Account (Activation Lock).";
@@ -756,7 +750,6 @@
 "Stand %@" = "As of %@";
 "Symbol in der Menüleiste anzeigen" = "Show icon in the menu bar";
 "Vorgänge" = "Tasks";
-"Werte neu vom Gerät lesen" = "Read values from the device again";
 "Zeigt bei jeder Firmware, ob Apple sie noch signiert. Die Angabe kommt von ipsw.me; dabei wird nur die iOS-Versionsnummer abgefragt." = "Shows for each firmware whether Apple still signs it. The information comes from ipsw.me; only the iOS version number is sent.";
 "Zeigt laufende Vorgänge mit Fortschritt und angeschlossene Geräte – auch im DFU- oder Wiederherstellungsmodus. Mit Symbol läuft OS Studio nach dem Schließen des Fensters in der Menüleiste weiter." = "Shows running tasks with progress and connected devices – also in DFU or recovery mode. With the icon on, OS Studio keeps running in the menu bar after the window is closed.";
 "lädt" = "charging";
@@ -1059,3 +1052,17 @@
 "zuletzt gemeldet %@" = "last reported %@";
 "Leihgeräte und Team-Notizen deines Standorts – auf allen Macs dort gleich." = "Loaners and team notes of your location – the same on every Mac there.";
 "Jeder Standort hat ein eigenes Konto und sieht nur seine eigenen Leihgeräte und Notizen. Melde dich einmal pro Mac mit dem Benutzer deines Standorts an – das Passwort wird nicht gespeichert, nur die Anmeldung im Schlüsselbund." = "Each location has its own account and only sees its own loaners and notes. Sign in once per Mac with your location's user – the password isn't stored, only the sign-in in the keychain.";
+"%@ frei" = "%@ free";
+"%lld angeschlossen" = "%lld connected";
+"Bereit zum Reparieren" = "Ready to repair";
+"Bitte entsperren" = "Please unlock";
+"Daten bleiben" = "keeps data";
+"Geht erst im Wiederherstellungsmodus." = "Only works in recovery mode.";
+"Geräte neu suchen und Werte neu lesen" = "Search for devices again and reread their values";
+"Hängt fest – neu flashen" = "Stuck – flash again";
+"Modus wechseln …" = "Change mode …";
+"Neu suchen" = "Search again";
+"Startet das Gerät nach Rückfrage im Wiederherstellungsmodus neu. Es wird nichts gelöscht." = "Restarts the device in recovery mode after asking. Nothing is erased.";
+"System neu installieren. Immer zuerst versuchen – Flashen löscht dagegen alles." = "Reinstalls the system. Always try this first – flashing erases everything.";
+"Weiteres Gerät einfach anstecken" = "Just plug in another device";
+"Wird bearbeitet …" = "In progress …";

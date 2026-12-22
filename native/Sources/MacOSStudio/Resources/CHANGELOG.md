@@ -1,3 +1,11 @@
+Version 1.26.0
+
+• Neuer Geräte-Tab: Links stehen alle angeschlossenen iPhones und iPads, rechts das ausgewählte mit Akku, Speicher, „Wo ist?“, Reparieren und Flashen. Läuft gerade etwas, zeigt auch die Liste den Fortschritt.
+
+• „Modus wechseln …“ direkt beim Reparieren: Läuft das Gerät normal, startet der Knopf es nach Rückfrage im Wiederherstellungsmodus neu. Dabei wird nichts gelöscht. Die Leiste Normal / Wiederherstellung / DFU ist entfallen, die Hinweise stehen jetzt unter „Gut zu wissen“. „Wiederherstellungsmodus per Anstecken“ findest du unter „DFU & Wiederherstellung“.
+
+• Neuer Ladebalken: kräftiger, mit großer Prozentzahl, beim Laden, Übertragen und Flashen. Nach dem Flashen wird er grün, bei einem Fehler rot.
+
 Version 1.25.1
 
 • „Nicht genügend freier Speicher“ trotz freiem Platz: Vor dem Laden eines macOS-Installers zählt OS Studio jetzt auch den Platz mit, den macOS bei Bedarf selbst freimacht, so wie der Finder und die Speicheranzeige in der App. Bisher konnte der Download gesperrt sein, obwohl genug frei war. Dasselbe gilt für IPSW-Downloads und Installer aus dem Netzwerk.

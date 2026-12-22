@@ -392,12 +392,9 @@ struct StudioView: View {
         if !workshop.overdueLoaners.isEmpty { return ("\(workshop.overdueLoaners.count)", .red) }
         return nil
     }
-    /// Mode of a plugged-in iPhone/iPad, shown next to "Gerät".
+    /// Green dot on "Gerät" while an iPhone/iPad is plugged in, in any mode.
     private var deviceBadge: (String, Color)? {
-        if monitor.usbDevices.contains(where: { $0.mode == .dfu }) { return ("DFU", .purple) }
-        if monitor.usbDevices.contains(where: { $0.mode == .recovery }) { return (String(localized: "Wiederh."), .orange) }
-        if !monitor.devices.isEmpty { return ("●", .green) }
-        return nil
+        monitor.devices.isEmpty && monitor.usbDevices.isEmpty ? nil : ("●", .green)
     }
     private func heading(_ title: String, _ subtitle: String) -> some View {
         PageHeader(title: title, subtitle: subtitle)
@@ -659,7 +656,7 @@ struct StudioView: View {
                 Text(String(format: "%.1f GB", Double(entry.size) / 1e9)).font(.callout).foregroundStyle(.secondary)
                 Label(String(localized: "auf „\(peer.name)“"), systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 if let transfer {
-                    ProgressView(value: Double(transfer.received), total: Double(max(transfer.total, 1)))
+                    StudioBar(value: Double(transfer.received) / Double(max(transfer.total, 1)))
                     HStack {
                         Text(verbatim: transfer.phase).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 4)
@@ -704,7 +701,7 @@ struct StudioView: View {
                             Spacer(minLength: 4)
                             Text(verbatim: "\(Int(upload.percent)) %").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        ProgressView(value: upload.percent, total: 100).tint(.teal)
+                        StudioBar(value: upload.percent / 100, color: .teal, height: 8)
                     }
                 } else if share.enabled && share.offered.contains(item.path) {
                     Label("Im Netzwerk geteilt", systemImage: "antenna.radiowaves.left.and.right").font(.caption).foregroundStyle(.teal)
@@ -932,10 +929,9 @@ struct StudioView: View {
                     Button("Abbrechen", role: .destructive) { ui.confirmCancelUSB = true }
                         .disabled(model.cancelRequestedAt != nil)
                 }
-                if let pct = model.progress { Text(String(format: "%.1f %%", pct)).monospacedDigit().foregroundStyle(.blue) }
+                PercentText(value: model.progress, color: model.progress == 100 && !model.busy ? .green : .accentColor)
             }
-            if let pct = model.progress { ProgressView(value: pct, total: 100) }
-            else if model.busy { ProgressView().progressViewStyle(.linear) }
+            if model.progress != nil || model.busy { StudioBar(value: model.progress.map { $0 / 100 }, color: model.progress == 100 && !model.busy ? .green : .accentColor) }
             HStack {
                 Text(model.status).font(.subheadline)
                 Spacer()

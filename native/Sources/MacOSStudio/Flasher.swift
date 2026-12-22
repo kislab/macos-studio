@@ -520,6 +520,7 @@ struct FlashProgressCard: View {
                 Text(title).font(.headline)
                 Spacer()
                 if store.running {
+                    PercentText(value: store.progress)
                     Button("Abbrechen", role: .cancel) { store.confirmCancel = true }
                 } else {
                     if store.result == false, let log = store.lastLogFile {
@@ -528,15 +529,14 @@ struct FlashProgressCard: View {
                     Button("Schließen") { store.result = nil; store.phase = ""; store.progress = nil }
                 }
             }
-            if store.running {
-                if let value = store.progress { ProgressView(value: value, total: 100) } else { ProgressView().progressViewStyle(.linear) }
-            }
+            if store.running { StudioBar(value: store.progress.map { $0 / 100 }) }
+            else if store.result == true { StudioBar(value: 1, color: .green) }
+            else if store.result == false, let value = store.progress { StudioBar(value: value / 100, color: .red) }
             HStack {
                 if store.result == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                 if store.result == false { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }
                 Text(store.phase).lineLimit(2)
                 Spacer()
-                if let value = store.progress, store.running { Text(String(localized: "\(Int(value.rounded())) % gesamt")).monospacedDigit() }
             }.font(.caption).foregroundStyle(.secondary)
             if store.running, !store.stepInfo.isEmpty {
                 Text(store.stepInfo).font(.caption2).foregroundStyle(.secondary).monospacedDigit()

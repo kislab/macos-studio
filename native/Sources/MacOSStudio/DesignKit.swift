@@ -166,3 +166,58 @@ struct StorageBar: View {
         HStack(spacing: 5) { Circle().fill(color).frame(width: 8, height: 8); Text(text) }
     }
 }
+
+/// Progress bar of the app: a thick rounded track with a coloured gradient fill. Without a value a
+/// segment runs from left to right until the amount is known.
+struct StudioBar: View {
+    /// 0…1, or nil while the amount is unknown.
+    let value: Double?
+    var color: Color = .accentColor
+    var height: CGFloat = 12
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.10))
+                if let value {
+                    let part = min(max(value, 0), 1)
+                    if part > 0 {
+                        fill.frame(width: max(height, geo.size.width * part))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: part)
+                    }
+                } else if reduceMotion {
+                    fill.opacity(0.35)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                        let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+                        let width = geo.size.width * 0.3
+                        fill.frame(width: width).offset(x: -width + (geo.size.width + width) * phase)
+                    }
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: height)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Fortschritt"))
+        .accessibilityValue(Text(verbatim: value.map { "\(Int(($0 * 100).rounded())) %" } ?? ""))
+    }
+    private var fill: some View {
+        Capsule().fill(color)
+            .overlay(Capsule().fill(LinearGradient(colors: [.black.opacity(0.12), .white.opacity(0.28)], startPoint: .leading, endPoint: .trailing)))
+    }
+}
+
+/// Large percentage next to the title of a running job.
+struct PercentText: View {
+    /// 0…100
+    let value: Double?
+    var color: Color = .accentColor
+    var body: some View {
+        if let value {
+            Text(verbatim: "\(Int(min(max(value, 0), 100).rounded())) %")
+                .font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color)
+        }
+    }
+}
