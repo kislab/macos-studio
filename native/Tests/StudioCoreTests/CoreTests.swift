@@ -208,6 +208,11 @@ final class CoreTests {
         XCTAssertNil(r.location(volumes: [volume]))
         try fm.createDirectory(at: volume.appendingPathComponent(r.folder), withIntermediateDirectories: true)
         XCTAssertTrue(r.location(volumes: [volume]) != nil)
+        XCTAssertTrue(r.hasGaps)
+        r.badBytes = 0
+        XCTAssertFalse(r.hasGaps)
+        r.message = "Dateien kopiert, aber: 1 Datei ließ sich nicht kopieren"
+        XCTAssertTrue(r.hasGaps)
         r.folder = "../v"
         XCTAssertNil(r.location(volumes: [volume]))
     }

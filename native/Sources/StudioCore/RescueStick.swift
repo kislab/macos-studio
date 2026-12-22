@@ -97,6 +97,8 @@ public extension Workshop {
             diskBytes = number(.diskBytes); rescuedBytes = number(.rescuedBytes); badBytes = number(.badBytes); progress = min(1, max(0, number(.progress)))
             created = Workshop.date(text(.created)); updated = Workshop.date(text(.updated))
         }
+        /// Finished, but something could not be read or copied (file mode only says so in its message).
+        public var hasGaps: Bool { badBytes > 0 || message.hasPrefix("Dateien kopiert, aber") }
         /// Running, but the stick has not reported for a while: switched off, or no internet.
         public func isSilent(now: Date = Date()) -> Bool { state == "running" && now.timeIntervalSince(updated ?? now) > 300 }
         public func matches(_ query: String) -> Bool {

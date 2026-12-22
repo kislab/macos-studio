@@ -50,7 +50,7 @@ struct RescueList: View {
     private func row(_ r: Workshop.Rescue) -> some View {
         let silent = r.isSilent()
         let (text, color): (String, Color) = switch r.state {
-        case "done": r.badBytes > 0 ? (String(localized: "Fertig, mit Lücken"), .orange) : (String(localized: "Fertig"), .green)
+        case "done": r.hasGaps ? (String(localized: "Fertig, mit Lücken"), .orange) : (String(localized: "Fertig"), .green)
         case "paused": (String(localized: "Angehalten"), .orange)
         case "failed": (String(localized: "Fehlgeschlagen"), .red)
         default: silent ? (String(localized: "Keine Verbindung"), .orange) : (String(localized: "Läuft"), .blue)
@@ -70,7 +70,7 @@ struct RescueList: View {
                 Spacer()
                 if r.state == "running", !silent { PercentText(value: r.progress * 100) }
                 else if let date = r.updated { Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
-                if r.state != "running" {
+                if r.state != "running", r.rescuedBytes > 0 {
                     Button(opening == r.id ? "Wird geöffnet …" : "Daten öffnen") { open(r) }.disabled(!opening.isEmpty)
                         .help("Die Festplatte mit den geretteten Daten muss an diesem Mac angeschlossen sein")
                 }
@@ -82,7 +82,7 @@ struct RescueList: View {
             VStack(alignment: .leading, spacing: 2) {
                 if silent { Text("Der Rettungs-Rechner hat sich seit einer Weile nicht gemeldet. Er ist aus oder ohne Internet.").font(.callout) }
                 else if !r.message.isEmpty { Text(verbatim: r.message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-                Text(verbatim: [String(localized: "\(Self.size(r.rescuedBytes)) gerettet"), r.badBytes > 0 ? String(localized: "\(Self.size(r.badBytes)) nicht lesbar") : "",
+                Text(verbatim: [r.rescuedBytes > 0 ? String(localized: "\(Self.size(r.rescuedBytes)) gerettet") : "", r.badBytes > 0 ? String(localized: "\(Self.size(r.badBytes)) nicht lesbar") : "",
                                 r.target.isEmpty ? "" : String(localized: "auf „\(r.target)“")].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(.leading, 42)
