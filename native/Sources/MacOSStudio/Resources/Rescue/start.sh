@@ -2,7 +2,7 @@
 # The whole graphical session: a window manager without desktop or panel, and the rescue program.
 cd /root/osstudio
 exec >> /var/log/osstudio-rettung.log 2>&1
-xsetroot -solid '#1c1c1e' -cursor_name left_ptr
+xsetroot -solid '#323232' -cursor_name left_ptr
 xset s off -dpms
 xfwm4 --compositor=off --sm-client-disable &
 # A crash must not leave the technician with an empty screen; only after several the normal desktop appears.

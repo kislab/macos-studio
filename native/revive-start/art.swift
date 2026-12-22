@@ -26,7 +26,7 @@ func text(_ size: CGFloat) -> CTLine {
     return CTLineCreateWithAttributedString(NSAttributedString(string: "OSStudio Revive", attributes: [.font: CTFontCreateWithFontDescriptor(d, size, nil), .foregroundColor: NSColor.white, .kern: -0.4 * size / 26]))
 }
 for k in [1, 2] {
-    let c = context(168 * k, 168 * k); c.translateBy(x: 0, y: CGFloat(168 * k)); c.scaleBy(x: CGFloat(k), y: -CGFloat(k)); logo(c, pulse: false)
+    let c = context(112 * k, 112 * k); c.translateBy(x: 0, y: CGFloat(112 * k)); c.scaleBy(x: CGFloat(k) * 112 / 168, y: -CGFloat(k) * 112 / 168); logo(c, pulse: false)
     try! Data(bytes(c)).write(to: URL(fileURLWithPath: "\(out)/logo\(k).raw"))
     let t = context(260 * k, 40 * k), line = text(26 * CGFloat(k)); let w = CTLineGetTypographicBounds(line, nil, nil, nil)
     t.textPosition = CGPoint(x: (Double(260 * k) - w) / 2, y: Double(11 * k)); CTLineDraw(line, t)

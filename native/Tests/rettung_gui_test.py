@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Opens every page of the rescue program with a stand-in for GTK, so mistakes in rarely used paths show up without a rescue PC."""
+import os, sys, types, tempfile
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Sources/MacOSStudio/Resources/Rescue"))
+
+class W:
+    """A widget that accepts everything, keeps its text, children and click handlers."""
+    all = []
+    def __init__(self, *a, **k): self.text = k.get("label") or ""; self.kids = []; self.parent = None; self.click = None; self.on = True; self.classes = set(); W.all.append(self)
+    def get_style_context(self): return self
+    def add_class(self, c): assert isinstance(c, str); self.classes.add(c)
+    def remove_class(self, c): self.classes.discard(c)
+    def set_text(self, t): assert isinstance(t, str), t; self.text = t
+    def get_text(self): return self.text
+    def _add(self, w, *a): assert isinstance(w, W) and w.parent is None, "packed twice"; w.parent = self; self.kids.append(w)
+    add = pack_start = pack_end = attach = add_overlay = set_center_widget = _add
+    def remove(self, w): w.parent = None; self.kids.remove(w)
+    def destroy(self):
+        if self.parent: self.parent.remove(self)
+    def get_parent(self): return self.parent
+    def get_child(self): return self.kids[0] if self.kids else None
+    def get_children(self): return list(self.kids)
+    def connect(self, name, f, *a): self.click = f if name == "clicked" else self.click
+    def set_sensitive(self, on): self.on = on
+    def get_sensitive(self): return self.on
+    def get_allocated_width(self): return W.width
+    def get_width(self): return W.width
+    def set_property(self, *a): pass
+    def new_from_icon_name(self, *a): return W()
+    def __getattr__(self, name):
+        if name.startswith("__"): raise AttributeError(name)
+        return lambda *a, **k: W()
+W.width = 1280
+class Dialog(W):
+    answers = []; seen = []
+    def __init__(self, *a, **k): super().__init__(); self.box = W()
+    def get_content_area(self): return self.box
+    def run(self): Dialog.seen.append(self); return Dialog.answers.pop(0) if Dialog.answers else 1
+class Space:
+    def __init__(self, **k): self.__dict__.update(k)
+    def __getattr__(self, name): return E()
+class E:
+    def __getattr__(self, name): return name
+class Image(W):
+    @staticmethod
+    def new_from_icon_name(*a): return Image()
+    @staticmethod
+    def new_from_pixbuf(*a): return Image()
+later = []
+def factory(cls=W): return cls
+class Screen(W):
+    get_default = staticmethod(lambda: W())
+class Style(W): add_provider_for_screen = staticmethod(lambda *a: None)
+class Css(W):
+    def load_from_data(self, b): text = b.decode(); assert text.count("{") == text.count("}"); Css.last = text
+class Pixbuf(W): new_from_file_at_scale = staticmethod(lambda *a: W())
+class Loader(W):
+    def write(self, b): import xml.dom.minidom; xml.dom.minidom.parseString(b)
+Gtk = Space(Widget=W, Window=W, Label=W, Box=W, Button=W, Grid=W, FlowBox=W, Entry=W, CheckButton=W, Overlay=W, Popover=W, Spinner=W, ScrolledWindow=W, SizeGroup=W, Image=Image, Dialog=Dialog, CssProvider=Css, StyleContext=Style, Settings=Screen, STYLE_PROVIDER_PRIORITY_APPLICATION=1)
+GLib = Space(idle_add=lambda f, *a: later.append(lambda: f(*a)), timeout_add=lambda ms, f: later.append(f), Error=type("Error", (Exception,), {}))
+gi = types.ModuleType("gi"); gi.require_version = lambda *a: None; rep = types.ModuleType("gi.repository")
+for n, v in dict(Gtk=Gtk, GLib=GLib, Gdk=Space(Screen=Screen), GdkPixbuf=Space(Pixbuf=Pixbuf, PixbufLoader=Loader), Pango=Space()).items(): setattr(rep, n, v)
+sys.modules.update({"gi": gi, "gi.repository": rep})
+import rettung as r, rettung_core as core
+
+def disk(path, name, usb, parts): return core.Disk({"path": path, "name": path[5:], "model": name, "size": 10**12, "tran": "usb" if usb else "sata", "type": "disk", "serial": path, "rota": True, "children": parts})
+part = lambda path, fs, label: {"path": path, "name": path[5:], "type": "part", "fstype": fs, "label": label, "size": 9 * 10**11}
+stock = [disk("/dev/sda", "KAPUTT", False, [part("/dev/sda1", "hfsplus", "Macintosh HD")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")]), disk("/dev/sdc", "APFS", True, [part("/dev/sdc1", "apfs", "")])]
+modes = {"current": (1280, 800)}
+core.disks = lambda: list(stock); core.health = lambda d: ("bad", "Defekte Sektoren"); core.online = lambda: "WLAN „Laden“"; core.run = lambda *a, **k: (0, "", "")
+core.screens = lambda: [{"name": "eDP-1", "modes": [(2560, 1600), (1280, 800)], "best": (2560, 1600), "current": modes["current"], "main": True}]
+def set_mode(name, m): modes["current"] = tuple(m)
+core.set_mode = set_mode; core.wifi_networks = lambda: [("Laden", 80, True), ("Gast", 20, False)]; core.wifi_connect = lambda n, p: None; core.save_settings = lambda f, s: True
+core.machine = lambda: "Apple MacBookPro14,1"
+r.HERE = tempfile.mkdtemp(); r.traceback.print_exc = lambda: (_ for _ in ()).throw(sys.exc_info()[1])
+class Now:                                                      # background work runs at once
+    def __init__(self, target, daemon=True): self.start = target
+r.threading.Thread = Now
+def settle(limit=60):
+    for _ in range(limit):
+        if not later: return
+        for f in [later.pop(0) for _ in range(len(later))]: f()
+def tree(w):
+    yield w
+    for k in w.kids: yield from tree(k)
+def texts(a): return [w.text for w in tree(a) if w.text]
+def press(a, text):
+    found = [w for w in tree(a) if w.click and w.on and text in texts(w)]; assert found, (text, texts(a)); found[0].click(found[0]); settle()
+
+a = r.App(); assert a.section == "start"; settle(); assert a.section == "assistant" and "Willkommen bei OSStudio Revive" in texts(a)
+press(a, "Hell"); assert a.settings["theme"] == "light"; press(a, "Dunkel"); press(a, "Groß"); assert a.zoom == 1.25 and "font-size: 35px" in Css.last; press(a, "Normal")
+Dialog.answers = [2]; press(a, "2560 × 1600"); assert modes["current"] == (2560, 1600) and a.settings["screens"], "kept"
+a.settings["screens"].clear(); Dialog.answers = [1]; press(a, "1280 × 800"); assert modes["current"] == (2560, 1600) and not a.settings["screens"], "goes back"
+press(a, "Weiter"); press(a, "Apple-Tastatur"); assert a.settings["keyboard"] == 1
+press(a, "Weiter"); assert "Laden" in texts(a); Dialog.answers = [1]; press(a, "Laden"); press(a, "Weiter"); assert "WLAN „Laden“" in texts(a); press(a, "Zurück"); press(a, "Weiter"); press(a, "Los geht’s")
+assert a.section == "home" and "3 Festplatten" in texts(a) and "WLAN „Laden“" in texts(a) and a.key() in a.settings["screens"]
+for W.width in (2560, 1280, 800):                               # wide, normal, stacked
+    for page in ("home", "wifi", "settings", "rescue"): a.go(page); settle()
+W.width = 1280; assert "Defekt" in texts(a) and not a.go_button.on
+press(a, "KAPUTT"); assert a.source is stock[0] and a.target.path == "/dev/sdb1" and a.go_button.on and any("APFS" in t for t in texts(a)); press(a, "Nur Dateien"); assert a.mode == "files"; press(a, "Ganze Festplatte")
+Dialog.seen.clear(); press(a, "Rettung starten"); assert Dialog.seen, "a name is needed"
+a.entry.text = a.title_text = "4711"
+class Target:
+    root = "/nonexistent"; name = "Sicherung"
+    def __init__(self, p): pass
+    def mount(self): pass
+    def unmount(self): return True
+class Job:
+    active = property(lambda s: s.report["state"] == "running")
+    def __init__(self, d, t, mode, title, changed, health, resume): self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
+    def start(self): self.changed(self)
+    def stop(self): self.report.update(state="paused", message="Angehalten"); self.changed(self)
+core.Target, core.Job = Target, Job; core.saved_reports = lambda root: []; core.resumable = lambda root, d: ("x", {"progress": .3}); r.time.sleep = lambda s: None
+Dialog.answers = [2]; press(a, "Rettung starten"); assert a.job.resume and "42 %" in texts(a) and "420 GB" in texts(a)
+a.go("home"); settle(); assert "Rettung läuft · 42 %" in texts(a) and a.badge.text == "42 %"; a.go("rescue"); settle()
+Dialog.answers = [2]; press(a, "Anhalten"); assert "Angehalten" in texts(a) and "Die Zielfestplatte kann jetzt abgezogen werden." in texts(a)
+a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festplatte"); assert a.job is None and a.source is None and a.title_text == ""
+stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
+def broken(): raise RuntimeError("lsblk fehlt")
+r.traceback.print_exc = lambda: None; core.disks = broken; a.find_disks(); settle(); assert "lsblk fehlt" in texts(a); a.go("home"); settle()
+Dialog.answers = [1]; a.power_off(); assert a.section == "home"; Dialog.answers = [2]; a.power_off(restart=True); settle(); assert a.section == "off"
+print("Oberfläche des Rettungsprogramms: alle Seiten geöffnet, alle Prüfungen bestanden")

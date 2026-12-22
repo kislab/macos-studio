@@ -133,7 +133,7 @@ def parse_health(text):
     if passed is None and not raw and not nvme: return "unknown", "Zustand nicht lesbar"
     hours = (d.get("power_on_time") or {}).get("hours")
     if level == "good": facts.append("Keine Auffälligkeiten")
-    if hours: facts.append(f"{hours} Betriebsstunden")
+    if hours: facts.append(f"{hours} Betriebsstunde{'' if hours == 1 else 'n'}")
     return level, " · ".join(facts)
 
 

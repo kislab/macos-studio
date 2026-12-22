@@ -11,28 +11,44 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 # Same colours as OS Studio on the Mac.
 COLORS = {
-    "dark": dict(window="#1c1c1e", side="#242426", card="#2a2a2c", hover="#333336", line="#3d3d40", text="#f5f5f7", dim="#a1a1a8", field="#1f1f21", plain="#3a3a3d", plainhover="#47474b",
+    "dark": dict(window="#323232", bar="#3a3b3d", card="#1e2124", hover="#262a2e", line="#3c3f42", text="#e9e9ea", dim="#a3a4a6", field="#2b2e31", plain="#4a4d50", plainhover="#565a5d", dock="#2b2d2f", dockline="#4b4d50",
                  accent="#0a84ff", green="#30d158", orange="#ff9f0a", red="#ff453a", purple="#bf5af2", teal="#64d2ff"),
-    "light": dict(window="#f2f2f5", side="#e6e6ea", card="#ffffff", hover="#f7f9fc", line="#d8d8dd", text="#1d1d1f", dim="#66666c", field="#ffffff", plain="#e2e2e7", plainhover="#d6d6dc",
+    "light": dict(window="#ececec", bar="#e0e0e1", card="#ffffff", hover="#f6f9fd", line="#d9d9dc", text="#1d1d1f", dim="#66666c", field="#ffffff", plain="#dcdce0", plainhover="#d0d0d5", dock="#f8f8f9", dockline="#cfcfd3",
                   accent="#007aff", green="#1f8f3d", orange="#b25e00", red="#d70015", purple="#8944ab", teal="#0071a4"),
 }
 CSS = """
 * { font-family: "Adwaita Sans", "DejaVu Sans", sans-serif; font-size: 14px; -gtk-icon-shadow: none; text-shadow: none; }
 window, .page, viewport, scrolledwindow { background: @window; color: @text; }
 label { color: @text; }
-.side { background: @side; border-right: 1px solid @line; padding: 20px 12px; }
-.brand { font-size: 16px; font-weight: 700; } .brand2 { font-size: 12px; color: @dim; }
+.titlebar { background: @bar; border-bottom: 1px solid alpha(black, .22); padding: 5px 14px; }
+.titlebar label { font-size: 13px; font-weight: 600; color: @dim; }
+.licence { font-size: 10px; font-weight: 500; color: alpha(@dim, .7); }
+.dock { background: @dock; border: 1px solid @dockline; border-radius: 24px; padding: 6px 10px; box-shadow: 0 3px 12px alpha(black, .25); }
+.dockbadge { background: @accent; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 700; color: white; }
+.dockline { background: @dockline; }
+.point { background: @accent; border-radius: 999px; }
+.point.off { background: transparent; }
+popover.bubble { background: black; border: none; border-radius: 9px; padding: 5px 12px; box-shadow: none; }
+popover.bubble label { color: white; font-weight: 700; font-size: 13px; }
 button { background-image: none; box-shadow: none; border: none; outline: none; -gtk-outline-radius: 10px; }
 button:focus { outline: 2px solid alpha(@accent, .55); outline-offset: -2px; }
-button.nav { background: transparent; border-radius: 9px; padding: 9px 10px; }
-button.nav:hover { background: alpha(@text, .06); }
-button.nav.on { background: @accent; } button.nav.on label, button.nav.on image { color: white; }
-button.nav label { font-weight: 500; } button.nav image { color: @accent; }
-.h1 { font-size: 28px; font-weight: 700; } .h2 { font-size: 17px; font-weight: 700; }
-.sub { font-size: 15px; color: @dim; } .dim { font-size: 13px; color: @dim; }
-.name { font-size: 16px; font-weight: 600; }
+button.dockitem { background: transparent; border-radius: 10px; padding: 8px; } button.dockitem image { color: @accent; }
+button.dockitem:hover { background: alpha(@text, .08); }
+button.dockitem.on { background: @accent; } button.dockitem.on image { color: white; }
+.h1 { font-size: 28px; font-weight: 700; } .h2 { font-size: 15px; font-weight: 700; }
+.sub { font-size: 14px; color: @dim; } .dim { font-size: 13px; color: @dim; }
+.name { font-size: 14px; font-weight: 600; }
 .card { background: @card; border: 1px solid @line; border-radius: 14px; padding: 16px; }
 button.card:hover { background: @hover; } button.card.on { border: 2px solid @accent; padding: 15px; background: mix(@card, @accent, .13); }
+.card.active { background: mix(@card, @accent, .12); border-color: alpha(@accent, .35); }
+button.item { background: alpha(@text, .05); border: 1px solid transparent; border-radius: 10px; padding: 10px; } button.item:hover { background: alpha(@text, .09); }
+button.item.on { background: alpha(@accent, .18); border-color: @accent; }
+.pill { background: alpha(@dim, .16); color: @dim; border-radius: 999px; padding: 3px 11px; font-size: 12px; font-weight: 700; }
+.pill.active { background: alpha(@accent, .18); color: @accent; }
+.hero1 { border-radius: 10px; background: linear-gradient(to bottom right, alpha(@orange, .26), alpha(#ff375f, .20), alpha(@purple, .28)); } .hero1 image { color: @text; }
+.hero2 { border-radius: 10px; background: alpha(@accent, .14); } .hero2 image { color: @accent; }
+.warntext { color: @orange; font-size: 13px; } .chevron { color: @dim; }
+button.icon { background: transparent; border-radius: 8px; padding: 5px; } button.icon image { color: @accent; } button.icon:hover { background: alpha(@text, .08); }
 button.card:disabled { opacity: .5; }
 .tile { border-radius: 9px; }
 .tile-accent { background: alpha(@accent, .15); } .tile-accent image { color: @accent; }
@@ -46,12 +62,12 @@ button.card:disabled { opacity: .5; }
 .bad { background: alpha(@red, .17); color: @red; } .unknown { background: alpha(@dim, .17); color: @dim; }
 .note { background: alpha(@orange, .10); border: 1px solid alpha(@orange, .30); border-radius: 14px; padding: 14px 16px; }
 .note image { color: @orange; }
-button.go { background: @accent; border-radius: 10px; padding: 11px 24px; }
-button.go label { color: white; font-size: 15px; font-weight: 600; } button.go image { color: white; }
+button.go { background: @accent; border-radius: 8px; padding: 9px 20px; }
+button.go label { color: white; font-size: 14px; font-weight: 600; } button.go image { color: white; }
 button.go:hover { background: shade(@accent, 1.1); }
 button.go:disabled { background: @plain; } button.go:disabled label, button.go:disabled image { color: @dim; }
-button.plain { background: @plain; border-radius: 10px; padding: 11px 18px; } button.plain:hover { background: @plainhover; }
-button.plain label { font-size: 15px; font-weight: 500; }
+button.plain { background: @plain; border-radius: 8px; padding: 9px 16px; } button.plain:hover { background: @plainhover; }
+button.plain label { font-size: 14px; font-weight: 500; }
 button.chip { background: @card; border: 1px solid @line; border-radius: 999px; padding: 6px 15px; } button.chip label { font-weight: 600; }
 button.chip.on { background: @accent; border-color: @accent; } button.chip.on label { color: white; }
 entry { background: @field; background-image: none; color: @text; border: 1px solid @line; border-radius: 10px; padding: 11px 13px; font-size: 16px; box-shadow: none; caret-color: @accent; }
@@ -59,7 +75,7 @@ entry:focus { border: 2px solid @accent; padding: 10px 12px; }
 .dot { border-radius: 999px; background: @plain; } .dot label { font-size: 13px; font-weight: 700; }
 .dot.on { background: @accent; } .dot.done { background: @green; } .dot.on label, .dot.done label, .dot.done image { color: white; }
 .bar { background: @line; }
-.percent { font-size: 66px; font-weight: 700; } .percent.done { color: @green; } .percent.failed { color: @red; }
+.percent { font-size: 24px; font-weight: 700; } .percent.large { font-size: 44px; } .percent.done { color: @green; } .percent.failed { color: @red; }
 .value { font-size: 20px; font-weight: 700; }
 progressbar trough { min-height: 14px; border-radius: 7px; background: @plain; border: none; }
 progressbar progress { min-height: 14px; border-radius: 7px; background-image: linear-gradient(to right, @accent, @teal); border: none; }
@@ -71,9 +87,9 @@ scrollbar { background: transparent; border: none; } scrollbar slider { backgrou
 """
 
 
-def label(text, *classes, wrap=False, xalign=0.0):
+def label(text, *classes, wrap=False, xalign=0.0, chars=70):
     w = Gtk.Label(label=text, xalign=xalign)
-    if wrap: w.set_line_wrap(True); w.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR); w.set_max_width_chars(70)
+    if wrap: w.set_line_wrap(True); w.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR); w.set_max_width_chars(chars)
     for c in classes: w.get_style_context().add_class(c)
     return w
 
@@ -93,8 +109,9 @@ class App(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.disks, self.health = [], {}
         self.source = self.target = self.mode = self.job = None
-        self.title_text = ""; self.link_state = (None, ""); self.ejected = None
-        self.search = 0; self.visit = 0; self.asking = False; self.saving = threading.Lock()
+        self.title_text = ""; self.link_state = (None, ""); self.ejected = None; self.badges = {}
+        self.link = self.badge = None; self.ended = False; self.progress_visit = 0
+        self.mode = "image"; self.search = 0; self.visit = 0; self.asking = False; self.saving = threading.Lock()
         self.section = "start"; self.page = None; self.known = False; self.steps_seen = 0; self.wide = False
         core.set_keyboard(self.settings["keyboard"])
         self.screens = core.screens(); self.restore_screen()
@@ -135,12 +152,12 @@ class App(Gtk.Window):
         box = column(self.px(spacing)); mark(box, True, "card")
         for c in children: box.pack_start(c, False, False, 0)
         return box
-    def titled(self, icon, color, title, detail="", end=None, size=38):
+    def titled(self, icon, color, title, detail="", end=None, size=38, chars=36):
         """Icon tile, title and grey text below, like the cards in OS Studio."""
         line = row(self.px(14)); text = column(self.px(3)); text.set_valign(Gtk.Align.CENTER)
         line.pack_start(self.tile(icon, color, size), False, False, 0)
         text.pack_start(title if isinstance(title, Gtk.Widget) else label(title, "name"), False, False, 0)
-        if detail: text.pack_start(detail if isinstance(detail, Gtk.Widget) else label(detail, "dim", wrap=True), False, False, 0)
+        if detail: text.pack_start(detail if isinstance(detail, Gtk.Widget) else label(detail, "dim", wrap=True, chars=chars), False, False, 0)
         line.pack_start(text, True, True, 0)
         if end: end.set_valign(Gtk.Align.CENTER); line.pack_end(end, False, False, 0)
         return line
@@ -176,33 +193,57 @@ class App(Gtk.Window):
     def message(self, title, text=""): self.dialog(title, text, [("OK", None, "go")])
     def ask(self, title, text, yes): return self.dialog(title, text, [("Abbrechen", False, "plain"), (yes, True, "go")], "dialog-information", "accent")
 
-    # ---------------------------------------------------------------- frame: start, assistant, main window with sidebar
-    def frame(self, sidebar=True, width=940):
+    # ---------------------------------------------------------------- frame: title bar, page, dock – like the window of OS Studio
+    def frame(self, dock=True, width=1500, bar=True):
         """Builds the window's skeleton; returns the empty, scrolling page."""
-        self.visit += 1
+        self.visit += 1; self.badge = None
         old = self.get_child()
         if old: self.remove(old); old.destroy()
-        outer = row(0); self.add(outer)
-        if sidebar: outer.pack_start(self.sidebar(), False, False, 0)
-        area = column(0); outer.pack_start(area, True, True, 0)
+        area = column(0); self.add(area)
+        if bar:
+            top = Gtk.Box(); mark(top, True, "titlebar"); top.set_center_widget(label("OSStudio Revive")); area.pack_start(top, False, False, 0)
         scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        room = Gtk.Box(); mark(room, True, "page"); self.page = column(self.px(16)); self.page.set_border_width(self.px(32))
-        full = self.get_allocated_width() or Gdk.Screen.get_default().get_width()
-        free = full - (self.px(230) if sidebar else 0); target = min(self.px(width), free)
-        self.wide = target >= self.px(720)
+        room = Gtk.Box(); mark(room, True, "page"); self.page = column(self.px(18)); self.page.set_border_width(self.px(28))
+        full = self.get_allocated_width() if self.get_allocated_width() > 100 else Gdk.Screen.get_default().get_width()
+        target = min(self.px(width), full); self.wide = target >= self.px(720); self.columns3 = target >= self.px(900)
         self.page.set_size_request(target, -1); self.page.set_halign(Gtk.Align.CENTER)
         room.pack_start(self.page, True, True, 0); scroll.add(room); area.pack_start(scroll, True, True, 0)
-        self.foot = row(self.px(10)); self.foot.set_size_request(target - 2 * self.px(32), -1); self.foot.set_halign(Gtk.Align.CENTER); self.foot.set_margin_top(self.px(18)); self.foot.set_margin_bottom(self.px(18))
-        self.foot_line = Gtk.Box(); self.foot_line.set_size_request(-1, 1); mark(self.foot_line, True, "bar"); area.pack_start(self.foot_line, False, False, 0)
+        self.foot = row(self.px(10)); self.foot.set_size_request(target - 2 * self.px(28), -1); self.foot.set_halign(Gtk.Align.CENTER); self.foot.set_margin_top(self.px(10)); self.foot.set_margin_bottom(self.px(18))
         area.pack_start(self.foot, False, False, 0)
+        if dock: area.pack_start(self.dock(), False, False, 0)
         return self.page
     def shown(self):
         self.show_all()
-        if not self.foot.get_children(): self.foot.hide(); self.foot_line.hide()
+        if not self.foot.get_children(): self.foot.hide()
+        if self.badge: self.badge.set_visible(bool(self.badge.get_text()))
+    def dock(self):
+        """The floating bar at the bottom of OS Studio: icons in groups, the open page is blue with a small dot."""
+        line = row(self.px(6)); mark(line, True, "dock"); self.badge = None
+        def item(icon, text, action, key=None):
+            on = key == self.section; box = column(self.px(2)); b = self.button("", action, "dockitem", self.icon(icon, 22)); mark(b, on); b.set_can_focus(False)
+            bubble = Gtk.Popover(); bubble.set_relative_to(b); bubble.set_position(Gtk.PositionType.TOP); bubble.set_modal(False); mark(bubble, True, "bubble"); name = label(text); name.show(); bubble.add(name)
+            b.connect("enter-notify-event", lambda *_: bubble.popup()); b.connect("leave-notify-event", lambda *_: bubble.popdown()); b.connect("destroy", lambda *_: bubble.destroy())
+            top = Gtk.Overlay(); top.add(b)
+            if key == "rescue":
+                self.badge = label("", "dockbadge"); self.badge.set_halign(Gtk.Align.END); self.badge.set_valign(Gtk.Align.START); top.add_overlay(self.badge); top.set_overlay_pass_through(self.badge, True)
+            point = Gtk.Box(); point.set_size_request(self.px(4), self.px(4)); point.set_halign(Gtk.Align.CENTER); mark(point, True, "point"); mark(point, not on, "off")
+            box.pack_start(top, False, False, 0); box.pack_start(point, False, False, 0); line.pack_start(box, False, False, 0)
+        def gap(): w = Gtk.Box(); w.set_size_request(1, self.px(26)); w.set_valign(Gtk.Align.CENTER); w.set_margin_start(self.px(6)); w.set_margin_end(self.px(6)); mark(w, True, "dockline"); line.pack_start(w, False, False, 0)
+        item("go-home", "Übersicht", lambda: self.go("home"), "home"); gap()
+        item("drive-harddisk", "Festplatte retten", lambda: self.go("rescue"), "rescue"); item("network-wireless", "Internet", lambda: self.go("wifi"), "wifi"); gap()
+        item("preferences-system", "Einstellungen", lambda: self.go("settings"), "settings"); item("system-reboot", "Neu starten", lambda: self.power_off(restart=True)); item("system-shutdown", "Ausschalten", self.power_off)
+        bottom = Gtk.Box(); bottom.set_center_widget(line); bottom.set_margin_top(self.px(8)); bottom.set_margin_bottom(self.px(14))
+        note = label("Licensed by kislab", "licence"); note.set_valign(Gtk.Align.END); note.set_margin_end(self.px(12)); bottom.pack_end(note, False, False, 0)
+        self.show_badge(); return bottom
+    def show_badge(self):
+        """Progress on the dock icon, visible from every page."""
+        w = self.badge
+        if not w or not w.get_parent(): return
+        w.set_text(f"{int(self.job.report.get('progress', 0) * 100)} %" if self.job and self.job.active else ""); w.set_visible(bool(w.get_text()))
     def add_all(self, *widgets):
         for w in widgets: self.page.pack_start(w, False, False, 0)
     def header(self, title, subtitle):
-        box = column(self.px(5)); box.pack_start(label(title, "h1", wrap=True), False, False, 0); box.pack_start(label(subtitle, "sub", wrap=True), False, False, 0); return box
+        box = column(self.px(6)); box.pack_start(label(title, "h1", wrap=True), False, False, 0); box.pack_start(label(subtitle, "sub", wrap=True, chars=100), False, False, 0); return box
     def steps(self, names, at):
         line = row(self.px(10))
         for i, name in enumerate(names):
@@ -212,52 +253,81 @@ class App(Gtk.Window):
             if self.wide or i == at: line.pack_start(label(name, "name" if i == at else "dim"), False, False, 0)
             if i < len(names) - 1: bar = Gtk.Box(); bar.set_size_request(self.px(22), self.px(2)); bar.set_valign(Gtk.Align.CENTER); mark(bar, True, "bar"); line.pack_start(bar, False, False, 0)
         return line
-    def waiting(self, title, text="", sidebar=True):
-        p = self.frame(sidebar); box = column(self.px(16)); box.set_valign(Gtk.Align.CENTER); s = Gtk.Spinner(); s.set_size_request(self.px(44), self.px(44)); s.start()
+    def waiting(self, title, text="", dock=True):
+        p = self.frame(dock); box = column(self.px(16)); box.set_valign(Gtk.Align.CENTER); s = Gtk.Spinner(); s.set_size_request(self.px(44), self.px(44)); s.start()
         for w in (s, label(title, "h2", xalign=0.5)) + ((label(text, "sub", xalign=0.5),) if text else ()): box.pack_start(w, False, False, 0)
         p.set_valign(Gtk.Align.CENTER); p.pack_start(box, True, True, 0); self.shown()
+    def ring(self, size):
+        """Progress ring with the percentage inside, as on “USB erstellen”. Returns (widget, set(share, state))."""
+        over = Gtk.Overlay(); picture = Gtk.Image(); over.add(picture); text = label("", "percent", xalign=0.5); mark(text, size > 150, "large"); text.set_halign(Gtk.Align.CENTER); text.set_valign(Gtk.Align.CENTER); over.add_overlay(text); n = self.px(size)
+        def show(share, state=""):
+            c = COLORS[self.settings["theme"]]; share = min(1, max(0, share)); r = 50 - 4.5; length = 2 * 3.14159265 * r; color = c["green"] if state == "done" else c["red"] if state == "failed" else c["accent"]
+            arc = f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="{color}" stroke-width="8" stroke-linecap="round" stroke-dasharray="{length * share:.2f} 400" transform="rotate(-90 50 50)"/>' if share > 0.002 else ""
+            svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{n}" height="{n}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="{r}" fill="none" stroke="{c["plain"]}" stroke-width="8"/>{arc}</svg>'
+            try: loader = GdkPixbuf.PixbufLoader(); loader.write(svg.encode()); loader.close(); picture.set_from_pixbuf(loader.get_pixbuf())
+            except GLib.Error: pass                                 # the number alone is enough
+            text.set_text(f"{int(share * 100)} %"); [mark(text, state == x, x) for x in ("done", "failed")]
+        show(0); return over, show
 
     def start_page(self):
         """Same picture as the end of the start animation, while the program gets ready."""
-        p = self.frame(sidebar=False); p.set_valign(Gtk.Align.CENTER); s = Gtk.Spinner(); s.set_size_request(self.px(28), self.px(28)); s.start(); title = label("OSStudio Revive", "h1", xalign=0.5)
-        self.add_all(self.picture(168), title, s); self.shown()
+        p = self.frame(dock=False, bar=False); p.set_valign(Gtk.Align.CENTER); s = Gtk.Spinner(); s.set_size_request(self.px(28), self.px(28)); s.start(); title = label("OSStudio Revive", "h1", xalign=0.5)
+        self.add_all(self.picture(112), title, s); self.shown()
     def after_start(self):
-        if self.known: self.go("rescue")
+        if self.known: self.go("home")
         else: self.assistant(0)
         return False
-
-    def sidebar(self):
-        side = column(self.px(4)); mark(side, True, "side"); side.set_size_request(self.px(230), -1)
-        head = row(self.px(10)); head.pack_start(self.picture(38), False, False, 0); names = column(0); names.set_valign(Gtk.Align.CENTER)
-        names.pack_start(label("OSStudio Revive", "brand"), False, False, 0); names.pack_start(label("Datenrettung", "brand2"), False, False, 0); head.pack_start(names, False, False, 0)
-        head.set_margin_bottom(self.px(18)); head.set_margin_start(self.px(4)); side.pack_start(head, False, False, 0)
-        def nav(icon, text, action, on=False):
-            line = row(self.px(11)); line.pack_start(self.icon(icon), False, False, 0); line.pack_start(label(text), False, False, 0)
-            b = self.button("", action, "nav", line); mark(b, on); return b
-        for key, icon, text in (("rescue", "drive-harddisk", "Festplatte retten"), ("wifi", "network-wireless", "Internet"), ("settings", "preferences-system", "Einstellungen")):
-            side.pack_start(nav(icon, text, lambda k=key: self.go(k), key == self.section), False, False, 0)
-        side.pack_end(nav("system-shutdown", "Ausschalten", self.power_off), False, False, 0)
-        side.pack_end(nav("system-reboot", "Neu starten", lambda: self.power_off(restart=True)), False, False, 0)
-        self.link = label("", "badge", wrap=True); self.link.set_halign(Gtk.Align.START); self.link.set_max_width_chars(24); self.link.set_margin_bottom(self.px(12)); self.link.set_margin_start(self.px(4))
-        side.pack_end(self.link, False, False, 0); self.show_link(*self.link_state); return side
     def show_link(self, ok, text):
         self.link_state = (ok, text)
-        w = getattr(self, "link", None)
-        if not w or not w.get_parent(): return
+        w = self.link
+        if not w or not w.get_parent() or self.section != "home": return
         w.set_text(text); [mark(w, False, x) for x in ("good", "warning", "unknown")]; mark(w, True, "unknown" if ok is None else "good" if ok else "warning")
 
     def go(self, section):
         self.section = section
-        if section == "wifi": self.wifi_page()
+        if section == "home": self.home()
+        elif section == "wifi": self.wifi_page()
         elif section == "settings": self.settings_page()
         elif self.job: self.show_progress()
-        elif self.source: self.show_target()
+        elif self.disks: self.show_rescue()
         else: self.find_disks()
+
+    # ---------------------------------------------------------------- overview
+    def home(self):
+        self.frame(); hour = time.localtime().tm_hour
+        self.add_all(self.header("Guten Morgen" if 5 <= hour < 11 else "Hallo" if 11 <= hour < 18 else "Guten Abend", "Alles auf einen Blick – Rechner, Festplatten, Internet und laufende Rettung."))
+        def tile(icon, caption, title, detail, action, badge=None):
+            box = column(self.px(8)); top = row(self.px(8)); top.pack_start(self.tile(icon, "accent", 30), False, False, 0); top.pack_start(label(caption, "sub"), False, False, 0)
+            if badge: top.pack_end(label(badge[0], "badge", badge[1]), False, False, 0)
+            title = title if isinstance(title, Gtk.Widget) else label(title, "h2", wrap=True, chars=22); detail = detail if isinstance(detail, Gtk.Widget) else label(detail, "dim", wrap=True, chars=26)
+            title.set_margin_top(self.px(4)); [box.pack_start(w, False, False, 0) for w in (top, title, detail)]; box.set_size_request(-1, self.px(104)); return self.button("", action, "card", box)
+        job = self.job; running = job and job.active; net, netdetail = label("Wird geprüft …", "h2", wrap=True, chars=22), label("", "dim", wrap=True, chars=26); disks, diskdetail = label("Wird gesucht …", "h2", wrap=True, chars=22), label("", "dim", wrap=True, chars=26)
+        rescue = lambda: self.go("rescue")
+        self.add_all(self.grid([tile("computer", "Dieser Rechner", core.machine() or "Unbekannt", "Gestartet vom Rettungs-Stick", lambda: self.go("settings")),
+                                tile("drive-harddisk", "Festplatten", disks, diskdetail, rescue), tile("network-wireless", "Internet", net, netdetail, lambda: self.go("wifi")),
+                                tile("media-playback-start", "Vorgang", f"Rettung läuft · {int(job.report.get('progress', 0) * 100)} %" if running else "Nichts läuft", job.report.get("title", "") if running else "Bereit für die nächste Festplatte", rescue, ("Läuft", "good") if running else None)], 4 if self.columns3 else 2))
+        self.add_all(label("Schnellaktionen", "h2"))
+        def action(icon, title, detail, go): return self.button("", go, "card", self.titled(icon, "accent", title, detail, self.icon("go-next", 13), chars=28))
+        self.add_all(self.grid([action("drive-harddisk", "Festplatte retten", "Festplatte wählen, Ziel wählen, fertig", rescue), action("network-wireless", "Internet verbinden", "WLAN auswählen oder Kabel prüfen", lambda: self.go("wifi")),
+                                action("video-display", "Bildschirm anpassen", "Auflösung, Schriftgröße, hell oder dunkel", lambda: self.go("settings")), action("input-keyboard", "Tastatur ändern", "Deutsch, Apple, Schweiz und weitere", lambda: self.go("settings")),
+                                action("preferences-system", "Einrichtung starten", "Alle Schritte noch einmal durchgehen", lambda: self.assistant(0)), action("system-reboot", "Neu starten", "Vorher wird alles gesichert", lambda: self.power_off(restart=True))], 3 if self.columns3 else 2))
+        self.link = label("", "badge"); self.add_all(self.card(self.titled("network-server", "green", "Werkstatt-Datenbank", "Rettungen erscheinen in OS Studio unter Werkstatt → Datenrettung.", self.link, chars=90))); self.show_link(*self.link_state); self.shown()
+        visit = self.visit
+        def found(result, error):
+            if visit != self.visit: return
+            if result is not None and not running: self.disks = result; self.keep_choice()
+            n = len(self.disks); disks.set_text("Keine gefunden" if not n else "1 Festplatte" if n == 1 else f"{n} Festplatten"); diskdetail.set_text(", ".join(d.name for d in self.disks[:3]) or "Bitte anschließen")
+        def checked(name, _):
+            if visit != self.visit: return
+            net.set_text(name or "Nicht verbunden"); netdetail.set_text("Verbunden" if name else "WLAN auswählen oder Kabel anschließen")
+        if running: found(None, None)
+        else: self.work(core.disks, found)
+        self.work(core.online, checked)
 
     # ---------------------------------------------------------------- setup assistant
     STEPS = ("Bildschirm", "Tastatur", "Internet", "Fertig")
     def assistant(self, at):
-        self.section = "assistant"; self.at = at; p = self.frame(sidebar=False, width=820); self.steps_seen = max(self.steps_seen, at)
+        self.section = "assistant"; self.at = at; p = self.frame(dock=False, width=880); self.steps_seen = max(self.steps_seen, at)
         head = row(self.px(12)); head.pack_start(self.picture(40), False, False, 0); head.pack_start(self.steps(self.STEPS, at), False, False, 0); head.set_margin_bottom(self.px(10)); p.pack_start(head, False, False, 0)
         if at == 0:
             self.add_all(self.header("Willkommen bei OSStudio Revive", "Kurz einrichten, dann kann es losgehen. Ist das Bild so gut lesbar?")); self.display_cards()
@@ -266,7 +336,7 @@ class App(Gtk.Window):
         elif at == 2:
             self.add_all(self.header("Mit dem Internet verbinden", "Dann erscheint jede Rettung automatisch in OS Studio. Ohne Internet geht es auch, sie wird später übertragen.")); self.wifi_cards()
         else:
-            self.add_all(self.header("Alles bereit", "Diese Einstellungen kannst du jederzeit links unter „Einstellungen“ ändern."))
+            self.add_all(self.header("Alles bereit", "Diese Einstellungen kannst du jederzeit unten im Dock unter „Einstellungen“ ändern."))
             mode = self.screens[0]["current"] if self.screens else None; kb = core.KEYBOARDS[self.settings["keyboard"]]; card = self.card(spacing=16)
             net = label("Wird geprüft …", "dim", wrap=True)
             for icon, color, name, text in (("video-display", "accent", "Bildschirm", f"{mode[0]} × {mode[1]}" if mode else "Automatisch"), ("input-keyboard", "purple", "Tastatur", f"{kb[2]} · {kb[3]}"),
@@ -282,7 +352,7 @@ class App(Gtk.Window):
         if at == 1: self.test_field.grab_focus()
     def finish_setup(self):
         if self.screens and self.screens[0]["current"]: self.settings["screens"][self.key()] = list(self.screens[0]["current"])
-        self.store(); self.go("rescue")
+        self.store(); self.go("home")
     def key(self): return core.screen_key(self.screens[0]["name"] if self.screens else "")
     def store(self):
         copy = dict(self.settings, screens=dict(self.settings["screens"]))
@@ -300,7 +370,7 @@ class App(Gtk.Window):
         if self.section == "assistant": self.assistant(self.at)
         else: self.go(self.section)
     def grid(self, buttons, columns):
-        g = Gtk.Grid(); g.set_row_spacing(self.px(10)); g.set_column_spacing(self.px(10)); g.set_column_homogeneous(True)
+        g = Gtk.Grid(); g.set_row_spacing(self.px(14)); g.set_column_spacing(self.px(14)); g.set_column_homogeneous(True)
         for i, b in enumerate(buttons): b.set_hexpand(True); g.attach(b, i % columns, i // columns, 1, 1)
         return g
     def chips(self, options, current, action):
@@ -308,17 +378,19 @@ class App(Gtk.Window):
         for value, name in options: b = self.button(name, lambda v=value: action(v), "chip"); mark(b, value == current); line.add(b)
         for c in line.get_children(): c.set_can_focus(False)
         return line
-    def display_cards(self):
-        screen = self.screens[0] if self.screens else None
+    def display_cards(self, both=False):
+        screen = self.screens[0] if self.screens else None; first = []
         if screen:
             cards = []
             for m in core.useful_modes(screen):
                 text = column(self.px(2)); text.pack_start(label(f"{m[0]} × {m[1]}", "name"), False, False, 0)
                 text.pack_start(label("Empfohlen" if m == screen["best"] else core.aspect(m), "dim"), False, False, 0)
-                b = self.button("", lambda m=m: self.pick_mode_of_screen(m), "card", text); mark(b, m == screen["current"]); cards.append(b)
-            self.add_all(self.card(self.titled("video-display", "accent", "Auflösung", "Nach einer Änderung fragt das Programm nach und stellt sonst von selbst zurück."), self.grid(cards, 3 if self.wide else 2)))
-        self.add_all(self.card(self.titled("preferences-desktop-font", "purple", "Größe von Schrift und Knöpfen"), self.chips(core.SIZES, min((s for s, _ in core.SIZES), key=lambda s: abs(s - self.zoom)), self.pick_size)),
-                     self.card(self.titled("display-brightness", "orange", "Aussehen"), self.chips((("dark", "Dunkel"), ("light", "Hell")), self.settings["theme"], self.pick_theme)))
+                b = self.button("", lambda m=m: self.pick_mode_of_screen(m), "item", text); mark(b, m == screen["current"]); cards.append(b)
+            first = [self.card(self.titled("video-display", "accent", "Auflösung", "Du wirst danach gefragt, ob das Bild passt. Sonst wird sie zurückgestellt."), self.grid(cards, 3 if self.wide else 2))]
+        size = self.card(self.titled("preferences-desktop-font", "purple", "Größe von Schrift und Knöpfen"), self.chips(core.SIZES, min((s for s, _ in core.SIZES), key=lambda s: abs(s - self.zoom)), self.pick_size))
+        look = self.card(self.titled("display-brightness", "orange", "Aussehen"), self.chips((("dark", "Dunkel"), ("light", "Hell")), self.settings["theme"], self.pick_theme))
+        if both and self.columns3: right = column(self.px(14)); right.pack_start(size, False, False, 0); right.pack_start(look, True, True, 0); self.add_all(self.grid(first + [right], 2))
+        else: self.add_all(*first, size, look)
     def pick_size(self, size): self.settings["size"] = size; self.apply_look(); self.changed_look()
     def pick_theme(self, theme): self.settings["theme"] = theme; self.apply_look(); self.changed_look()
     def changed_look(self):
@@ -348,11 +420,11 @@ class App(Gtk.Window):
         cards = []
         for i, (_, _, name, detail) in enumerate(core.KEYBOARDS):
             text = column(self.px(2)); text.pack_start(label(name, "name"), False, False, 0); text.pack_start(label(detail, "dim"), False, False, 0)
-            b = self.button("", lambda i=i: pick(i), "card", text); mark(b, i == self.settings["keyboard"]); cards.append(b)
+            b = self.button("", lambda i=i: pick(i), "item", text); mark(b, i == self.settings["keyboard"]); cards.append(b)
         self.test_field = Gtk.Entry(); self.test_field.set_placeholder_text("Hier ausprobieren: z y ä ö ü ß @")
         self.add_all(self.card(self.titled("input-keyboard", "purple", "Tastatur"), self.grid(cards, 4 if self.wide else 2), self.test_field))
     def settings_page(self):
-        self.frame(); self.add_all(self.header("Einstellungen", "Werden auf dem Stick gespeichert. Die Auflösung merkt er sich für jedes Computermodell.")); self.display_cards(); self.keyboard_cards()
+        self.frame(); self.add_all(self.header("Einstellungen", "Werden auf dem Stick gespeichert. Die Auflösung merkt er sich für jedes Computermodell.")); self.display_cards(both=True); self.keyboard_cards()
         self.add_all(self.card(self.titled("preferences-system", "teal", "Einrichtung", "Alle Schritte noch einmal durchgehen.", self.button("Einrichtung starten", lambda: self.assistant(0))))); self.shown()
 
     # ---------------------------------------------------------------- internet
@@ -364,20 +436,20 @@ class App(Gtk.Window):
         def checked(name, _):
             if visit != self.visit: return
             state.destroy(); status.pack_start(self.titled("network-wired" if name == "Netzwerkkabel" else "network-wireless", "green" if name else "orange", f"Verbunden über {name}" if name else "Nicht verbunden",
-                                                           "Hier ist nichts weiter zu tun." if name else "Netzwerkkabel einstecken, ein iPhone per USB anschließen oder unten ein WLAN auswählen."), False, False, 0); status.show_all()
+                                                           "Hier ist nichts weiter zu tun." if name else "Netzwerkkabel einstecken, ein iPhone per USB anschließen oder unten ein WLAN auswählen.", chars=100), False, False, 0); status.show_all()
         def refill():
             for w in area.get_children(): w.destroy()
         def found(nets, error):
             if visit != self.visit: return
             refill()
-            if not nets: area.pack_start(self.card(self.titled("network-wireless-offline", "orange", "Kein WLAN gefunden", "Manche Rechner brauchen dafür Treiber, die nicht auf dem Stick sind. Ein Netzwerkkabel oder ein iPhone per USB geht immer.")), False, False, 0)
+            if not nets: area.pack_start(self.card(self.titled("network-wireless-offline", "orange", "Kein WLAN gefunden", "Manche Rechner brauchen dafür Treiber, die nicht auf dem Stick sind. Ein Netzwerkkabel oder ein iPhone per USB geht immer.", chars=100)), False, False, 0)
             else:
                 box = self.card(self.titled("network-wireless", "accent", "WLAN auswählen"))
                 for name, strength, locked in nets[:12]:
                     line = row(self.px(10)); line.pack_start(self.icon("network-wireless-signal-" + ("excellent" if strength > 75 else "good" if strength > 50 else "ok" if strength > 25 else "weak")), False, False, 0)
                     line.pack_start(label(name), False, False, 0)
                     if locked: line.pack_end(self.icon("network-wireless-encrypted", 14), False, False, 0)
-                    box.pack_start(self.button("", lambda n=name, l=locked: self.wifi_login(n, l), "chip", line), False, False, 0)
+                    box.pack_start(self.button("", lambda n=name, l=locked: self.wifi_login(n, l), "item", line), False, False, 0)
                 area.pack_start(box, False, False, 0)
             area.pack_start(self.button("Neu suchen", self.again, icon="view-refresh"), False, False, 0); area.get_children()[-1].set_halign(Gtk.Align.START); area.show_all()
         self.work(core.online, checked); self.work(core.wifi_networks, found)
@@ -400,89 +472,103 @@ class App(Gtk.Window):
         d.show_all(); (password if locked else go).grab_focus(); self.asking = True; ok = d.run() == 1; state["open"] = False; self.asking = False; d.destroy()
         if ok and self.section in ("wifi", "assistant"): self.again()
 
-    # ---------------------------------------------------------------- 1 – source
-    RESCUE = ("Festplatte", "Ziel", "Rettung")
+    # ---------------------------------------------------------------- rescue: three columns side by side, like “USB erstellen”
     def find_disks(self):
-        self.source = self.target = None; self.section = "rescue"
-        self.waiting("Festplatten werden gesucht …"); visit = self.visit
-        self.work(core.disks, lambda disks, error: self.show_disks(disks, error) if visit == self.visit else None)
-    def show_disks(self, disks, error=None):
-        if disks is not None: self.disks = disks
-        self.source = None; self.frame(); self.add_all(self.steps(self.RESCUE, 0), self.header("Welche Festplatte soll gerettet werden?", "Von dieser Festplatte wird nur gelesen. Es wird nichts gelöscht oder verändert."))
+        self.section = "rescue"; self.waiting("Festplatten werden gesucht …"); visit = self.visit
+        def done(disks, error):
+            if disks is not None: self.disks = disks; self.keep_choice()
+            if visit == self.visit: self.show_rescue(error)
+        self.work(core.disks, done)
+    def keep_choice(self):
+        """After a new search: the same disk stays selected if it is still connected."""
+        same = [d for d in self.disks if self.source and d.path == self.source.path and d.serial == self.source.serial]; self.source = same[0] if same else None
+        if not self.source: self.target = None
+        self.health = {p: h for p, h in self.health.items() if p in [d.path for d in self.disks]}
+    def step_card(self, number, title, active, hero=None, end=None):
+        box = column(self.px(12)); mark(box, True, "card"); mark(box, active, "active"); top = Gtk.Box(); pill = label(f"{number} · {title}", "pill"); mark(pill, active, "active"); top.pack_start(pill, False, False, 0)
+        if end: top.pack_end(end, False, False, 0)
+        top.set_size_request(-1, self.px(28)); pill.set_valign(Gtk.Align.CENTER); box.pack_start(top, False, False, 0)
+        if hero: area = Gtk.Box(); area.set_size_request(-1, self.px(84)); mark(area, True, hero[0]); area.pack_start(self.icon(hero[1], 40), True, True, 0); box.pack_start(area, False, False, 0)
+        return box
+    def item(self, title, detail, action, on, badge=None, extra=None):
+        text = column(self.px(3)); top = row(self.px(8)); name = label(title, "name", wrap=True, chars=20); top.pack_start(name, True, True, 0)
+        if badge: badge.set_valign(Gtk.Align.START); top.pack_end(badge, False, False, 0)
+        text.pack_start(top, False, False, 0); text.pack_start(label(detail, "dim", wrap=True, chars=30), False, False, 0)
+        if extra: text.pack_start(extra, False, False, 0)
+        b = self.button("", action, "item", text); mark(b, on); return b
+    def show_rescue(self, error=None):
+        self.section = "rescue"; self.frame(); d = self.source; usable, hints = core.targets(self.disks, d) if d else ([], [])
+        if self.target not in usable:
+            old = [t for t in usable if self.target and t.path == self.target.path]; self.target = old[0] if old else usable[0] if len(usable) == 1 else None
+        files = bool(d and d.readable_parts)
+        if self.mode == "files" and not files: self.mode = "image"
+        self.add_all(self.header("Festplatte retten", "Festplatte wählen, Ziel wählen, fertig."))
         if error: self.add_all(self.note(error))
-        if not self.disks and not error: self.add_all(self.note("Keine Festplatte gefunden. Bitte anschließen und neu suchen. Macs mit Apple-Chip werden nicht unterstützt."))
+        # 1 – the faulty disk
+        again = self.button("", self.find_disks, "icon", self.icon("view-refresh", 16)); again.set_tooltip_text("Neu suchen"); one = self.step_card(1, "Festplatte", not d, ("hero1", "drive-harddisk"), again); self.badges = {}
+        if not self.disks: one.pack_start(label("Keine Festplatte gefunden. Bitte anschließen und neu suchen. Macs mit Apple-Chip werden nicht unterstützt.", "warntext", wrap=True, chars=30), False, False, 0)
+        for x in self.disks:
+            badge = label("Prüfung …", "badge", "unknown"); detail = label("", "dim", wrap=True, chars=30); names = ", ".join(y.label for y in x.parts if y.label and y.label != "EFI")
+            facts = " · ".join(y for y in (core.size(x.bytes), "USB" if x.usb else "eingebaut", x.kind and x.kind + "-Festplatte", names) if y)
+            one.pack_start(self.item(x.name, facts, lambda x=x: self.choose_source(x), x is d, badge, detail), False, False, 0); self.badges[x.path] = (badge, detail)
+        one.pack_start(label("Von dieser Festplatte wird nur gelesen. Es wird nichts gelöscht oder verändert.", "dim", wrap=True, chars=30), False, False, 0)
+        # 2 – target and kind
+        two = self.step_card(2, "Ziel", bool(d) and not self.target, ("hero2", "drive-harddisk-usb"))
+        if not d: two.pack_start(label("Wähle zuerst die Festplatte, die gerettet werden soll.", "dim", wrap=True, chars=30), False, False, 0)
+        for t in usable: two.pack_start(self.item(t.label or t.disk.name, f"{t.disk.name} · {core.size(t.bytes)} · {core.WRITABLE[t.fstype]}", lambda t=t: self.pick_target(t), t is self.target), False, False, 0)
+        if d and not usable: two.pack_start(label("Bitte eine Zielfestplatte im Format ExFAT anschließen, die größer ist als die kaputte, und neu suchen.", "warntext", wrap=True, chars=30), False, False, 0)
+        for h in hints: two.pack_start(label(h, "dim", wrap=True, chars=30), False, False, 0)
+        if d:
+            two.pack_start(label("Was soll gerettet werden?", "name"), False, False, 0)
+            for mode, name, text in (("image", "Ganze Festplatte", "Empfohlen, auch bei Defekten. Das Abbild öffnest du am Mac."), ("files", "Nur Dateien", "Schneller, für lesbare Festplatten." if files else "Hier nicht möglich (APFS, verschlüsselt oder beschädigt).")):
+                b = self.item(name, text, lambda m=mode: self.pick_mode(m), self.mode == mode); b.set_sensitive(mode == "image" or files); two.pack_start(b, False, False, 0)
+        # 3 – name and start
+        ready = bool(d and self.target); three = self.step_card(3, "Retten", ready); ring, _ = self.ring(116); three.pack_start(ring, False, False, 0)
+        three.pack_start(label("Auftragsnummer oder Name", "name"), False, False, 0)
+        self.entry = Gtk.Entry(); self.entry.set_max_length(60); self.entry.set_width_chars(8); self.entry.set_text(self.title_text); self.entry.set_placeholder_text("z. B. 4711"); self.entry.connect("changed", lambda e: setattr(self, "title_text", e.get_text()))
+        self.entry.connect("activate", lambda *_: self.go_button.get_sensitive() and self.start()); three.pack_start(self.entry, False, False, 0)
+        self.go_button = self.button("Rettung starten", self.start, "go", icon="media-playback-start"); self.go_button.set_sensitive(ready); three.pack_start(self.go_button, False, False, 0)
+        three.pack_start(label("Unter diesem Namen findest du die Rettung in OS Studio. Du kannst jederzeit anhalten und später weitermachen.", "dim", wrap=True, chars=30, xalign=0.5), False, False, 0)
+        if self.columns3:
+            line = row(self.px(8)); group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+            for i, c in enumerate((one, two, three)):
+                if i: arrow = self.icon("go-next", 14); mark(arrow, True, "chevron"); line.pack_start(arrow, False, False, 0)
+                group.add_widget(c); line.pack_start(c, True, True, 0)
+            self.page.pack_start(line, True, True, 0)
+        else: self.add_all(one, two, three)
+        hint = self.icon("dialog-information", 16); box = row(self.px(12)); mark(box, True, "card"); box.pack_start(hint, False, False, 0)
+        box.pack_start(label("Danach: Zielfestplatte an den Mac anschließen und in OS Studio unter Werkstatt → Datenrettung „Daten öffnen“ wählen.", "dim", wrap=True, chars=120), True, True, 0); self.add_all(box)
+        self.shown()
+        if ready: self.entry.grab_focus(); self.entry.set_position(-1)
         self.search += 1; search = self.search
-        for d in self.disks:
-            badge = label("Zustand wird geprüft …", "badge", "unknown"); detail = label("", "dim", wrap=True)
-            names = ", ".join(x.label for x in d.parts if x.label and x.label != "EFI")
-            facts = " · ".join(x for x in (core.size(d.bytes), "USB" if d.usb else "eingebaut", d.kind and d.kind + "-Festplatte", names) if x)
-            text = column(self.px(3)); text.pack_start(label(facts, "dim", wrap=True), False, False, 0); text.pack_start(detail, False, False, 0)
-            self.add_all(self.button("", lambda d=d: self.choose_source(d), "card", self.titled("drive-harddisk-usb" if d.usb else "drive-harddisk", "accent", d.name, text, badge, 46)))
-            def ready(result, error, d=d, badge=badge, detail=detail):
-                self.health[d.path] = result or ("unknown", "Zustand nicht lesbar")
-                if search == self.search and badge.get_parent(): self.set_health(badge, detail, d)
-            if d.path in self.health: self.set_health(badge, detail, d)
-            self.work(lambda d=d: core.health(d), ready)
-        b = self.button("Neu suchen", self.find_disks, icon="view-refresh"); self.foot.pack_start(b, False, False, 0); self.shown()
-    def set_health(self, badge, detail, d):
+        for x in self.disks:
+            if x.path in self.health: self.set_health(x); continue
+            def checked(result, error, x=x):
+                self.health[x.path] = result or ("unknown", "Zustand nicht lesbar")
+                if self.section == "rescue": self.set_health(x)
+            self.work(lambda x=x: core.health(x), checked)
+    def set_health(self, d):
+        badge, detail = self.badges.get(d.path, (None, None))
+        if not badge or not badge.get_parent(): return
         level, text = self.health.get(d.path, ("unknown", ""))
         for x in ("good", "warning", "bad", "unknown"): mark(badge, x == level, x)
-        badge.set_text({"good": "In Ordnung", "warning": "Auffällig", "bad": "Defekt", "unknown": "Zustand unbekannt"}[level]); detail.set_text(text)
-
-    # ---------------------------------------------------------------- 2 – target and kind
-    def choose_source(self, d): self.source = d; self.target = None; self.mode = "image"; self.show_target()
-    def show_target(self):
-        d = self.source; self.frame()
-        self.add_all(self.steps(self.RESCUE, 1), self.header("Wohin sollen die Daten?", f"Gerettet wird: {d.name}, {core.size(d.bytes)}"))
-        usable, hints = core.targets(self.disks, d); self.cards = []
-        for t in usable:
-            b = self.button("", lambda t=t: self.pick_target(t), "card", self.titled("drive-harddisk-usb" if t.disk.usb else "drive-harddisk", "green", t.label or t.disk.name, f"{t.disk.name} · {core.size(t.bytes)} · {core.WRITABLE[t.fstype]}"))
-            self.cards.append((t, b)); self.add_all(b)
-        if not usable: self.add_all(self.note("Bitte eine Zielfestplatte im Format ExFAT anschließen, die größer ist als die kaputte, und neu suchen."))
-        for h in hints: self.add_all(label(h, "dim", wrap=True))
-        self.add_all(label("Was soll gerettet werden?", "h2"))
-        files = bool(d.readable_parts); self.kinds = {}
-        for mode, icon, name, text in (("image", "drive-harddisk-system", "Ganze Festplatte", "Empfohlen, auch bei Defekten. Es entsteht ein Abbild, das du am Mac öffnest."),
-                                       ("files", "folder", "Nur Dateien", "Schneller, für lesbare Festplatten." if files else "Hier nicht möglich (APFS, verschlüsselt oder beschädigt).")):
-            b = self.button("", lambda m=mode: self.pick_mode(m), "card", self.titled(icon, "accent" if mode == "image" else "purple", name, text)); b.set_sensitive(mode == "image" or files); self.kinds[mode] = b
-        self.add_all(self.grid(self.kinds.values(), 2 if self.wide else 1), label("Auftragsnummer oder Name", "h2"))
-        self.entry = Gtk.Entry(); self.entry.set_max_length(60); self.entry.set_text(self.title_text); self.entry.set_placeholder_text("z. B. 4711"); self.entry.connect("changed", lambda e: setattr(self, "title_text", e.get_text()))
-        self.entry.connect("activate", lambda *_: self.go_button.get_sensitive() and self.start()); self.add_all(self.entry)
-        self.foot.pack_start(self.button("Zurück", self.find_disks), False, False, 0); self.foot.pack_start(self.button("Neu suchen", self.rescan, icon="view-refresh"), False, False, 0)
-        self.go_button = self.button("Rettung starten", self.start, "go"); self.foot.pack_end(self.go_button, False, False, 0)
-        self.pick_mode(self.mode)
-        old = [t for t in usable if self.target and t.path == self.target.path]
-        if len(usable) == 1 or old: self.pick_target((old or usable)[0])
-        else: self.go_button.set_sensitive(False)
-        self.shown(); self.entry.grab_focus()
-    def rescan(self):
-        path, serial = self.source.path, self.source.serial
-        self.waiting("Festplatten werden gesucht …"); visit = self.visit
-        def done(disks, error):
-            self.disks = disks or []; same = [d for d in self.disks if d.path == path and d.serial == serial]; self.target = None; self.source = same[0] if same else None
-            if visit != self.visit: return
-            if same: self.show_target()
-            else: self.show_disks(self.disks, error or "Die gewählte Festplatte ist nicht mehr verbunden.")
-        self.work(core.disks, done)
-    def pick_target(self, t):
-        self.target = t; self.go_button.set_sensitive(True)
-        for other, b in self.cards: mark(b, other is t)
-    def pick_mode(self, mode):
-        self.mode = mode
-        for m, b in self.kinds.items(): mark(b, m == mode)
+        badge.set_text({"good": "In Ordnung", "warning": "Auffällig", "bad": "Defekt", "unknown": "Unbekannt"}[level]); detail.set_text(text)
+    def choose_source(self, d): self.source = d; self.target = None; self.show_rescue()
+    def pick_target(self, t): self.target = t; self.show_rescue()
+    def pick_mode(self, mode): self.mode = mode; self.show_rescue()
 
     def start(self):
         title = self.title_text = self.entry.get_text().strip()
         if not title: self.message("Auftragsnummer fehlt", "Bitte eine Auftragsnummer oder einen Namen eingeben, damit du die Rettung in OS Studio wiederfindest."); self.entry.grab_focus(); return
         d, mode, target = self.source, self.mode, core.Target(self.target)
-        self.waiting("Zielfestplatte wird vorbereitet …", sidebar=False)          # no way to start a second one meanwhile
+        self.waiting("Zielfestplatte wird vorbereitet …", dock=False)          # no way to start a second one meanwhile
         def prepare():
             target.mount()
             for _, r in core.saved_reports(target.root):         # reports from a rescue without internet
                 if self.reporter and not r.get("synced"): self.reporter.push(r, urgent=True)
             return core.resumable(target.root, d) if mode == "image" else None
         def ready(found, error):
-            if error: self.show_target(); self.message("Zielfestplatte nicht nutzbar", error); return
+            if error: self.show_rescue(); self.message("Zielfestplatte nicht nutzbar", error); return
             resume = None
             if found:
                 percent = int(found[1].get("progress", 0) * 100)
@@ -494,13 +580,19 @@ class App(Gtk.Window):
     # ---------------------------------------------------------------- 3 – progress
     def show_progress(self):
         r = self.job.report; self.section = "rescue"; self.frame(); self.progress_visit = self.visit; self.ended = False
-        self.head = label("Rettung läuft", "h1"); head = column(self.px(5)); head.pack_start(self.head, False, False, 0)
+        self.head = label("Rettung läuft", "h1"); head = column(self.px(6)); head.pack_start(self.head, False, False, 0)
         head.pack_start(label(f"{r.get('title')} · {self.job.disk.name} → {self.job.target.name}", "sub", wrap=True), False, False, 0)
-        self.percent = label("0 %", "percent"); self.meter = Gtk.ProgressBar(); self.step = label("", "name", wrap=True)
+        ring, self.set_ring = self.ring(230); self.step = label("", "h2", wrap=True, xalign=0.5, chars=40); left = column(self.px(18)); mark(left, True, "card"); mark(left, True, "active"); left.set_valign(Gtk.Align.FILL)
+        inner = column(self.px(18)); inner.set_valign(Gtk.Align.CENTER); inner.pack_start(ring, False, False, 0); inner.pack_start(self.step, False, False, 0); left.pack_start(inner, True, True, 0)
         tiles = []; self.values = {}
         for key, icon, color, name in (("saved", "object-select", "green", "Gerettet"), ("bad", "dialog-warning", "orange", "Nicht lesbar"), ("speed", "media-playlist-consecutive", "accent", "Tempo"), ("left", "document-open-recent", "purple", "Restzeit")):
-            self.values[key] = label("–", "value"); tiles.append(self.card(self.titled(icon, color, self.values[key], name)))
-        self.add_all(self.steps(self.RESCUE, 2), head, self.card(self.percent, self.meter, self.step), self.grid(tiles, 4 if self.wide else 2))
+            self.values[key] = label("–", "value"); box = column(self.px(10)); mark(box, True, "card"); top = row(self.px(8)); top.pack_start(self.tile(icon, color, 30), False, False, 0); top.pack_start(label(name, "sub"), False, False, 0); box.pack_start(top, False, False, 0); box.pack_start(self.values[key], False, False, 0)
+            box.set_size_request(-1, self.px(100)); tiles.append(box)
+        disk = self.job.disk; level = {"good": ("In Ordnung", "good"), "warning": ("Auffällig", "warning"), "bad": ("Defekt", "bad")}.get(r.get("health"), ("Unbekannt", "unknown"))
+        right = column(self.px(14)); right.pack_start(self.grid(tiles, 2), False, False, 0)
+        right.pack_start(self.card(self.titled("drive-harddisk", "accent", disk.name, core.size(disk.bytes) + (" · " + r["health_detail"] if r.get("health_detail") else ""), label(level[0], "badge", level[1]), chars=30),
+                                   self.titled("drive-harddisk-usb", "green", self.job.target.name, "Ganze Festplatte als Abbild" if self.job.mode == "image" else "Nur Dateien", chars=30), spacing=14), True, True, 0)
+        self.add_all(head); both = self.grid([left, right], 2 if self.columns3 else 1); self.page.pack_start(both, False, False, 0)
         self.pause = self.button("Anhalten", self.stop, icon="media-playback-pause"); self.foot.pack_start(self.pause, False, False, 0)
         self.shown(); self.update()
     def changed(self, job):
@@ -520,8 +612,9 @@ class App(Gtk.Window):
         # One snapshot: the job thread may finish while this runs.
         r = dict(job.report); active = r["state"] == "running"; share = r.get("progress", 0)
         if not active and self.ejected is None: self.eject(job)
-        if self.section != "rescue" or getattr(self, "progress_visit", 0) != self.visit or self.ended: return
-        self.percent.set_text(f"{int(share * 100)} %"); self.meter.set_fraction(min(1, share))
+        self.show_badge()
+        if self.section != "rescue" or self.progress_visit != self.visit or self.ended: return
+        self.set_ring(share, "" if active else r["state"])
         self.step.set_text(job.step if active else r.get("message", ""))
         v = self.values; v["saved"].set_text(core.size(r.get("rescued_bytes"))); v["bad"].set_text(core.size(r["bad_bytes"]) if r.get("bad_bytes") else "Nichts")
         moving = active and job.speed > 1; v["speed"].set_text(core.size(job.speed) + "/s" if moving else "–")
@@ -529,17 +622,15 @@ class App(Gtk.Window):
         if active: return
         self.ended = True; state = r["state"]
         self.head.set_text({"done": "Fertig", "paused": "Angehalten"}.get(state, "Nicht abgeschlossen"))
-        for w in (self.percent, self.meter):
-            if state in ("done", "failed"): mark(w, True, state)
         self.pause.destroy(); self.show_ejected()
     def show_ejected(self):
         """Footer after the end: first the target disk is released, then the next one can start."""
-        if not getattr(self, "ended", False) or self.section != "rescue" or self.progress_visit != self.visit: return
+        if not self.ended or self.section != "rescue" or self.progress_visit != self.visit: return
         for w in self.foot.get_children(): w.destroy()
         text = {"busy": "Zielfestplatte wird ausgeworfen …", "yes": "Die Zielfestplatte kann jetzt abgezogen werden.", "no": "Zielfestplatte nicht abziehen, sondern zuerst ausschalten."}[self.ejected]
         self.foot.pack_start(label(text, "sub", wrap=True), False, False, 0)
         if self.ejected != "busy": b = self.button("Nächste Festplatte", self.next, "go"); self.foot.pack_end(b, False, False, 0)
-        self.foot.show_all(); self.foot_line.show()
+        self.foot.show_all()
     def eject(self, job):
         self.ejected = "busy"
         def go():
@@ -555,7 +646,7 @@ class App(Gtk.Window):
         if self.ask("Rettung anhalten?" if image else "Kopieren anhalten?", "Du kannst sie später mit derselben Zielfestplatte fortsetzen." if image else "Bereits kopierte Dateien bleiben erhalten.", "Anhalten") and self.job.active:
             if self.pause.get_parent(): self.pause.set_sensitive(False)
             self.job.stop()
-    def next(self): self.job = None; self.title_text = ""; self.find_disks()
+    def next(self): self.job = None; self.title_text = ""; self.source = self.target = None; self.mode = "image"; self.find_disks()
 
     # ---------------------------------------------------------------- power
     def power_off(self, restart=False):
@@ -571,7 +662,7 @@ class App(Gtk.Window):
             while self.reporter and self.reporter.pending and time.monotonic() < deadline: time.sleep(0.3)
             with self.saving: core.run("sync", timeout=120)
             core.run("systemctl", "reboot" if restart else "poweroff", "--force")     # everything is saved and unmounted, do not wait for the session
-        self.section = "off"; self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …", sidebar=False); self.work(end, lambda *_: None)
+        self.section = "off"; self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …", dock=False); self.work(end, lambda *_: None)
 
 
 if __name__ == "__main__":
