@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// "OS Studio Rettung": SystemRescue on a FAT32 stick plus our rescue program and its own login for the workshop database.
+/// "OSStudio Revive": SystemRescue on a FAT32 stick plus our rescue program and its own login for the workshop database.
 /// FAT32 instead of a raw image, so files can be added. Starts on Intel Macs and PCs with UEFI.
 public enum RescueStick {
     /// Smallest stick: SystemRescue plus room for the additions.
@@ -21,7 +21,7 @@ public enum RescueStick {
     /// Our name for the first entry and a short wait; everything else stays as SystemRescue ships it.
     public static func adaptedMenu(_ text: String) -> String {
         text.replacingOccurrences(of: "set timeout=30", with: "set timeout=5")
-            .replacingOccurrences(of: "'Boot SystemRescue using default options'", with: "'OS Studio Rettung (SystemRescue)'")
+            .replacingOccurrences(of: "'Boot SystemRescue using default options'", with: "'OSStudio Revive'")
     }
     /// SHA-512 from the "<hash>  airootfs.sfs" file next to the system image.
     public static func checksum(_ text: String) -> String? {

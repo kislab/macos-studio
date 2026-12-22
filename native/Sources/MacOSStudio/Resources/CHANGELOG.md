@@ -2,7 +2,7 @@ Version 1.28.0
 
 • Datenrettung in der Werkstatt: Der neue Tab „Datenrettung“ zeigt alle Festplatten-Rettungen deines Standorts mit Fortschritt, Zustand der Festplatte und Ergebnis. „Daten öffnen“ zeigt die geretteten Dateien im Finder, sobald die Zielfestplatte angeschlossen ist.
 
-• Rettungs-Stick erstellen: OS Studio macht aus einem USB-Stick ein Rettungssystem, das einen Intel-Mac oder PC direkt in ein einfaches deutsches Programm startet. Festplatte auswählen, Ziel anschließen, retten. Die kaputte Festplatte wird nur gelesen. Unterbrochene Rettungen lassen sich fortsetzen.
+• Rettungs-Stick erstellen: OS Studio macht aus einem USB-Stick „OSStudio Revive“, ein Rettungssystem, das einen Intel-Mac oder PC direkt in ein einfaches deutsches Programm startet. Festplatte auswählen, Ziel anschließen, retten. Die kaputte Festplatte wird nur gelesen. Unterbrochene Rettungen lassen sich fortsetzen.
 
 • Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür einmal ein Update.
 

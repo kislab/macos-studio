@@ -1,4 +1,4 @@
-"""OS Studio Rettung – disk logic, ddrescue/rsync jobs and reports. No GUI code, so it can be tested anywhere.
+"""OSStudio Revive – disk logic, ddrescue/rsync jobs and reports. No GUI code, so it can be tested anywhere.
 
 Rules: the source disk is switched to read-only before anything touches it, nothing is ever formatted,
 and reports contain facts about the job only, never customer files or file names."""

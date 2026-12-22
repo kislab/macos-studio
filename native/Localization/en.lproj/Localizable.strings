@@ -1110,7 +1110,7 @@
 "Der Bericht erscheint hier von selbst, sobald der Rechner Internet hat." = "The report appears here automatically as soon as the computer is online.";
 "Der Rettungs-Rechner hat sich seit einer Weile nicht gemeldet. Er ist aus oder ohne Internet." = "The rescue computer has not reported for a while. It is off or offline.";
 "Der Stick kann danach keine Berichte mehr senden. Retten geht damit weiter. Zum Entsperren den Stick neu erstellen." = "The stick can then no longer send reports. Rescuing still works. To unlock it, create the stick again.";
-"Der Stick startet einen Intel-Mac oder PC direkt in das Rettungsprogramm und sendet Berichte an „%@“." = "The stick starts an Intel Mac or PC straight into the rescue program and sends reports to “%@”.";
+"Der Stick startet einen Intel-Mac oder PC direkt in OSStudio Revive und sendet Berichte an „%@“." = "The stick starts an Intel Mac or PC straight into OSStudio Revive and sends reports to “%@”.";
 "Der USB-Stick ist zu klein." = "The USB stick is too small.";
 "Der USB-Stick ließ sich nach dem Kopieren nicht mehr öffnen." = "The USB stick could not be opened again after copying.";
 "Der USB-Stick ließ sich nicht formatieren." = "The USB stick could not be formatted.";

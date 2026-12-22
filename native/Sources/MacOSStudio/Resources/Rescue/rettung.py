@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OS Studio Rettung – full-screen program of the rescue stick: choose disk, choose target, rescue."""
+"""OSStudio Revive – full-screen program of the rescue stick: choose disk, choose target, rescue."""
 import os, sys, threading, time, traceback
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,7 +63,7 @@ def row(spacing=12): return Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spac
 
 class App(Gtk.Window):
     def __init__(self):
-        super().__init__(title="OS Studio Rettung")
+        super().__init__(title="OSStudio Revive")
         provider = Gtk.CssProvider(); provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.disks, self.health = [], {}
@@ -72,7 +72,7 @@ class App(Gtk.Window):
         self.search = 0
         outer = column(0); self.add(outer)
         bar = row(12); bar.get_style_context().add_class("bar")
-        bar.pack_start(label("OS Studio Rettung", "brand"), False, False, 0)
+        bar.pack_start(label("OSStudio Revive", "brand"), False, False, 0)
         bar.pack_end(button("Ausschalten", self.power_off), False, False, 0)
         bar.pack_end(button("Neu starten", lambda *_: self.power_off(restart=True)), False, False, 0)
         bar.pack_end(button("WLAN …", self.wifi), False, False, 0)

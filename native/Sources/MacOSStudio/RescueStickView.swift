@@ -146,7 +146,7 @@ struct RescueStickSheet: View {
         let file = system.file
         VStack(alignment: .leading, spacing: 16) {
             Label("Rettungs-Stick erstellen", systemImage: "lifepreserver").font(.title2.bold())
-            Text("Der Stick startet einen Intel-Mac oder PC direkt in das Rettungsprogramm und sendet Berichte an „\(store.userName)“.")
+            Text("Der Stick startet einen Intel-Mac oder PC direkt in OSStudio Revive und sendet Berichte an „\(store.userName)“.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let file {
                 StickPicker(studio: studio, image: file, minimum: RescueStick.minimumBytes, target: $target)

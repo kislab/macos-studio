@@ -181,7 +181,7 @@ final class CoreTests {
         XCTAssertEqual(RescueStick.volumeLabel(bootMenu: menu), "RESCUE1304")
         XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=too long; rm"))
         XCTAssertNil(RescueStick.volumeLabel(bootMenu: "archisolabel=RESCUE123456789\""))   // FAT allows 11 characters
-        XCTAssertTrue(RescueStick.adaptedMenu(menu).contains("set timeout=5\n") && RescueStick.adaptedMenu(menu).contains("'OS Studio Rettung (SystemRescue)'"))
+        XCTAssertTrue(RescueStick.adaptedMenu(menu).contains("set timeout=5\n") && RescueStick.adaptedMenu(menu).contains("'OSStudio Revive'"))
         XCTAssertEqual(RescueStick.checksum(String(repeating: "A", count: 128) + "  airootfs.sfs\n"), String(repeating: "a", count: 128))
         XCTAssertNil(RescueStick.checksum("abc  airootfs.sfs"))
         let a = RescueStick.Access.random(), b = RescueStick.Access.random()
