@@ -106,6 +106,14 @@ final class CoreTests {
         XCTAssertTrue(FileVerify.result(actualSize: 100, expectedSize: nil, actualSHA1: nil, expectedSHA1: nil) == .noReference)
         XCTAssertTrue(Disk.hasSpace(forPath: NSTemporaryDirectory(), need: 0))
         XCTAssertFalse(Disk.hasSpace(forPath: NSTemporaryDirectory(), need: Int64.max - 1))
+        // Space macOS frees on demand counts, as in Finder; volumes without that value report 0.
+        XCTAssertEqual(Disk.usable(immediate: 30_000_000_000, important: 60_000_000_000), 60_000_000_000)
+        XCTAssertEqual(Disk.usable(immediate: 30_000_000_000, important: 0), 30_000_000_000)
+        XCTAssertEqual(Disk.usable(immediate: 30_000_000_000, important: nil), 30_000_000_000)
+        XCTAssertNil(Disk.usable(immediate: nil, important: 0))
+        XCTAssertEqual(Disk.installerNeed(bytes: 18e9), 41_000_000_000)
+        XCTAssertEqual(Disk.installerNeed(bytes: 18e9, alreadyLoaded: 18_000_000_000), 23_000_000_000)
+        XCTAssertEqual(Disk.installerNeed(bytes: 0), 20_000_000_000)
     }
     func testVDM() {
         XCTAssertEqual(VDM.fourCC("VDMs"), 0x56444D73)

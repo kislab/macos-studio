@@ -1,9 +1,24 @@
 import Foundation
 
 public enum Disk {
-    /// Free bytes on the volume that holds `path`.
+    /// Usable bytes on the volume that holds `path`, as Finder and the app's own displays count them:
+    /// including space macOS frees by itself when it is needed (snapshots, caches, iCloud copies).
     public static func freeBytes(forPath path: String) -> Int64? {
-        (try? FileManager.default.attributesOfFileSystem(forPath: path)[.systemFreeSize] as? NSNumber)?.int64Value
+        let immediate = (try? FileManager.default.attributesOfFileSystem(forPath: path)[.systemFreeSize] as? NSNumber)?.int64Value
+        let important = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
+        return usable(immediate: immediate, important: important)
+    }
+    /// The important-usage value is 0 on volumes that do not support it, so the larger value counts.
+    public static func usable(immediate: Int64?, important: Int64?) -> Int64? {
+        guard let immediate else { return important.flatMap { $0 > 0 ? $0 : nil } }
+        return max(immediate, important ?? 0)
+    }
+    /// Space for an Apple installer: the download plus the unpacked app and a reserve, at least 20 GB.
+    /// Data already on the disk from an earlier attempt does not need room again.
+    public static func installerNeed(bytes: Double, alreadyLoaded: Int64 = 0) -> Int64 {
+        let full = Int64(max(bytes * 2 + 5e9, 20e9))
+        return max(0, full - max(0, min(alreadyLoaded, Int64(max(bytes, 0)))))
     }
     /// True when the volume at `path` has room for `need` bytes plus a safety margin.
     public static func hasSpace(forPath path: String, need: Int64, margin: Int64 = 2_000_000_000) -> Bool {

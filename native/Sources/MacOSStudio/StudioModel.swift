@@ -404,10 +404,13 @@ import StudioCore
         }
         // Same rule as everywhere else: unknown free space does not block. Apple packages are first
         // stored in ~/Library/Caches, the finished installer lands in /Applications – check both volumes.
-        let need = Int64(max(item.bytes * 2 + 5e9, 20e9))
+        let need = Disk.installerNeed(bytes: item.bytes, alreadyLoaded: Self.loadedBytes(item))
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path
-        guard Disk.hasSpace(forPath: "/Applications", need: need, margin: 0), Disk.hasSpace(forPath: caches, need: need, margin: 0) else {
-            error = String(localized: "Nicht genügend freier Speicher für Download und Entpacken."); return
+        if let short = ["/Applications", caches].first(where: { !Disk.hasSpace(forPath: $0, need: need, margin: 0) }) {
+            func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+            let message = String(localized: "Nicht genügend freier Speicher für Download und Entpacken.\nBenötigt: \(size(need)), frei: \(size(Disk.freeBytes(forPath: short) ?? 0)).")
+            status = String(localized: "Download fehlgeschlagen"); error = message
+            recordDownload(item, success: false, detail: message.replacingOccurrences(of: "\n", with: " ")); return
         }
         if !item.offeredForThisMac, item.packageURL != nil { await downloadPackage(item); return }
         busy = true; flashing = false; completedPath = ""; log = ""; activeTitle = item.title + " " + item.version
@@ -585,6 +588,12 @@ import StudioCore
             .appendingPathComponent("com.appletools.macosstudio/Packages", isDirectory: true)
     }
     private static func packageFile(_ item: Installer) -> URL { packagesFolder.appendingPathComponent("InstallAssistant-\(item.build).pkg") }
+    /// Bytes of this installer's packages already stored completely by an earlier attempt.
+    private static func loadedBytes(_ item: Installer) -> Int64 {
+        guard item.packageURL != nil, !item.offeredForThisMac else { return 0 }
+        let files = item.assembledFromParts ? item.packageParts.map { partsFolder(item).appendingPathComponent($0.name) } : [packageFile(item)]
+        return files.reduce(0) { $0 + (((try? FileManager.default.attributesOfItem(atPath: $1.path)[.size]) as? NSNumber)?.int64Value ?? 0) }
+    }
     private static func partsFolder(_ item: Installer) -> URL { packagesFolder.appendingPathComponent("\(item.build)-parts", isDirectory: true) }
 
     /// Deletes a work folder, but never descends into a disk image still mounted at <folder>/mount.

@@ -1,3 +1,9 @@
+Version 1.25.1
+
+• „Nicht genügend freier Speicher“ trotz freiem Platz: Vor dem Laden eines macOS-Installers zählt OS Studio jetzt auch den Platz mit, den macOS bei Bedarf selbst freimacht, so wie der Finder und die Speicheranzeige in der App. Bisher konnte der Download gesperrt sein, obwohl genug frei war. Dasselbe gilt für IPSW-Downloads und Installer aus dem Netzwerk.
+
+• Reicht der Platz wirklich nicht, nennt die Meldung jetzt den benötigten und den freien Speicher. Bereits vollständig geladene Apple-Pakete werden beim Fortsetzen nicht noch einmal eingerechnet.
+
 Version 1.25.0
 
 • Werkstatt ohne Ersatzteil-Lager: Die iPhone-Displays und -Akkus sind aus der Werkstatt entfernt. Dazu gehören auch die Teile-Anfragen zwischen den Standorten, das automatische Abbuchen beim Drucken eines Auftrags und der Lager-Hinweis beim angeschlossenen iPhone. Leihgeräte, Team-Notizen und die Übersicht von unterwegs bleiben wie gehabt.

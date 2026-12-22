@@ -366,7 +366,7 @@
 "Download abgebrochen" = "Download cancelled";
 "Installer geladen und geprüft" = "Installer downloaded and checked";
 "Apple hat den Vorgang beendet, aber kein passender Installer mit Installationsdaten wurde gefunden. Unter „Installer lokal“ kannst du unvollständige Downloads prüfen und entfernen." = "Apple finished, but no matching installer with installation data was found. Under “Local Installers” you can check and remove incomplete downloads.";
-"Nicht genügend freier Speicher für Download und Entpacken." = "Not enough free space for downloading and unpacking.";
+"Nicht genügend freier Speicher für Download und Entpacken.\nBenötigt: %@, frei: %@." = "Not enough free space for downloading and unpacking.\nRequired: %@, free: %@.";
 "Bitte eine Version wie 15.7.2 eingeben." = "Please enter a version like 15.7.2.";
 "Download fehlgeschlagen" = "Download failed";
 "Apple-Paket wird geladen …" = "Downloading Apple package …";
