@@ -4,6 +4,8 @@ Version 1.28.0
 
 • Rettungs-Stick erstellen: OS Studio macht aus einem USB-Stick „OSStudio Revive“, ein Rettungssystem, das einen Intel-Mac oder PC direkt in ein einfaches deutsches Programm startet. Festplatte auswählen, Ziel anschließen, retten. Die kaputte Festplatte wird nur gelesen. Unterbrochene Rettungen lassen sich fortsetzen.
 
+• Aussehen wie OS Studio: Der Stick startet ohne Menü mit eigener Startanimation. Ein kurzer Assistent fragt nach Auflösung, Schriftgröße, Tastatur und Internet. Danach siehst du nur das Rettungsprogramm, keinen Linux-Desktop.
+
 • Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür einmal ein Update.
 
 Version 1.27.0
