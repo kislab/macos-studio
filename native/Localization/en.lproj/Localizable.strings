@@ -1343,3 +1343,7 @@
 "z. B. 169.254.0.2" = "e.g. 169.254.0.2";
 "z. B. 4711" = "e.g. 4711";
 "Über SSH ausführen" = "Run over SSH";
+
+/* Experimental marker on new Werkstatt tabs */
+"Experimentell" = "Experimental";
+"Neu und noch nicht an echter Hardware getestet. Bitte mit Bedacht einsetzen." = "New and not yet tested on real hardware. Please use with care.";

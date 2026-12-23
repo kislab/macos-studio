@@ -532,11 +532,13 @@ struct WorkshopView: View {
                 }
             }
             if tab == 3 {
+                experimentalBanner
                 SoftwareCheckView()
             } else {
                 SearchField(prompt: tab == 2 ? String(localized: "Auftrag, Festplatte oder Rechner suchen") : String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
+                        if tab == 2 { experimentalBanner }
                         if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, studio: studio, query: query) { creatingStick = true } } else { notesList }
                         if tab != 2 { RemoteStatusCard().padding(.top, 6) }
                     }
@@ -544,6 +546,21 @@ struct WorkshopView: View {
                 }
             }
         }
+    }
+
+    /// Shown on the still-new, not-yet-hardware-tested tabs (Datenrettung, Software-Probleme).
+    private var experimentalBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "flask.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Experimentell").font(.callout.weight(.semibold))
+                Text("Neu und noch nicht an echter Hardware getestet. Bitte mit Bedacht einsetzen.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.3)))
     }
 
     // MARK: Loaners
