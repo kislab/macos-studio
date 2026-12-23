@@ -1144,12 +1144,12 @@ class App(Gtk.Window):
     def confirm(self, d, text, yes):
         """For everything that destroys data: shows exactly which disk, and the word has to be typed."""
         if self.remote: return False
-        w = Gtk.Dialog(transient_for=self, modal=True, title=yes); w.set_decorated(False); w.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(w, True, "dialog"); box = w.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(14))
+        w = Gtk.Dialog(transient_for=self, modal=True, title=yes); w.set_decorated(False); w.set_resizable(False); w.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(w, True, "dialog"); box = w.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(14))
         names = ", ".join(p.label for p in d.parts if p.label and p.label != "EFI"); box.pack_start(self.titled("erase", "red", label(f"„{d.name}“ wirklich überschreiben?", "h2", wrap=True), label(text, "sub", wrap=True, chars=46), size=46), False, False, 0)
         for name, value in (("Größe", core.size(d.bytes)), ("Seriennummer", d.serial or "unbekannt"), ("Anschluss", "USB" if d.usb else "eingebaut"), ("Inhalt", " · ".join(x for x in (d.formats, names) if x) or "leer oder unbekannt")): box.pack_start(self.fact_line(name, value), False, False, 0)
-        entry = Gtk.Entry(); entry.set_placeholder_text("Zum Bestätigen „löschen“ eintippen"); good = lambda: entry.get_text().strip().casefold() in ("löschen", "loeschen", "loschen")
+        entry = Gtk.Entry(); hint = label("Zum Bestätigen „löschen“ eintippen:", "name", wrap=True); good = lambda: entry.get_text().strip().casefold() in ("löschen", "loeschen", "loschen")
         go = self.button(yes, lambda: good() and w.response(1), "stop"); go.set_sensitive(False); entry.connect("changed", lambda *_: go.set_sensitive(good())); foot = row(self.px(10)); foot.set_halign(Gtk.Align.END); foot.pack_start(self.button("Abbrechen", lambda: w.response(0)), False, False, 0); foot.pack_start(go, False, False, 0)
-        box.pack_start(entry, False, False, 0); box.pack_start(foot, False, False, 0); w.show_all(); entry.grab_focus(); self.asking = True; self.asked = w; ok = w.run() == 1 and good(); self.asking = False; self.asked = None; w.destroy(); return ok and not self.remote
+        box.pack_start(hint, False, False, 0); box.pack_start(entry, False, False, 0); box.pack_start(foot, False, False, 0); w.show_all(); entry.grab_focus(); self.asking = True; self.asked = w; ok = w.run() == 1 and good(); self.asking = False; self.asked = None; w.destroy(); return ok and not self.remote
     def fact_line(self, name, value):
         line = row(self.px(14)); mark(line, True, "line"); left = label(name, "dim"); left.set_size_request(self.px(150), -1); left.set_valign(Gtk.Align.START); line.pack_start(left, False, False, 0); line.pack_start(label(str(value), "name", wrap=True, chars=60), True, True, 0); return line
     def run_task(self, task):
