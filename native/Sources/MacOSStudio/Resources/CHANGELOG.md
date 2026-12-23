@@ -12,6 +12,8 @@ Version 1.28.0
 
 • Aussehen wie OS Studio: Der Stick startet ohne Menü mit eigener Startanimation. Ein kurzer Assistent fragt nach Auflösung, Schriftgröße, Tastatur und Internet. Danach siehst du nur das Rettungsprogramm, keinen Linux-Desktop.
 
+• Frühere Rettungen löschen: Unter „Datenrettung“ löschst du alte Rettungen einzeln oder zusammen, auf Wunsch samt den geretteten Daten. Das geht mit der Festplatte an deinem Mac, aus der Ferne am Rettungs-PC und direkt am Rettungs-PC in der Übersicht.
+
 • Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür und für das Fernretten je einmal ein Update.
 
 Version 1.27.0

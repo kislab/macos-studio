@@ -376,6 +376,7 @@ class App(Gtk.Window):
         if section == "home": self.home()
         elif section == "wifi": self.wifi_page()
         elif section == "settings": self.settings_page()
+        elif section == "saved": self.saved_page()
         elif self.job: self.show_progress()
         elif self.disks: self.show_rescue()
         else: self.find_disks()
@@ -400,7 +401,7 @@ class App(Gtk.Window):
         def action(icon, color, title, detail, go): return self.button("", go, "card", self.titled(icon, color, title, detail, self.icon("go-next", 13), chars=28))
         self.add_all(self.grid([action("drive-harddisk", "orange", "Festplatte retten", "Festplatte wählen, Ziel wählen, fertig", rescue), action("network-wireless", "teal", "Internet verbinden", "WLAN auswählen oder Kabel prüfen", lambda: self.go("wifi")),
                                 action("video-display", "accent", "Bildschirm anpassen", "Auflösung, Schriftgröße, hell oder dunkel", lambda: self.go("settings")), action("input-keyboard", "purple", "Tastatur ändern", "Deutsch, Apple, Schweiz und weitere", lambda: self.go("settings")),
-                                action("preferences-system", "green", "Einrichtung starten", "Alle Schritte noch einmal durchgehen", lambda: self.assistant(0)), action("system-reboot", "red", "Neu starten", "Vorher wird alles gesichert", lambda: self.power_off(restart=True))], 3 if self.columns3 else 2))
+                                action("user-trash", "green", "Frühere Rettungen löschen", "Platz auf der Zielfestplatte schaffen", lambda: self.go("saved")), action("system-reboot", "red", "Neu starten", "Vorher wird alles gesichert", lambda: self.power_off(restart=True))], 3 if self.columns3 else 2))
         self.link = label("", "badge"); self.add_all(self.card(self.titled("network-server", "green", "Werkstatt-Datenbank", "Rettungen erscheinen in OS Studio unter Werkstatt → Datenrettung.", self.link, chars=90))); self.show_link(*self.link_state); self.shown()
         visit = self.visit
         def tick():
@@ -417,6 +418,49 @@ class App(Gtk.Window):
         if running: found(None, None)
         else: self.work(core.disks, found)
         self.work(core.online, checked)
+
+    # ---------------------------------------------------------------- earlier rescues on the target drives
+    def busy(self): return bool(self.job and self.job.active) or self.preparing or bool(self.job) and self.ejected == "busy"
+    def saved_page(self):
+        self.frame(); visit = self.visit; self.add_all(self.header("Frühere Rettungen", "Gerettete Daten auf den angeschlossenen Zielfestplatten. Was du hier löschst, ist endgültig weg."))
+        area = column(self.px(12)); self.add_all(area)
+        if self.busy(): area.pack_start(self.note("Solange gerettet oder gesucht wird, kann nichts gelöscht werden. Bitte gleich noch einmal öffnen."), False, False, 0); self.shown(); return
+        spin = Gtk.Spinner(); spin.set_size_request(self.px(32), self.px(32)); spin.start(); area.pack_start(spin, False, False, 0); self.shown(); self.preparing = True
+        def found(items, error):
+            self.preparing = False
+            if visit != self.visit: return
+            for w in area.get_children(): w.destroy()
+            if error or not items: area.pack_start(self.note(error) if error else label("Keine früheren Rettungen gefunden. Bitte die Zielfestplatte anschließen.", "sub", wrap=True), False, False, 0)
+            for x in items or []:
+                state = {"done": ("Fertig", "good"), "paused": ("Angehalten", "warning"), "running": ("Unterbrochen", "warning")}.get(x["state"], ("Fehlgeschlagen", "bad")); t = time.localtime(x["started"])
+                end = row(self.px(12)); badge = label(state[0], "badge", state[1]); badge.set_valign(Gtk.Align.CENTER); end.pack_start(badge, False, False, 0); end.pack_start(self.button("Löschen …", lambda x=x: self.delete_saved([x])), False, False, 0)
+                area.pack_start(self.card(self.titled("drive-harddisk", "orange", x["title"] or x["disk"], f"{x['disk']} · {core.size(x['bytes'])} · {t.tm_mday}. {MONTHS[t.tm_mon - 1]} {t.tm_year} · auf „{x['target']}“", end, chars=80)), False, False, 0)
+            if items and len(items) > 1: self.foot.pack_end(self.button(f"Alle {len(items)} löschen …", lambda: self.delete_saved(items)), False, False, 0); self.foot.show_all()
+            area.show_all()
+        self.work(lambda: core.earlier(core.disks()), found)
+    def delete_saved(self, items):
+        if self.busy(): return
+        what = f"„{items[0]['title'] or items[0]['disk']}“" if len(items) == 1 else f"{len(items)} Rettungen"
+        if not self.dialog(f"{what} endgültig löschen?", f"{core.size(sum(x['bytes'] for x in items))} gerettete Daten werden gelöscht. Das lässt sich nicht rückgängig machen.", [("Abbrechen", False, "plain"), ("Löschen", True, "go")], "user-trash", "red"): return
+        self.waiting("Wird gelöscht …", dock=False)
+        def done(_, error):
+            self.go("saved")
+            if error: self.message("Nicht alles gelöscht", error)
+        names = {x["target"] for x in items}
+        self.erase({n: [x["key"] for x in items if x["target"] == n] for n in names}, done)
+    def erase(self, wanted, done):
+        """`wanted`: {drive name: keys}. The reports in OS Studio then say that the data is gone."""
+        self.preparing = True
+        def go():
+            gone = set(); here = core.disks()
+            try:
+                for name, keys in wanted.items(): gone |= core.delete_earlier(here, name, keys)
+            finally:
+                for key in gone:
+                    if self.reporter: self.reporter.erased(key)
+            return gone
+        def ready(gone, error): self.preparing = False; done(gone, error)
+        self.work(go, ready)
 
     # ---------------------------------------------------------------- setup assistant
     STEPS = ("Bildschirm", "Tastatur", "Internet", "Fertig")
@@ -715,6 +759,11 @@ class App(Gtk.Window):
                 self.begin(d, part, mode, title, lambda percent: data.get("resume", True), failed, lambda: answer(True, "Die Rettung läuft."))
             def find(): self.disks = self.seen = core.disks(); return core.chosen(data, self.seen)
             self.work(find, ready)
+        elif action == "delete":
+            keys = [k for k in data.get("keys") or [] if isinstance(k, str)][:10]
+            if self.busy(): return answer(False, "Auf diesem Rechner läuft gerade eine Rettung. Bitte danach löschen.")
+            if not keys: return answer(False, "Es wurde nichts ausgewählt.")
+            self.erase({str(data.get("target")): keys}, lambda gone, error: answer(not error, error or " ".join(sorted(gone))))
         elif action == "scan": self.work(self.look, lambda _, error: answer(not error, error or "Festplatten neu gesucht."))
         elif action in ("stop", "skip"):
             if not active: return answer(False, "Es läuft keine Rettung.")

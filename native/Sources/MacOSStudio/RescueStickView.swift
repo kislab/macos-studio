@@ -7,7 +7,8 @@ struct RescueList: View {
     @ObservedObject var store: WorkshopStore
     let query: String
     let createStick: () -> Void
-    @State private var deleting: Workshop.Rescue?
+    private struct Choice: Identifiable { let id = UUID(), ids: Set<String> }
+    @State private var deleting: Choice?
     @State private var locking: Workshop.StickAccess?
     @State private var opening = ""
     @State private var problem: String?
@@ -25,6 +26,13 @@ struct RescueList: View {
             } else {
                 let shown = store.rescues.filter { $0.matches(query) }
                 if shown.isEmpty { store.rescues.isEmpty ? AnyView(intro) : AnyView(Text("Nichts gefunden.").foregroundStyle(.secondary).padding(20).frame(maxWidth: .infinity)) }
+                if store.rescues.count > 1 {
+                    HStack {
+                        Text("Rettungen").font(.headline)
+                        Spacer()
+                        Button("Rettungen löschen …", systemImage: "trash") { deleting = Choice(ids: []) }
+                    }.padding(.top, 6)
+                }
                 ForEach(shown) { row($0) }
                 if !store.sticks.isEmpty { stickList }
             }
@@ -34,9 +42,7 @@ struct RescueList: View {
         .confirmationDialog(ending?.action == "restart" ? "Rettungs-Rechner neu starten?" : "Rettungs-Rechner ausschalten?", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } })) {
             if let ending { Button(ending.action == "restart" ? "Neu starten" : "Ausschalten", role: .destructive) { send(ending.action, to: ending.machine) } }
         } message: { Text(ending?.machine.job?.running == true ? "Die laufende Rettung wird vorher angehalten und kann später fortgesetzt werden." : "Vorher wird alles gesichert.") }
-        .confirmationDialog("Bericht löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { rescue in
-            Button("Löschen", role: .destructive) { Task { await store.delete(rescue) } }
-        } message: { _ in Text("Gelöscht wird nur der Bericht. Die geretteten Daten auf der Festplatte bleiben erhalten.") }
+        .sheet(item: $deleting) { RescueDeleteSheet(store: store, chosen: $0.ids) }
         .confirmationDialog("Rettungs-Stick sperren?", isPresented: Binding(get: { locking != nil }, set: { if !$0 { locking = nil } }), presenting: locking) { stick in
             Button("Sperren", role: .destructive) { Task { await store.lock(stick) } }
         } message: { _ in Text("Der Stick kann danach keine Berichte mehr senden. Retten geht damit weiter. Zum Entsperren den Stick neu erstellen.") }
@@ -146,7 +152,7 @@ struct RescueList: View {
                         .help("Die Festplatte mit den geretteten Daten muss an diesem Mac angeschlossen sein")
                 }
                 Menu {
-                    Button("Bericht löschen …", role: .destructive) { deleting = r }
+                    Button("Löschen …", role: .destructive) { deleting = Choice(ids: [r.id]) }.disabled(r.state == "running" && !silent)
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             }
             if r.state == "running" { StudioBar(value: r.progress, color: silent ? .orange : .accentColor) }
@@ -201,6 +207,73 @@ struct RescueList: View {
             }.padding(.top, 8)
         } label: { Text("Rettungs-Sticks (\(store.sticks.count))").font(.headline) }
         .padding(12).card(radius: 12)
+    }
+}
+
+/// Deletes earlier rescues: the reports, and the rescued data wherever its disk is connected.
+struct RescueDeleteSheet: View {
+    @ObservedObject var store: WorkshopStore
+    @State var chosen: Set<String>
+    @Environment(\.dismiss) private var dismiss
+    @State private var data = true
+    @State private var asking = false
+    @State private var working = false
+    @State private var problem: String?
+
+    var body: some View {
+        let list = store.rescues.filter { $0.state != "running" || $0.isSilent() }
+        let places = Dictionary(uniqueKeysWithValues: list.map { ($0.id, store.place(of: $0)) })
+        let picked = list.filter { chosen.contains($0.id) }
+        let away = picked.filter { if case .away = places[$0.id] { return $0.rescuedBytes > 0 }; return false }.count
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Rettungen löschen", systemImage: "trash").font(.title2.bold())
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(list) { r in
+                        let on = chosen.contains(r.id)
+                        Button { if on { chosen.remove(r.id) } else { chosen.insert(r.id) } } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(verbatim: r.title.isEmpty ? r.disk : r.title).font(.body.weight(.medium))
+                                    Text(verbatim: [r.disk, r.rescuedBytes > 0 ? ByteCountFormatter.string(fromByteCount: Int64(r.rescuedBytes), countStyle: .file) : "", r.created?.formatted(date: .abbreviated, time: .omitted) ?? "", r.target.isEmpty ? "" : String(localized: "auf „\(r.target)“")].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                switch places[r.id] ?? .away {
+                                case .mac: StatusBadge(text: String(localized: "An diesem Mac"), color: .green)
+                                case .remote: StatusBadge(text: String(localized: "Am Rettungs-PC"), color: .blue)
+                                case .away: StatusBadge(text: String(localized: "Nicht angeschlossen"), color: .orange)
+                                }
+                            }
+                            .padding(10).contentShape(Rectangle())
+                            .background(on ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.frame(maxHeight: 320)
+            Toggle("Auch die geretteten Daten löschen", isOn: $data)
+            if data, away > 0 {
+                Label("Bei \(away) ist die Festplatte nicht angeschlossen. Dort wird nur der Bericht gelöscht, die Daten bleiben auf der Festplatte.", systemImage: "externaldrive.badge.xmark")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            if let problem { Text(verbatim: problem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                Button(picked.count == list.count ? "Nichts auswählen" : "Alle auswählen") { chosen = picked.count == list.count ? [] : Set(list.map(\.id)) }
+                if working { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Abbrechen", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Löschen (\(picked.count))", role: .destructive) { asking = true }.buttonStyle(.borderedProminent).tint(.red).disabled(picked.isEmpty)
+            }
+        }
+        .disabled(working)
+        .padding(24).frame(width: 560)
+        .confirmationDialog("Endgültig löschen?", isPresented: $asking) {
+            Button("Löschen", role: .destructive) {
+                working = true; problem = nil
+                Task { problem = await store.delete(picked, data: data); working = false; if problem == nil { dismiss() } }
+            }
+        } message: { Text(data ? "Berichte und gerettete Daten werden gelöscht. Das lässt sich nicht rückgängig machen." : "Gelöscht werden nur die Berichte. Die geretteten Daten auf der Festplatte bleiben erhalten.") }
     }
 }
 

@@ -174,4 +174,25 @@ assert next(x[2] for x in link.log if x[0] == "PATCH" and "machines" in x[1])["l
 link.owner, view = "", dict(view, job=dict(key="k", title="Kunde", state="running")); link.log.clear(); far.show(); shown = link.log[-1][2]; assert shown["data"]["job"]["title"] == "" and "location" not in shown and shown["data"]["stick"] == "Theke"
 link.owner = "n"; far.sent = None; far.show(); assert link.log[-1][2]["data"]["job"]["title"] == "Kunde"
 
+# Deleting earlier rescues: only the chosen folders with the right key, only on the drive with that name; others are never opened for writing
+with tempfile.TemporaryDirectory() as root:
+    c.TARGET_MOUNT = root; mounts = []; real_run, real_ismount = c.run, os.path.ismount; mounted = set(); os.path.ismount = lambda p: p in mounted
+    def fake(*a, **k):
+        if a[0] == "mount": mounts.append((a[5], a[4].split(",")[0])); mounted.add(a[6])
+        if a[0] == "umount": mounted.discard(a[1])
+        return 0, "", ""
+    c.run = fake
+    class P: 
+        def __init__(s, path, label): s.path, s.label, s.fstype, s.disk, s.bytes = path, label, "exfat", None, 10**12
+    class DD:
+        def __init__(s, *parts): s.parts, s.name = parts, "Platte"
+    drives = [DD(P("/dev/sdb1", "Sicherung")), DD(P("/dev/sdc1", "Andere"))]
+    def put(dev, name, key, started): f = os.path.join(root, dev, c.FOLDER, name); os.makedirs(os.path.join(f, "dateien")); open(os.path.join(f, c.IMAGE), "wb").write(b"x" * 1000); open(os.path.join(f, "dateien", "a"), "w").write("a"); c.write_json(os.path.join(f, c.REPORT), dict(key=key, title=name, state="done", started=started)); return f
+    one, two_, other = put("sdb1", "eins", "k1", 1), put("sdb1", "zwei", "k2", 2), put("sdc1", "fremd", "k1", 3); own = os.path.join(root, "sdb1", c.FOLDER, "eigenes"); os.makedirs(own)
+    listed = c.earlier(drives); assert [x["title"] for x in listed] == ["fremd", "zwei", "eins"] and listed[0]["bytes"] > 1000 and {m for _, m in mounts} == {"ro"} and not mounted
+    mounts.clear(); assert c.delete_earlier(drives, "Sicherung", ["k1", "fehlt"]) == {"k1"} and not os.path.exists(one) and os.path.exists(two_) and os.path.exists(other) and os.path.isdir(own)
+    assert mounts == [("/dev/sdb1", "ro"), ("/dev/sdb1", "rw")] and not mounted
+    mounts.clear(); assert c.delete_earlier(drives, "Sicherung", ["fehlt"]) == set() and mounts == [("/dev/sdb1", "ro")]
+    c.run, os.path.ismount = real_run, real_ismount
+
 print("Rettungsprogramm: alle Prüfungen bestanden")

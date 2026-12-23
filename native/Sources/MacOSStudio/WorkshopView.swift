@@ -176,11 +176,12 @@ enum WorkshopKeychain {
         } catch { return Self.describe(error) }
     }
     /// Sends an order to a rescue computer and waits for its answer. Returns nil on success, otherwise what went wrong.
-    func order(_ action: String, _ data: [String: Any] = [:], to machine: Workshop.RescueMachine) async -> String? {
-        guard let client else { return String(localized: "Bitte zuerst anmelden.") }
+    func order(_ action: String, _ data: [String: Any] = [:], to machine: Workshop.RescueMachine) async -> String? { await ask(action, data, of: machine).problem }
+    private func ask(_ action: String, _ data: [String: Any], of machine: Workshop.RescueMachine, wait: Double = 45) async -> (problem: String?, answer: String) {
+        guard let client else { return (String(localized: "Bitte zuerst anmelden."), "") }
         do {
             var command: Workshop.RescueCommand = try await client.save(.rescueCommands, id: "", fields: ["location": locationId, "stick": machine.stick, "session": machine.session, "action": action, "data": data, "state": "new"])
-            let end = Date().addingTimeInterval(45)
+            let end = Date().addingTimeInterval(wait)
             while command.state == "new", Date() < end {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 if let now: Workshop.RescueCommand = try? await client.find(.rescueCommands, filter: "id='\(command.id)'").first { command = now }
@@ -188,12 +189,60 @@ enum WorkshopKeychain {
             // Withdrawn or finished: an order never stays behind and starts something later.
             try? await client.delete(.rescueCommands, id: command.id)
             await loadMachines()
-            if command.state == "new" { return String(localized: "Der Rettungs-Rechner hat nicht geantwortet. Ist er noch an und mit dem Internet verbunden?") }
-            return command.state == "done" ? nil : command.answer
-        } catch { return Self.describe(error) }
+            if command.state == "new" { return (String(localized: "Der Rettungs-Rechner hat nicht geantwortet. Ist er noch an und mit dem Internet verbunden?"), "") }
+            return command.state == "done" ? (nil, command.answer) : (command.answer, "")
+        } catch { return (Self.describe(error), "") }
     }
     func delete(_ rescue: Workshop.Rescue) async {
         await change { client in try await client.delete(.rescues, id: rescue.id); rescues.removeAll { $0.id == rescue.id } }
+    }
+    /// Where the rescued data of a report can be reached right now.
+    enum Place { case mac(URL), remote(Workshop.RescueMachine), away }
+    func place(of rescue: Workshop.Rescue) -> Place {
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
+        if let folder = rescue.location(volumes: volumes) { return .mac(folder) }
+        if let machine = machines.first(where: { !$0.isFree && $0.job?.running != true && $0.targets.contains { $0.name == rescue.target } }) { return .remote(machine) }
+        return .away
+    }
+    /// Deletes reports and, where reachable, the rescued data. A report stays if its data could not be deleted. Returns what went wrong.
+    func delete(_ list: [Workshop.Rescue], data: Bool) async -> String? {
+        var problems: [String] = [], reports: [Workshop.Rescue] = [], remote: [String: (machine: Workshop.RescueMachine, target: String, list: [Workshop.Rescue])] = [:]
+        for rescue in list {
+            guard data else { reports.append(rescue); continue }
+            switch place(of: rescue) {
+            case .away: reports.append(rescue)
+            case .remote(let machine): remote[machine.id + rescue.target, default: (machine, rescue.target, [])].list.append(rescue)
+            case .mac(let folder):
+                do {
+                    try await Self.closeImage(in: folder)
+                    try await Task.detached { try rescue.deleteData(at: folder) }.value
+                    reports.append(rescue)
+                } catch { problems.append("\(rescue.title): \(error.localizedDescription)") }
+            }
+        }
+        for group in remote.values {
+            for start in stride(from: 0, to: group.list.count, by: 10) {
+                let part = Array(group.list[start..<min(start + 10, group.list.count)])
+                let (problem, answer) = await ask("delete", ["target": group.target, "keys": part.map(\.key)], of: group.machine, wait: 120)
+                if let problem { problems.append(problem); continue }
+                let gone = Set(answer.split(separator: " ").map(String.init))
+                reports += part.filter { gone.contains($0.key) }
+                let missing = part.filter { !gone.contains($0.key) }
+                if !missing.isEmpty { problems.append(String(localized: "Nicht auf der Festplatte am Rettungs-Rechner gefunden: \(missing.map(\.title).joined(separator: ", ")). Den Bericht kannst du ohne die Daten löschen.")) }
+            }
+        }
+        for rescue in reports { await delete(rescue) }
+        return problems.isEmpty ? nil : problems.joined(separator: "\n")
+    }
+    /// A disk image that is still open in Finder is ejected before its file goes.
+    private static func closeImage(in folder: URL) async throws {
+        let info = try await Command().run("/usr/bin/hdiutil", ["info", "-plist"], timeout: 30)
+        let list = (try? PropertyListSerialization.propertyList(from: Data(info.output.utf8), format: nil)) as? [String: Any]
+        for image in list?["images"] as? [[String: Any]] ?? [] where (image["image-path"] as? String).map({ URL(fileURLWithPath: $0).standardizedFileURL.deletingLastPathComponent().path == folder.standardizedFileURL.path }) == true {
+            guard let device = (image["system-entities"] as? [[String: Any]])?.compactMap({ $0["dev-entry"] as? String }).min(by: { $0.count < $1.count }) else { continue }
+            let result = try await Command().run("/usr/bin/hdiutil", ["detach", device], timeout: 60)
+            if result.status != 0 { throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: String(localized: "Das Abbild ist noch geöffnet. Bitte im Finder auswerfen und noch einmal versuchen.")]) }
+        }
     }
     func lock(_ stick: Workshop.StickAccess) async {
         await change { client in try await client.delete(.rescueSticks, id: stick.id); sticks.removeAll { $0.id == stick.id } }

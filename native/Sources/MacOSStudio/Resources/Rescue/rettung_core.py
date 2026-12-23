@@ -233,6 +233,47 @@ def saved_reports(root):
     return found
 
 
+def _look_inside(part, use):
+    """Runs use(target) with the drive mounted read-only, or as it is if it is mounted already."""
+    t = Target(part); own = not os.path.ismount(t.root)
+    if own:
+        os.makedirs(t.root, exist_ok=True)
+        if run("mount", "-t", part.fstype, "-o", "ro,noatime", part.path, t.root)[0] != 0: return None
+    try: return use(t)
+    finally:
+        if own: run("umount", t.root, timeout=600)
+
+
+def earlier(all_disks):
+    """Rescues that lie on the connected target drives: [{key, title, disk, state, started, bytes, target, part}], newest first."""
+    def bytes_in(folder): return sum(os.lstat(os.path.join(d, f)).st_size for d, _, names in os.walk(folder) for f in names)
+    def use(t): return [dict(key=r["key"], title=str(r.get("title") or ""), disk=str(r.get("disk") or ""), state=str(r.get("state") or ""), started=r.get("started") or 0, bytes=bytes_in(folder), target=t.name, part=t.part) for folder, r in saved_reports(t.root)]
+    found = [x for d in all_disks for p in d.parts if p.fstype in WRITABLE for x in _look_inside(p, use) or []]
+    return sorted(found, key=lambda x: -x["started"])
+
+
+def delete_earlier(all_disks, target_name, keys):
+    """Deletes whole rescue folders for good; returns the keys that are gone. Only drives with this name that really hold them are opened for writing."""
+    gone, keys = set(), set(keys)
+    for part in (p for d in all_disks for p in d.parts if p.fstype in WRITABLE and (p.label or d.name) == target_name):
+        if not _look_inside(part, lambda t: any(r["key"] in keys for _, r in saved_reports(t.root))): continue
+        t = Target(part); own = not os.path.ismount(t.root)
+        try:
+            if own and run("mount", "-t", part.fstype, "-o", "rw,noatime", part.path, t.root)[0] != 0: raise RuntimeError(f"„{t.name}“ lässt sich nicht beschreiben.")
+            for folder, r in saved_reports(t.root):
+                if r["key"] not in keys or os.path.islink(folder) or os.path.dirname(folder) != os.path.join(t.root, FOLDER): continue
+                # The report goes last: after an interruption the rest can still be found and deleted.
+                for name in os.listdir(folder):
+                    path = os.path.join(folder, name)
+                    if name != REPORT: shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+                shutil.rmtree(folder); gone.add(r["key"])
+        except OSError as e: raise RuntimeError(f"„{t.name}“: Löschen nicht möglich ({e.strerror}).")
+        finally:
+            if own: t.unmount()
+            else: run("sync", timeout=600)
+    return gone
+
+
 def resumable(root, disk):
     """An unfinished image of exactly this disk on the target."""
     for folder, r in reversed(saved_reports(root)):
@@ -699,7 +740,7 @@ class Job:
         have = os.path.getsize(image) if os.path.exists(image) else 0
         need = self.disk.bytes - have + 200_000_000
         if self.target.free < need:
-            raise RuntimeError(f"Auf „{self.target.name}“ sind nur {size(self.target.free)} frei, gebraucht werden {size(need)}.")
+            raise RuntimeError(f"Auf „{self.target.name}“ sind nur {size(self.target.free)} frei, gebraucht werden {size(need)}. Frühere Rettungen lassen sich in der Übersicht löschen.")
         n, lost, round_good = min(self.report.get("way", 0), len(WAYS) - 1), 0, self.report["rescued_bytes"]
         while True:
             name, options, prepare = WAYS[n]
@@ -1011,6 +1052,13 @@ class Reporter:
         else:
             body.update(stick=self.stick, location=self.owner or self.location)
             self.records[key] = self.call("POST", "/api/collections/rescue_jobs/records", body)["id"]
+
+    def erased(self, key):
+        """The rescued data was deleted: correct the report, if it is still there and belongs to this stick."""
+        try:
+            items = self.call("GET", "/api/collections/rescue_jobs/records?" + urllib.parse.urlencode({"filter": f"key='{key}' && stick='{self.stick}'", "perPage": 1}))["items"]
+            if items: self.call("PATCH", "/api/collections/rescue_jobs/records/" + items[0]["id"], dict(rescued_bytes=0, message="Die geretteten Daten wurden gelöscht."))
+        except Exception: pass
 
     def step(self):
         """One attempt; returns the seconds to wait before the next one."""

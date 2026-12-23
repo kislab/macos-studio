@@ -1098,8 +1098,6 @@
 "2. Den Intel-Mac oder PC mit der kaputten Festplatte vom Stick starten. Am Mac dafür die Wahltaste (⌥) gedrückt halten." = "2. Start the Intel Mac or PC with the faulty drive from the stick. On a Mac, hold the Option key (⌥).";
 "3. Eine leere Festplatte im Format ExFAT für die geretteten Daten anschließen und den Anweisungen folgen." = "3. Connect an empty ExFAT drive for the rescued data and follow the instructions.";
 "Angehalten" = "Paused";
-"Bericht löschen …" = "Delete report …";
-"Bericht löschen?" = "Delete report?";
 "Bitte die Festplatte „%@“ mit den geretteten Daten an diesen Mac anschließen." = "Please connect the drive “%@” with the rescued data to this Mac.";
 "Das Abbild ist geöffnet, enthält aber kein direkt lesbares Volume. Ist es mit FileVault verschlüsselt, lässt es sich im Festplattendienstprogramm mit dem Passwort des Kunden entsperren." = "The image is open but contains no directly readable volume. If it is encrypted with FileVault, unlock it in Disk Utility with the customer’s password.";
 "Das Kopieren auf den USB-Stick ist fehlgeschlagen." = "Copying to the USB stick failed.";
@@ -1133,7 +1131,6 @@
 "Fertig" = "Done";
 "Fertig, mit Lücken" = "Done, with gaps";
 "Festplatte defekt" = "Drive faulty";
-"Gelöscht wird nur der Bericht. Die geretteten Daten auf der Festplatte bleiben erhalten." = "Only the report is deleted. The rescued data on the drive is kept.";
 "Jeder Stick hat einen eigenen Zugang und sieht nur seine eigenen Berichte und Aufträge. Ist ein Stick verloren gegangen, sperre ihn hier." = "Each stick has its own login and only sees its own reports and orders. If a stick is lost, lock it here.";
 "Keine Verbindung" = "No connection";
 "Leihgeräte, Team-Notizen und Datenrettungen deines Standorts – auf allen Macs dort gleich." = "Loaner devices, team notes and data rescues of your location – the same on every Mac there.";
@@ -1194,3 +1191,19 @@
 "Weg %lld von %lld" = "Method %lld of %lld";
 "Zielfestplatte (ExFAT)" = "Target drive (ExFAT)";
 "eingebaut" = "built-in";
+"Alle auswählen" = "Select All";
+"Am Rettungs-PC" = "On the rescue PC";
+"An diesem Mac" = "On this Mac";
+"Auch die geretteten Daten löschen" = "Also delete the rescued data";
+"Bei %lld ist die Festplatte nicht angeschlossen. Dort wird nur der Bericht gelöscht, die Daten bleiben auf der Festplatte." = "For %lld the disk is not connected. Only the report is deleted there; the data stays on the disk.";
+"Berichte und gerettete Daten werden gelöscht. Das lässt sich nicht rückgängig machen." = "Reports and rescued data will be deleted. This cannot be undone.";
+"Das Abbild ist noch geöffnet. Bitte im Finder auswerfen und noch einmal versuchen." = "The image is still open. Please eject it in Finder and try again.";
+"Endgültig löschen?" = "Delete permanently?";
+"Gelöscht werden nur die Berichte. Die geretteten Daten auf der Festplatte bleiben erhalten." = "Only the reports will be deleted. The rescued data on the disk is kept.";
+"Löschen (%lld)" = "Delete (%lld)";
+"Nicht angeschlossen" = "Not connected";
+"Nicht auf der Festplatte am Rettungs-Rechner gefunden: %@. Den Bericht kannst du ohne die Daten löschen." = "Not found on the disk at the rescue computer: %@. You can delete the report without the data.";
+"Nichts auswählen" = "Select None";
+"Rettungen" = "Rescues";
+"Rettungen löschen" = "Delete Rescues";
+"Rettungen löschen …" = "Delete Rescues …";

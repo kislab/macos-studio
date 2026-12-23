@@ -124,6 +124,14 @@ a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festpla
 stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
 def broken(): raise RuntimeError("lsblk fehlt")
 r.traceback.print_exc = lambda: None; core.disks = broken; a.find_disks(); settle(); assert "lsblk fehlt" in texts(a); a.go("home"); settle()
+# Earlier rescues: one, all, cancelled, from OS Studio
+saved = [dict(key=k, title=k.upper(), disk="KAPUTT", state=s, started=1.7e9, bytes=5 * 10**9, target="Sicherung", part=None) for k, s in (("a1", "done"), ("b2", "paused"), ("c3", "failed"))]; removed = []
+def delete_earlier(disks, name, keys): removed.append((name, sorted(keys))); saved[:] = [x for x in saved if x["key"] not in keys]; return set(keys)
+core.disks = lambda: []; core.earlier = lambda disks: list(saved); core.delete_earlier = delete_earlier; a.job = None
+press(a, "Frühere Rettungen löschen"); assert a.section == "saved" and "A1" in texts(a) and "Alle 3 löschen …" in texts(a)
+Dialog.answers = [1]; press(a, "Löschen …"); assert not removed; Dialog.answers = [2]; press(a, "Löschen …"); assert removed == [("Sicherung", ["a1"])] and "A1" not in texts(a) and a.section == "saved"
+replies = []; a.order("delete", dict(target="Sicherung", keys=["b2"]), lambda ok, text: replies.append((ok, text))); settle(); assert replies == [(True, "b2")]; a.order("delete", dict(target="Sicherung", keys=[]), lambda ok, text: replies.append((ok, text))); assert replies[-1][0] is False
+a.go("saved"); settle(); assert "C3" in texts(a) and not any("Alle" in t for t in texts(a)); Dialog.answers = [2]; press(a, "Löschen …"); assert any("Keine früheren Rettungen" in t for t in texts(a)); a.go("home"); settle()
 # Remote control: covered, everything below is off, only restart and power off react
 open_question = a.asked = W(); a.remote_control(True); settle(); shown = texts(a.lock); assert "Fernwartung gestartet" in shown and "Bitte warten" in shown and locks == [True] and open_question.answered == 0
 a.asked = None; assert [w for w in tree(a.lock) if w.click] and {t for w in tree(a.lock) if w.click for t in texts(w)} == {"Neu starten", "Herunterfahren"}

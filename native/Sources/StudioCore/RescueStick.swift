@@ -105,12 +105,12 @@ public enum RescueStick {
 public extension Workshop {
     /// Report of one rescue, written by a rescue stick.
     struct Rescue: Codable, Identifiable, Equatable, Sendable {
-        public var id = "", title = "", machine = "", disk = "", serial = "", health = "", healthDetail = ""
+        public var id = "", key = "", title = "", machine = "", disk = "", serial = "", health = "", healthDetail = ""
         public var mode = "", state = "", target = "", folder = "", message = ""
         public var diskBytes = 0.0, rescuedBytes = 0.0, badBytes = 0.0, progress = 0.0
         public var created: Date?, updated: Date?
         enum CodingKeys: String, CodingKey {
-            case id, title, machine, disk, serial = "disk_serial", health, healthDetail = "health_detail", mode, state, target, folder, message
+            case id, key, title, machine, disk, serial = "disk_serial", health, healthDetail = "health_detail", mode, state, target, folder, message
             case diskBytes = "disk_bytes", rescuedBytes = "rescued_bytes", badBytes = "bad_bytes", progress, created, updated
         }
         public init() {}
@@ -119,7 +119,7 @@ public extension Workshop {
             func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
             func number(_ key: CodingKeys) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil) ?? 0 }
             id = try c.decode(String.self, forKey: .id)
-            title = text(.title); machine = text(.machine); disk = text(.disk); serial = text(.serial); health = text(.health); healthDetail = text(.healthDetail)
+            key = text(.key); title = text(.title); machine = text(.machine); disk = text(.disk); serial = text(.serial); health = text(.health); healthDetail = text(.healthDetail)
             mode = text(.mode); state = text(.state); target = text(.target); folder = text(.folder); message = text(.message)
             diskBytes = number(.diskBytes); rescuedBytes = number(.rescuedBytes); badBytes = number(.badBytes); progress = min(1, max(0, number(.progress)))
             created = Workshop.date(text(.created)); updated = Workshop.date(text(.updated))
@@ -136,6 +136,17 @@ public extension Workshop {
             let parts = folder.split(separator: "/").map(String.init)
             guard parts.count == 2, !parts.contains(".."), !parts.contains(".") else { return nil }
             return volumes.map { $0.appendingPathComponent(folder) }.first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        /// Deletes the rescued data for good. Only a folder that carries the report of exactly this rescue is touched.
+        public func deleteData(at url: URL) throws {
+            let parts = url.standardizedFileURL.pathComponents
+            let report = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url.appendingPathComponent("bericht.json")))) as? [String: Any]
+            let link = (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? true
+            guard parts.count >= 2, parts[parts.count - 2] == "OS-Studio-Rettung", !link, !key.isEmpty, report?["key"] as? String == key else { throw CocoaError(.fileNoSuchFile) }
+            // The report goes last: after an interruption the rest can still be found and deleted.
+            let fm = FileManager.default
+            for name in try fm.contentsOfDirectory(atPath: url.path) where name != "bericht.json" && !name.hasPrefix("._") { try fm.removeItem(at: url.appendingPathComponent(name)) }
+            try fm.removeItem(at: url)
         }
     }
     /// Login of one rescue stick; deleting it locks the stick out.

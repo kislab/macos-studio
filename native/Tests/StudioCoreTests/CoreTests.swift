@@ -214,6 +214,15 @@ final class CoreTests {
         XCTAssertEqual((Workshop.RescueMachine.order(source: m.disks[0], target: m.targets[1], mode: "image", title: "4711", resume: true)["source"] as? [String: Any])?["serial"] as? String, "1")
 
         var r = try JSONDecoder().decode(Workshop.Rescue.self, from: Data(#"{"id":"1","title":"4711","state":"running","progress":0.4,"bad_bytes":512,"folder":"OS-Studio-Rettung/4711 a","updated":"2026-12-22 16:04:20.317Z"}"#.utf8))
+        let drive = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); defer { try? FileManager.default.removeItem(at: drive) }
+        func rescued(_ name: String, key: String) throws -> URL {
+            let folder = drive.appendingPathComponent("OS-Studio-Rettung/" + name); try FileManager.default.createDirectory(at: folder.appendingPathComponent("dateien"), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appendingPathComponent("festplatte.dmg")); try JSONSerialization.data(withJSONObject: ["key": key]).write(to: folder.appendingPathComponent("bericht.json")); return folder
+        }
+        let mine = try rescued("4711 a", key: "k1"), other = try rescued("4711 b", key: "k2"); r.key = "k1"
+        XCTAssertNil(try? r.deleteData(at: other)); XCTAssertNil(try? r.deleteData(at: drive)); XCTAssertTrue(FileManager.default.fileExists(atPath: other.appendingPathComponent("festplatte.dmg").path))
+        XCTAssertEqual(r.location(volumes: [drive])?.lastPathComponent, "4711 a"); try r.deleteData(at: mine)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mine.path)); XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
         XCTAssertTrue(r.progress == 0.4 && r.badBytes == 512 && r.disk.isEmpty && r.matches("471") && !r.matches("zzz"))
         let date = try XCTUnwrap(r.updated)
         XCTAssertFalse(r.isSilent(now: date.addingTimeInterval(200)))
