@@ -141,7 +141,7 @@ DP-1 connected 1024x768+0+0
 """)
 assert [s["name"] for s in x] == ["eDP-1", "DP-1"] and x[0]["best"] == x[0]["current"] == (2560, 1600)
 assert c.useful_modes(x[0]) == [(2560, 1600), (1920, 1200), (1920, 1080), (1280, 800)] and c.useful_modes(x[0], 3) == [(2560, 1600), (1920, 1200), (1280, 800)], "same shape first"
-assert c.useful_modes(x[1]) == [(1024, 768)] and c.aspect((1366, 768)) == "16:9" and c.fitting_size(1600) == 1.6 and c.parse_screens("") == []
+assert c.useful_modes(x[1]) == [(1024, 768)] and c.aspect((1366, 768)) == "16:9" and c.fitting_size(1600) == 1.6 and c.fitting_size(1080) == 1.2 and c.fitting_size(800) == 1.0 and c.parse_screens("") == []
 with tempfile.TemporaryDirectory() as d:
     assert c.load_settings(d) == c.DEFAULTS and c.load_settings(d)["screens"] is not c.DEFAULTS["screens"]
     open(os.path.join(d, c.SETTINGS), "w").write('{"theme": "light", "keyboard": 99, "size": 3, "screens": {"Mac · eDP-1": [1920, 1200], "x": ["a", 1]}}')
@@ -238,5 +238,67 @@ with tempfile.TemporaryDirectory() as root:
 # A program that ignores the polite stop still ends
 t = c.Task("t", lambda t: None); t._work = lambda: t._call([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('da', flush=True); time.sleep(60)"], line=lambda x: t.stop()); a = time.time(); t._run()
 assert t.report["state"] == "stopped" and time.time() - a < 15
+
+# Putting files back: right folders, nothing replaced, old system left behind, second run copies nothing twice
+import contextlib
+with tempfile.TemporaryDirectory() as root:
+    old, new = root + "/alt/OS-Studio-Rettung/r/Dateien/Windows", root + "/neu"; folder = root + "/alt/OS-Studio-Rettung/r"
+    def put(path, text, when=1_700_000_000): os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(text); os.utime(path, (when, when))
+    def tree(top): return {os.path.relpath(os.path.join(d, n), top): open(os.path.join(d, n)).read() for d, _, names in os.walk(top) for n in names}
+    for path, text in {"Users/anna/Desktop/a.txt": "A", "Users/anna/Desktop/desktop.ini": "x", "Users/anna/Documents/Brief.txt": "neu", "Users/anna/Documents/gleich.txt": "G", "Users/anna/Documents/My Pictures/p.jpg": "P", "Users/anna/Pictures/2020/b.jpg": "B", "Users/anna/OneDrive - Firma/Documents/o.txt": "O",
+                       "Users/anna/AppData/Roaming/Thunderbird/post": "M", "Users/anna/AppData/Local/x": "x", "Users/anna/Projekte/p.txt": "PP", "Users/anna/NTUSER.DAT": "x", "Users/Public/Documents/x": "x", "Users/ben/Music/m.mp3": "MM", "Daten/d.txt": "D", "Windows/System32/x": "x", "Program Files/x": "x"}.items(): put(f"{old}/{path}", text)
+    put(new + "/Users/Anna Neu/Dokumente/brief.txt", "alt"); put(new + "/Users/Anna Neu/Dokumente/gleich.txt", "G"); put(new + "/Users/Anna Neu/NTUSER.DAT", "x")
+    assert [n for n, _ in c.people(old)] == ["anna", "ben"] and set(c.groups_of(old + "/Users/anna")) == {"desktop", "documents", "pictures", "mail"}
+    keep = c._with_rescue; c._with_rescue = lambda part, key, use: use(folder)
+    try:
+        who = c.owners(None, "k"); assert [(o["name"], o["rest"]) for o in who] == [("anna", True), ("ben", False), ("Andere Ordner", True)] and who[1]["groups"] == ["music"], who
+        def back(groups, wanted=(0, 2)):
+            t = c.Restore(type("P", (), dict(path=root)), "k", None, dict(part=root, home="Users/Anna Neu", name="Anna Neu", system="Windows"), [who[i]["id"] for i in wanted], groups, "t", lambda t: None); t._copy(folder, new, new + "/Users/Anna Neu"); return t
+        t = back(["desktop", "documents", "pictures", "mail", c.REST]); got = {k[len("Users/Anna Neu/"):]: v for k, v in tree(new).items()}
+        assert got == {"NTUSER.DAT": "x", "Desktop/a.txt": "A", "Dokumente/brief.txt": "alt", "Dokumente/Brief (gerettet).txt": "neu", "Dokumente/gleich.txt": "G", "Dokumente/o.txt": "O", "Dokumente/My Pictures/p.jpg": "P", "Pictures/2020/b.jpg": "B",
+                       "Dokumente/Gerettete E-Mails/post": "M", "Dokumente/Gerettete Daten/Projekte/p.txt": "PP", "Dokumente/Gerettete Daten/Daten/d.txt": "D"}, got
+        assert int(os.path.getmtime(new + "/Users/Anna Neu/Desktop/a.txt")) == 1_700_000_000 and not t.lost and "anna" not in json.dumps(t.report).casefold() and "Brief" not in json.dumps(t.report)
+        before = tree(new); t = back(["desktop", "documents", "pictures", "mail", c.REST]); assert tree(new) == before and all("0 Dateien kopiert" in x[2] for x in t.report["data"]["results"]), t.report
+        try: back(["music"], (0,)); assert False
+        except RuntimeError as e: assert "nichts vorhanden" in str(e)
+        # The folder is a link to somewhere else: it is not followed
+        os.symlink(root + "/woanders", new + "/Users/Anna Neu/Music"); os.makedirs(root + "/woanders"); back(["music"], (1,)); assert not os.listdir(root + "/woanders") and tree(new)["Users/Anna Neu/Music (gerettet)/m.mp3"] == "MM"
+        # Interrupted in the middle: no half file stays behind
+        put(old + "/Users/ben/Music/gross.mp3", "x" * 1000); real_check = c.Restore.check; n = [0]
+        def check(self): n[0] += 1; self.stopping = n[0] > 3; real_check(self)
+        c.Restore.check = check
+        try: back(["music"], (1,)); assert False
+        except c.Stopped: pass
+        finally: c.Restore.check = real_check
+        assert not [x for x in tree(new) if "osstudio" in x]
+    finally: c._with_rescue = keep
+# Rights on Windows: the person and the system, nobody else; what is only for the home itself is not handed down
+import struct
+sid = lambda *s: struct.pack("<BB", 1, len(s)) + (5).to_bytes(6, "big") + b"".join(struct.pack("<I", x) for x in s)
+ace = lambda flags, who: struct.pack("<BBHI", 0, flags, 8 + len(who), 0x1F01FF) + who
+me, system, all_ = sid(21, 1, 2, 3, 1001), sid(18), sid(11); aces = [ace(3, system), ace(3, me), ace(0, all_)]; body = b"".join(aces)
+home = struct.pack("<BBHIIII", 1, 0, 0x8004, 20, 32, 0, 44) + system * 2 + struct.pack("<BBHHH", 2, 0, 8 + len(body), 3, 0) + body
+folder, file = c.windows_rights(home); assert folder[20:20 + len(me)] == me and folder.endswith(ace(0x13, system) + ace(0x13, me)) and file.endswith(ace(0x10, system) + ace(0x10, me)) and all_ not in file
+assert c.windows_rights(folder) == (folder, file) and c.windows_rights(b"") is None and c.windows_rights(home[:50]) is None
+P = lambda disk, kind, label="": type("P", (), dict(disk=disk, fstype=kind, label=label))
+D = lambda path, *kinds: (lambda d: (setattr(d, "parts", [P(d, k) for k in kinds]), d)[1])(type("D", (), dict(path=path)))
+src = D("/dev/sdb", "exfat"); hold = src.parts[0]
+assert not c.Restore.problem(D("/dev/sda", "vfat", "ntfs"), hold) and not c.Restore.problem(D("/dev/sda", "BitLocker"), hold) and "Mac" in c.Restore.problem(D("/dev/sda", "apfs"), hold) and c.Restore.problem(src, hold) and "Kein Windows" in c.Restore.problem(D("/dev/sda"), hold)
+stick = D("/dev/sdc", "ntfs"); stick.parts[0].label = "RESCUE1304"; assert "Stick" in c.Restore.problem(stick, hold)
+
+# Load test: phases in turn, faults and heat in the report, and a breakdown is noticed at the next start
+keep = c.Stress._call, c.temperature, c.throttled, c.hardware_errors, c.charge, c.plugged_in; notes, calls = [], []
+try:
+    slow = iter([0, 3]); c.throttled = lambda: next(slow); c.hardware_errors = lambda: 0; heat = iter([60, 97, 80] + [80] * 99); c.temperature = lambda: next(heat); c.charge = lambda: None
+    def call(self, cmd, update): calls.append(cmd); self.begin -= 400; update(); return (2, "stress-ng: fail: bit error") if "--vm" in cmd and "--cpu" not in cmd else (0, "")
+    c.Stress._call = call; t = c.Stress("4711", lambda t: None, [["Modell", "X"]], 1200, notes.append); t._run(); r = t.report; found = {x[0]: x for x in r["data"]["results"]}
+    assert r["state"] == "done" and "Fehler" in r["message"] and found["Arbeitsspeicher"][1] == "bad" and found["Prozessor"][1] == "good" and found["Temperatur"][1] == "warning" and "97 °C" in found["Temperatur"][2] and "gebremst" in found["Temperatur"][2], r
+    assert len(calls) == 3 and notes[0]["state"] == "running" and notes[-1]["state"] == "done" and notes[1]["warm"] == 60 and notes[1]["seconds"] >= 400
+    with tempfile.TemporaryDirectory() as boot:
+        os.makedirs(boot + "/osstudio/berichte"); c.write_json(f"{boot}/osstudio/berichte/{r['key']}.json", notes[1]); k = c.kept_reports(boot)[0]; assert k["news"] and k["state"] == "failed" and "mindestens 6 Minuten" in k["message"] and "60 °C" in k["data"]["results"][-1][2], k
+        c.write_json(f"{boot}/osstudio/berichte/{r['key']}.json", notes[-1]); assert "news" not in c.kept_reports(boot)[0]
+    c.throttled = lambda: 0; c.charge = lambda: 5; c.plugged_in = lambda: False; t = c.Stress("x", lambda t: None, [], 1200); t._run(); assert t.report["state"] == "failed" and "Akku" in t.report["message"]
+finally: c.Stress._call, c.temperature, c.throttled, c.hardware_errors, c.charge, c.plugged_in = keep
+assert c.span(59) == "59 Sekunden" and c.span(3600) == "60 Minuten" and c.span(4 * 3600) == "4 Std." and c.span(7500) == "2 Std. 5 Min."
 
 print("Rettungsprogramm: alle Prüfungen bestanden")

@@ -339,6 +339,8 @@ extension Workshop.Check.Kind {
         case .erase: String(localized: "Sicher löschen")
         case .virus: String(localized: "Virenscan")
         case .windows: String(localized: "Windows-Hilfe")
+        case .stress: String(localized: "Belastungstest")
+        case .restore: String(localized: "Daten zurückspielen")
         }
     }
     var symbol: String {
@@ -349,6 +351,8 @@ extension Workshop.Check.Kind {
         case .erase: "eraser"
         case .virus: "checkmark.shield"
         case .windows: "macwindow"
+        case .stress: "gauge.with.dots.needle.67percent"
+        case .restore: "arrow.down.doc"
         }
     }
 }

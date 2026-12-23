@@ -3,7 +3,7 @@
 Rules: a rescue switches the source disk to read-only before anything touches it and never formats anything. Only cloning, erasing
 and the Windows repair write to a disk, after a separate confirmation; every such write goes through writable(). Reports contain facts about the job only, never customer files or file names."""
 from __future__ import annotations
-import array, base64, bisect, contextlib, fnmatch, glob, hashlib, itertools, json, mmap, os, re, secrets, shutil, signal, struct, subprocess, tempfile, threading, time, zlib
+import array, base64, bisect, contextlib, ctypes, fnmatch, glob, hashlib, itertools, json, mmap, os, re, secrets, shutil, signal, struct, subprocess, tempfile, threading, time, zlib
 import urllib.error, urllib.parse, urllib.request
 
 BOOT = "/run/archiso/bootmnt"
@@ -803,8 +803,8 @@ def tidy(secret):
     return secret
 
 
-def _open_lock(kind, path, name, secret):
-    code, _, err = run("cryptsetup", "open", "--readonly", "--type", LOCKS[kind], "--key-file", "-", path, name, timeout=180, data=secret)
+def _open_lock(kind, path, name, secret, write=False):
+    code, _, err = run("cryptsetup", "open", *([] if write else ["--readonly"]), "--type", LOCKS[kind], "--key-file", "-", path, name, timeout=180, data=secret)
     if code == 0: run("udevadm", "settle", timeout=20)
     return code, err.strip()
 
@@ -847,7 +847,7 @@ GROUPS = [("desktop", "Schreibtisch", ("Desktop", "Schreibtisch")), ("documents"
 HOMES = [""] + [h + e for h in ("Users/*/", "home/*/", "Documents and Settings/*/", "Dokumente und Einstellungen/*/") for e in ("", "OneDrive*/", "Library/Mobile Documents/com~apple~CloudDocs/")]
 
 
-def group_folders(folders, groups):
+def group_folders(folders, groups, homes=HOMES):
     """Folders of the chosen groups on one volume, for every user. folders(path) gives the names inside a folder."""
     known, found = {}, []
     def inside_(path):
@@ -859,7 +859,7 @@ def group_folders(folders, groups):
             if fnmatch.fnmatchcase(name.casefold(), rest[0].casefold()): follow(f"{path}/{name}" if path else name, rest[1:])
     for key, _, names in GROUPS:
         if key in groups:
-            for home in HOMES:
+            for home in homes:
                 for name in names: follow("", (home + name).split("/"))
     return whole(found)
 
@@ -1453,7 +1453,7 @@ def same_disk(old):
 
 
 def writable(old):
-    """Makes the chosen disk free for writing. Only for cloning, erasing and the Windows repair, never for a rescue."""
+    """Makes the chosen disk free for writing. Only for cloning, erasing, the Windows repair and putting files back, never for a rescue."""
     disk = same_disk(old); close_locks(disk)
     if any(p.label.startswith("RESCUE") for p in disk.parts): raise RuntimeError("Das ist der Rettungs-Stick selbst. Es wurde nichts verändert.")
     for p in disk.parts:
@@ -1958,6 +1958,379 @@ def asleep(path):
 def filled(path): return bool(path and os.path.isfile(path) and os.path.getsize(path) > 0)
 
 
+# ---- long test under load
+
+class Stress(Task):
+    """Processor, memory and cooling for up to a night. If the computer breaks down meanwhile, the note on the stick tells it after the next start."""
+    kind, name = "stress", "Belastungstest"
+    ROUND, NOTE = 300, 120                                   # seconds per phase and between two notes on the stick
+    PHASES = [("Prozessor", ["--cpu", "0", "--cpu-method", "all"], False), ("Arbeitsspeicher", ["--vm-method", "all"], True), ("Alles zusammen", ["--cpu", "0", "--vm-method", "all"], True)]
+    def __init__(self, title, changed, facts, seconds, note=lambda report: None):
+        super().__init__(title, changed); self.seconds, self.note = seconds, note; self.report["data"]["facts"] = facts
+        self.warm, self.begin, self.noted = [], 0, 0         # [(seconds since the start, °C)]
+    def _work(self):
+        self.begin = time.monotonic(); slow, wrong = throttled(), hardware_errors(); faults, rounds, tested = {}, 0, set(); self._note()
+        while self.passed() < self.seconds - 5:
+            name, what, memory = self.PHASES[rounds % len(self.PHASES)]; rounds += 1; self.step = f"{name} · Runde {(rounds - 1) // len(self.PHASES) + 1}"
+            seconds = max(5, int(min(self.ROUND, self.seconds / len(self.PHASES), self.seconds - self.passed())))
+            if memory:
+                m = re.search(r"MemAvailable:\s+(\d+)", read_file("/proc/meminfo")); free = int(m[1]) // 1024 if m else 1024; workers = min(4, os.cpu_count() or 1)
+                what = what + ["--vm", str(workers), "--vm-bytes", f"{max(64, free * 6 // 10 // workers)}M"]
+            code, text = self._call(["stress-ng", *what, "--verify", "--timeout", f"{seconds}s"], self._watch)
+            if code == 2 or re.search(r"\bfail:", text): faults.setdefault(name, []).append(self.passed())
+            elif code == 0: tested.add(name)
+            elif rounds >= len(self.PHASES) and not tested and not faults: raise RuntimeError("Der Belastungstest ließ sich auf diesem Rechner nicht starten. " + text.strip()[-200:])
+        self.fact("Dauer", span(self.passed()))
+        for name, _, _ in self.PHASES:
+            if name in faults: self.add(name, "bad", f"{len(faults[name])} × Fehler, zuerst nach {span(faults[name][0])}" + (". Speicherriegel einzeln prüfen." if name == "Arbeitsspeicher" else ""))
+            else: self.add(name, "good" if name in tested else "unknown", "Ohne Fehler" if name in tested else "Test war hier nicht möglich")
+        self._warmth(throttled() - slow); more = hardware_errors() > wrong
+        self.add("Hardware-Meldungen", "bad" if more else "good", "Der Rechner hat selbst Hardwarefehler gemeldet" if more else "Keine")
+        levels = [x[1] for x in self.report["data"]["results"]]
+        self.finish("done", "Unter Last sind Fehler aufgetreten." if "bad" in levels else "Durchgehalten, aber es gibt Auffälligkeiten." if "warning" in levels else f"{span(self.passed())} ohne Fehler durchgehalten.")
+    def passed(self): return time.monotonic() - self.begin
+    def _warmth(self, slow):
+        hot = [t for _, t in self.warm]
+        if not hot: self.add("Temperatur", "unknown", "Kein Temperaturfühler lesbar"); return
+        self.add("Temperatur", "warning" if max(hot) >= 95 else "good", f"Höchstens {max(hot)} °C, im Schnitt {round(sum(hot) / len(hot))} °C" + (" · Prozessor hat sich wegen Hitze gebremst" if slow > 0 else "") + (". Lüfter und Wärmeleitpaste prüfen." if max(hot) >= 95 else ""))
+    def _watch(self):
+        now, hot = self.passed(), temperature()
+        if hot and (not self.warm or now - self.warm[-1][0] >= max(1, self.seconds / 2000)): self.warm.append((now, hot))
+        self.left = max(0, self.seconds - now); self.at(now / self.seconds)
+        if now - self.noted >= self.NOTE: self._note()
+        left = charge()
+        if left is not None and left <= 8 and not plugged_in(): raise RuntimeError("Der Akku ist fast leer. Bitte das Netzteil anschließen und neu starten.")
+    def _note(self):
+        self.noted = self.passed(); r = json.loads(json.dumps(self.report)); r["seconds"], r["warm"] = int(self.noted), self.warm[-1][1] if self.warm else 0
+        self.note(r)
+    def finish(self, state, message):
+        self.note(dict(self.report, state=state, message=message[:1000])); super().finish(state, message)      # first the stick: from now on it is no breakdown any more
+    def stopped(self): return f"Nach {span(self.passed())} abgebrochen, bis dahin lief der Rechner."
+
+
+def span(seconds):
+    m = int(seconds) // 60
+    return f"{int(seconds)} Sekunden" if m < 2 else f"{m} Minuten" if m < 120 else f"{m // 60} Std." + (f" {m % 60} Min." if m % 60 else "")
+
+
+def broke_down(report):
+    """A note of a load test that never ended: the computer went off or restarted in the middle of it."""
+    r = dict(report); seconds, warm = r.pop("seconds", 0), r.pop("warm", 0); data = r.get("data") or {}
+    text = f"Der Rechner ist während des Tests abgestürzt oder ausgegangen, nach {'mindestens ' + span(seconds) if seconds >= 60 else 'wenigen Minuten'}."
+    r.update(state="failed", message=text, data=dict(facts=data.get("facts") or [], results=(data.get("results") or []) + [["Absturz", "bad", text + (f" Zuletzt gemessen: {warm} °C." if warm else "")]])); return r
+
+
+def throttled():
+    """How often the processor slowed itself down because of heat."""
+    return sum(int(x) for x in (read_file(p) for p in glob.glob("/sys/devices/system/cpu/cpu*/thermal_throttle/*_throttle_count")) if x.isdigit())
+
+
+def hardware_errors():
+    """Errors the hardware itself reported since the start of the system."""
+    return run("dmesg")[1].count("[Hardware Error]") + sum(int(x) for x in (read_file(p) for p in glob.glob("/sys/devices/system/edac/mc/mc*/[cu]e_count")) if x.isdigit())
+
+
+def plugged_in(root="/sys/class/power_supply"):
+    states = [read_file(p + "/online") for p in glob.glob(root + "/*") if read_file(p + "/type") in ("Mains", "USB")]
+    return not states or "1" in states
+
+
+# ---- putting rescued files onto the new computer
+
+CLOUDS = ["", "OneDrive*/", "Library/Mobile Documents/com~apple~CloudDocs/"]
+NEW_NAMES = {"desktop": "Desktop", "documents": "Documents", "pictures": "Pictures", "movies": "Videos", "music": "Music", "downloads": "Downloads"}
+REST = "rest"
+NOBODY = {"public", "default", "default user", "all users", "defaultuser0", "shared", "guest", "lost+found", "öffentlich", "deleted users"}
+HIDDEN = {"appdata", "library", "application data", "anwendungsdaten", "local settings", "lokale einstellungen", "cookies", "nethood", "printhood", "recent", "sendto", "templates", "vorlagen", "start menu", "startmenü", "netzwerkumgebung", "druckumgebung", "snap", "intelgraphicsprofiles", "microsoftedgebackups"}      # belong to the old system
+SYSTEM = {"windows", "windows.old", "program files", "program files (x86)", "programme", "programdata", "system volume information", "recovery", "perflogs", "msocache", "config.msi", "documents and settings", "dokumente und einstellungen", "users", "home", "system", "applications", "private", "cores", "network", "volumes", "opt",
+           "bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "libx32", "media", "mnt", "proc", "root", "run", "sbin", "srv", "sys", "tmp", "usr", "var", "lost+found", "intel", "amd", "drivers", "@", "@home", "@snapshots", "efi"}
+JUNK = re.compile(r"desktop\.ini|thumbs\.db|\.ds_store|\._.*|\.localized|ntuser\..*|pagefile\.sys|swapfile\.sys|hiberfil\.sys|dumpstack\.log.*|bootmgr|bootnxt|ntldr|ntdetect\.com|boot\.ini|swap\.img|swapfile|usrclass\.dat.*", re.I)
+
+
+def people(root):
+    """[(name, folder)] of everyone with own files in a file system; nobody means the whole of it."""
+    found = []
+    for top in ("Users", "home", "Documents and Settings", "Dokumente und Einstellungen"):
+        place = find_path(root, top)
+        if place and not os.path.islink(place): found += [(n, f"{os.path.basename(place)}/{n}") for n in sorted(folders_in(place)(""), key=str.casefold) if n.casefold() not in NOBODY and not n.startswith((".", "$"))]
+    return found
+
+
+def groups_of(home):
+    """{group: its folders} inside one home."""
+    names = folders_in(home); return {k: f for k, f in ((k, group_folders(names, {k}, CLOUDS)) for k, _, _ in GROUPS) if f}
+
+
+def rest_of(home, top):
+    """What else is worth taking along: everything but the known folders, programs and the old system. top: the whole file system instead of one home."""
+    known = {x for f in groups_of(home).values() for x in f}; found = []
+    with os.scandir(home) as entries: names = [x for x in entries if not x.name.startswith((".", "$")) and not x.is_symlink() and not JUNK.fullmatch(x.name)]
+    system = top and {x.name.casefold() for x in names} & {"users", "home", "windows", "documents and settings", "dokumente und einstellungen"}
+    return sorted(x.path for x in names if x.name not in known and x.name.casefold() not in (SYSTEM if system else {"system volume information", "lost+found"} if top else HIDDEN))
+
+
+@contextlib.contextmanager
+def rescued(folder):
+    """[(name, place)] with the files of one rescue. A disk image is opened for reading as well."""
+    files = os.path.join(folder, "Dateien"); image = os.path.join(folder, IMAGE); loop, mounted, found, kinds, trouble = "", [], [], set(), ""
+    try:
+        if os.path.exists(image):
+            code, out, err = run("losetup", "--read-only", "--find", "--partscan", "--show", image); loop = out.strip() if code == 0 else ""
+            if not loop: trouble = "Das Abbild der Festplatte lässt sich nicht öffnen. " + err.strip()[-200:]
+            run("udevadm", "settle", timeout=20)
+            for path in (sorted(glob.glob(loop + "p*")) or [loop]) if loop else ():
+                kind = run("blkid", "-p", "-o", "value", "-s", "TYPE", path)[1].strip(); kinds.add(kind)
+                if kind not in READABLE or kind == "apfs": continue
+                place = os.path.join(SOURCE_MOUNT, "zurueck-" + os.path.basename(path)); os.makedirs(place, exist_ok=True)
+                if not mount_source(kind, path, place): continue
+                mounted.append(place); names = [n for n in folders_in(place)("") if not n.startswith((".", "$"))]
+                if {n.casefold() for n in names} - {"efi", "boot", "system volume information", "lost+found", "recovery", "grub", "loader"}: found.append((run("blkid", "-p", "-o", "value", "-s", "LABEL", path)[1].strip(), place))
+            if "apfs" in kinds: trouble = "Das ist das Abbild einer Mac-Festplatte (APFS). Es lässt sich nur am Mac öffnen."
+            elif kinds & CLOSED: trouble = "Das Abbild ist verschlüsselt. Bitte die Festplatte noch einmal retten und dabei das Passwort eingeben."
+        if not found and os.path.isdir(files):                   # taken out of an encrypted image: without a folder for the volume
+            found = [("", files)] if kinds & CLOSED else [(n, os.path.join(files, n)) for n in sorted(folders_in(files)(""))]
+        single = os.path.join(folder, "Einzelne Dateien")
+        if os.path.isdir(single): found.append(("Einzelne Dateien", single))
+        if not found: raise RuntimeError(trouble or "In dieser Rettung wurden keine Dateien gefunden.")
+        yield found
+    finally:
+        for place in mounted: run("umount", place)
+        if loop: run("losetup", "--detach", loop)
+
+
+def _with_rescue(part, key, use):
+    """use(folder of the rescue) with its drive opened for reading."""
+    def look(t):
+        folder = next((f for f, r in saved_reports(t.root) if r["key"] == key), None)
+        if not folder: raise RuntimeError("Diese Rettung ist nicht mehr auf der Festplatte.")
+        return use(folder)
+    done = []; _look_inside(part, lambda t: done.append(look(t)))
+    if not done: raise RuntimeError("Die Festplatte mit den geretteten Daten lässt sich nicht öffnen. Bitte neu anschließen.")
+    return done[0]
+
+
+def owners(part, key):
+    """Whose files are in a rescue: [{id, name, groups, rest}]. For the screen only, the names go nowhere else."""
+    def use(folder):
+        with rescued(folder) as volumes:
+            found = []
+            for volume, place in volumes:
+                here = people(place)
+                for name, home in here: found.append(dict(id=f"{volume}/{home}", name=name, groups=list(groups_of(os.path.join(place, home))), rest=bool(rest_of(os.path.join(place, home), False))))
+                groups, rest = list(groups_of(place)), bool(rest_of(place, True))
+                if groups or rest: found.append(dict(id=f"{volume}/", name="Andere Ordner" if here else volume or "Alle Dateien", groups=groups, rest=rest))
+            return found
+    return _with_rescue(part, key, use)
+
+
+HOME_SYSTEMS = ("ntfs", "ext4", "btrfs", "xfs")
+NEW = "/mnt/osstudio-neu"
+ASLEEP = "Windows wurde nicht ganz heruntergefahren. Bitte Windows starten, beim Klick auf „Herunterfahren“ die Umschalttaste gedrückt halten und es dann noch einmal versuchen."
+
+
+def new_homes(disk):
+    """People on the new computer: [{part, home, name, system}]"""
+    found = []
+    for p in disk.parts:
+        if p.fstype not in HOME_SYSTEMS or p.bytes < 2_000_000_000: continue
+        root = os.path.join(NEW, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+        if not mount_source(p.fstype, p.path, root): continue
+        try:
+            if p.fstype == "ntfs": found += [dict(part=p.path, home=h, name=n, system="Windows") for n, h in people(root) if find_path(root, h + "/NTUSER.DAT")]
+            else: found += [dict(part=p.path, home=h, name=n, system="Linux") for n, h in people(root)]
+        finally: run("umount", root)
+    return found
+
+
+def read_rights(path):
+    """Rights of a file on NTFS. os.getxattr starts with room for 128 bytes, and ntfs-3g answers that with an error instead of asking for more."""
+    room = ctypes.create_string_buffer(65536); n = ctypes.CDLL(None, use_errno=True).getxattr(os.fsencode(path), b"system.ntfs_acl", room, ctypes.c_size_t(len(room)))
+    return room.raw[:n] if n > 0 else b""
+
+
+def windows_rights(home):
+    """(rights for new folders, for new files) below a home, from the rights of the home itself, like Windows hands them down. None if they are not readable."""
+    try:
+        control, owner, _, _, acl = struct.unpack_from("<HIIII", home, 2); revision, _, _, count, _ = struct.unpack_from("<BBHHH", home, acl); at = acl + 8; folder, file, person = [], [], b""
+        if not acl or not control & 4: return None
+        sid = lambda place: home[place:place + 8 + 4 * home[place + 1]]
+        for _ in range(count):
+            kind, flags, length = struct.unpack_from("<BBH", home, at); rest = home[at + 4:at + length]; at += length; who = rest[4:]
+            if kind == 0 and not person and (who[:2] == b"\x01\x05" and who[7:12] == b"\x05\x15\0\0\0" or who[7:12] == b"\x0c\x01\0\0\0"): person = who      # the account itself, not a group of the system
+            if not flags & 3: continue
+            deeper = 0 if flags & 4 else flags & 3
+            if flags & 2 or deeper: folder.append(struct.pack("<BBH", kind, 0x10 | deeper | (0 if flags & 2 else 8), length) + rest)
+            if flags & 1: file.append(struct.pack("<BBH", kind, 0x10, length) + rest)
+        person = person or sid(owner)
+        def built(aces): body = b"".join(aces); return struct.pack("<BBHIIII", 1, 0, 0x8404, 20, 20 + len(person), 0, 20 + 2 * len(person)) + person * 2 + struct.pack("<BBHHH", revision, 0, 8 + len(body), len(aces), 0) + body
+        return (built(folder), built(file)) if folder and file else None
+    except (struct.error, IndexError): return None
+
+
+class Restore(Task):
+    """Rescued files → the folders of someone on the new computer. Nothing that is there already gets replaced or deleted."""
+    kind, name = "restore", "Daten zurückspielen"
+    def __init__(self, source, key, disk, place, wanted, groups, title, changed):
+        """source: partition with the rescue, key: which one, place: one of new_homes(disk), wanted: ids from owners()"""
+        super().__init__(title, changed, disk); self.source, self.key, self.place, self.wanted, self.groups = source, key, place, set(wanted), list(groups)
+        self.total = self.done = 0; self.tick = 0.0; self.lost = []      # lost: only for this screen
+    @staticmethod
+    def problem(disk, source):
+        """Why files cannot be put onto this disk, or None."""
+        kinds = {p.fstype for p in disk.parts}
+        if disk.path == source.disk.path: return "Hier liegen die geretteten Daten"
+        if any(p.label.startswith("RESCUE") for p in disk.parts): return "Das ist der Rettungs-Stick"
+        if kinds & set(HOME_SYSTEMS) or kinds & {"BitLocker", "crypto_LUKS"}: return None
+        return "Mac-Festplatten lassen sich hier nicht beschreiben" if kinds & {"apfs", "hfsplus", "CoreStorage"} else "Kein Windows oder Linux gefunden"
+    def stopped(self): return "Abgebrochen. Was schon kopiert ist, bleibt auf dem neuen Rechner. Beim nächsten Mal geht es dort weiter."
+    def _work(self):
+        self.about(self.disk); self.at(0, "Neue Festplatte wird vorbereitet")
+        if self.problem(self.disk, self.source): raise RuntimeError(self.problem(self.disk, self.source) + ".")
+        try:
+            disk = writable(self.disk)
+            for p in disk.parts:
+                if p.fstype in LOCKS and SECRETS: any(_open_lock(p.fstype, p.path, OPEN + os.path.basename(p.path), x, write=True)[0] == 0 for x in SECRETS)
+            disk = same_disk(self.disk); part = next((p for p in disk.parts if p.path == self.place["part"]), None)
+            if not part: raise RuntimeError("Der gewählte Bereich ist nicht mehr da. Bitte neu auswählen.")
+            with self._opened(part) as root:
+                home = os.path.join(root, self.place["home"])
+                if not os.path.isdir(home): raise RuntimeError("Der gewählte Benutzer ist nicht mehr da. Bitte neu auswählen.")
+                _with_rescue(self.source, self.key, lambda folder: self._copy(folder, root, home)); self.step = "Alles wird fertig geschrieben"; self.changed(self); run("sync", "-f", root, timeout=1800); self.fact("Kopiert", size(self.total))
+        finally: close_locks(self.disk); forget()
+        bad = len(self.lost); self.finish("done", "Alles ist auf dem neuen Rechner." if not bad else ("1 Datei ließ" if bad == 1 else f"{bad} Dateien ließen") + " sich nicht kopieren, der Rest ist auf dem neuen Rechner.")
+    @contextlib.contextmanager
+    def _opened(self, part):
+        root = os.path.join(NEW, os.path.basename(part.path)); os.makedirs(root, exist_ok=True)
+        if part.fstype == "ntfs":
+            with contextlib.ExitStack() as stack:
+                if mount_source("ntfs", part.path, root):
+                    stack.callback(run, "umount", root)
+                    if asleep(find_path(root, "hiberfil.sys")): raise RuntimeError(ASLEEP)
+            run("blockdev", "--setrw", part.path)
+        code, _, err = run("mount", "-t", "ntfs-3g", "-o", "rw,permissions", part.path, root) if part.fstype == "ntfs" else run("mount", "-t", part.fstype, "-o", "rw", part.path, root)
+        if code != 0: raise RuntimeError("Die neue Festplatte lässt sich nicht beschreiben. " + err.strip()[-300:])
+        try:
+            probe = os.path.join(root, ".osstudio-test")
+            try:
+                with open(probe, "w") as f: f.write("x")
+                os.remove(probe)
+            except OSError: raise RuntimeError(ASLEEP if part.fstype == "ntfs" else "Die neue Festplatte ist schreibgeschützt.") from None
+            yield root
+        finally:
+            if run("umount", root, timeout=1800)[0] != 0: time.sleep(3); run("umount", root, timeout=600)
+    def _copy(self, folder, root, home):
+        names = {k: n for k, n, _ in GROUPS}; names[REST] = "Übrige Dateien"; mine = os.stat(home); self.owner = (mine.st_uid, mine.st_gid) if self.place["system"] == "Linux" else None; self.rights = None
+        if self.place["system"] == "Windows" and hasattr(os, "setxattr"): self.rights = windows_rights(read_rights(home))
+        with rescued(folder) as volumes:
+            jobs = []                                                     # (group, from, to, folders to leave out)
+            for volume, place in volumes:
+                for _, sub in people(place) + [("", "")]:
+                    if f"{volume}/{sub}" not in self.wanted: continue
+                    old = os.path.join(place, sub).rstrip("/"); there = groups_of(old); chosen_ = {k: f for k, f in there.items() if k in self.groups}
+                    taken = {os.path.join(old, x) for f in chosen_.values() for x in f}
+                    for k, found in chosen_.items(): jobs += [(k, os.path.join(old, x), self._goal(home, k), taken - {os.path.join(old, x)}) for x in found]
+                    if REST in self.groups:
+                        goal = self._free(os.path.join(self._goal(home, "documents"), "Gerettete Daten")); known = {os.path.join(old, x) for f in there.values() for x in f}
+                        jobs += [(REST, x, goal, known) for x in rest_of(old, not sub)]
+            if not jobs: raise RuntimeError("Von der Auswahl ist in dieser Rettung nichts vorhanden.")
+            self.at(0, "Größe wird ermittelt"); self.total = sum(self._weigh(a, leave) for _, a, _, leave in jobs); s = os.statvfs(root); free = s.f_bavail * s.f_frsize
+            if free < self.total + 1_000_000_000: raise RuntimeError(f"Auf dem neuen Rechner sind nur {size(free)} frei, gebraucht werden {size(self.total)}. Bitte weniger auswählen.")
+            self.begin = time.monotonic()
+            for k in [k for k in [*names] if any(j[0] == k for j in jobs)]:
+                self.count = dict(new=0, same=0, twice=0, lost=0); self.step = f"Kopiert wird: {names[k]}"; self.changed(self)
+                for _, a, b, leave in (j for j in jobs if j[0] == k):
+                    if os.path.isdir(a) and k != REST: self._tree(a, self._folder(b), leave)
+                    else: self._entry(a, self._folder(b), leave)
+                c = self.count; text = [f"{c['new']} Datei{'' if c['new'] == 1 else 'en'} kopiert"] + ([f"{c['same']} schon vorhanden"] if c["same"] else []) + ([f"{c['twice']} mit neuem Namen, weil es den Namen schon gab"] if c["twice"] else []) + ([f"{c['lost']} nicht lesbar"] if c["lost"] else [])
+                self.add(names[k], "warning" if c["lost"] else "good", " · ".join(text))
+    def _goal(self, home, group):
+        """The folder of a group on the new computer, whatever it is called there."""
+        if group == "mail": return self._free(os.path.join(self._goal(home, "documents"), "Gerettete E-Mails"))
+        for x in groups_of(home).get(group) or []:
+            if "/" not in x or x.startswith("OneDrive"): return os.path.join(home, x)
+        return self._free(os.path.join(home, NEW_NAMES[group]))
+    @staticmethod
+    def _free(path):
+        """Another name if there is a file or a link that leads somewhere else."""
+        return path if os.path.isdir(path) and not os.path.islink(path) or not os.path.lexists(path) else path + " (gerettet)"
+    def _weigh(self, path, leave):
+        if not os.path.isdir(path): return os.lstat(path).st_size
+        total = 0
+        for d, folders, names in os.walk(path):
+            self.check(); folders[:] = [x for x in folders if os.path.join(d, x) not in leave]
+            for n in names:
+                with contextlib.suppress(OSError): total += os.lstat(os.path.join(d, n)).st_size
+        return total
+    def _folder(self, path):
+        if not os.path.isdir(path):
+            parent = os.path.dirname(path)
+            if not os.path.isdir(parent): self._folder(parent)
+            os.mkdir(path); self._own(path)
+        return path
+    def _own(self, path):
+        """New files belong to the person they are for, not to everybody."""
+        if self.owner: os.chown(path, *self.owner, follow_symlinks=False)
+        if self.rights: os.setxattr(path, "system.ntfs_acl", self.rights[0 if os.path.isdir(path) else 1])
+    def _tree(self, a, b, leave=()):
+        self.check()
+        try:
+            with os.scandir(a) as found: entries = sorted((x.path for x in found), key=str.casefold)
+        except OSError: self._gone(a); return
+        here = {x.casefold(): x for x in os.listdir(b)}
+        for path in entries: self._entry(path, b, leave, here)
+    def _entry(self, a, folder, leave=(), here=None):
+        """One file or folder into `folder`. Names are compared like Windows does it, without regard to capitals."""
+        name = os.path.basename(a)
+        if a in leave or JUNK.fullmatch(name) or os.path.islink(a): return
+        if here is None: here = {x.casefold(): x for x in os.listdir(folder)}
+        name = safe_name(name); stem, end = os.path.splitext(name); is_folder = os.path.isdir(a)
+        if is_folder: stem, end = name, ""
+        elif not os.path.isfile(a): return
+        try: old = None if is_folder else os.stat(a)
+        except OSError: self._gone(a); return
+        n = 0
+        while True:
+            new = name if not n else f"{stem} (gerettet{'' if n == 1 else f' {n}'}){end}"; there = here.get(new.casefold()); path = os.path.join(folder, there or new)
+            if not there: break
+            if is_folder and os.path.isdir(path) and not os.path.islink(path): self._tree(a, path, leave); return
+            if not is_folder and os.path.isfile(path) and not os.path.islink(path):
+                if os.path.getsize(path) == old.st_size and self._equal(a, path): self.count["same"] += 1; self._moved(old.st_size); return
+            n += 1
+        here[new.casefold()] = new
+        if is_folder: self._folder(path); self._tree(a, path, leave); return
+        part = os.path.join(folder, ".osstudio-teil"); reading = True
+        try:
+            with open(a, "rb") as f, open(part, "wb") as g:
+                while True:
+                    self.check(); reading = True; data = f.read(BLOCK)
+                    if not data: break
+                    reading = False; g.write(data); self._moved(len(data))
+                reading = False
+            if os.path.getsize(part) != old.st_size: raise OSError(5, "unvollständig")
+            self._own(part); os.utime(part, (old.st_mtime, old.st_mtime)); os.rename(part, path); self.count["new"] += 1; self.count["twice"] += bool(n)
+        except OSError as e:
+            with contextlib.suppress(OSError): os.remove(part)
+            if e.errno == 28: raise RuntimeError("Die neue Festplatte ist voll.") from None
+            if not os.path.exists(self.source.path): raise RuntimeError("Die Festplatte mit den geretteten Daten wurde getrennt. Bitte wieder anschließen und noch einmal starten.") from None
+            if not os.path.exists(self.place["part"]) or not reading and e.errno in (5, 30): raise RuntimeError("Auf die neue Festplatte lässt sich nicht mehr schreiben. Bitte ihren Zustand prüfen.") from None
+            self._gone(a)
+        except Stopped:
+            with contextlib.suppress(OSError): os.remove(part)
+            raise
+    def _equal(self, a, b):
+        try:
+            with open(a, "rb") as f, open(b, "rb") as g:
+                while True:
+                    self.check(); x = f.read(BLOCK)
+                    if x != g.read(BLOCK): return False
+                    if not x: return True
+        except OSError: return False
+    def _gone(self, path): self.count["lost"] += 1; self.lost.append(os.path.relpath(path, SOURCE_MOUNT if path.startswith(SOURCE_MOUNT) else TARGET_MOUNT))
+    def _moved(self, length):
+        self.done += length; now = time.monotonic()
+        if now - self.tick > .5: self.tick = now; self.speed = self.done / max(1, now - self.begin); self.left = (self.total - self.done) / max(1, self.speed); self.at(self.done / max(1, self.total))
+
+
 # ---- reports that could not be sent yet stay on the stick
 
 @contextlib.contextmanager
@@ -1979,7 +2352,7 @@ def kept_reports(boot=BOOT):
     for path in glob.glob(boot + "/osstudio/berichte/*.json"):
         try:
             with open(path, encoding="utf-8") as f: r = json.load(f)
-            if r.get("table") == "rescue_checks" and r.get("key"): found.append(r)
+            if r.get("table") == "rescue_checks" and r.get("key"): found.append(dict(broke_down(r), news=True) if r.get("state") == "running" else r)
         except (OSError, ValueError, AttributeError): pass
     return found
 
@@ -2229,7 +2602,7 @@ def set_keyboard(index):
 
 
 def fitting_size(height):
-    return 2.0 if height >= 2000 else 1.6 if height >= 1600 else 1.25 if height >= 1300 else 0.85 if height < 780 else 1.0
+    return 2.0 if height >= 2000 else 1.6 if height >= 1400 else 1.35 if height >= 1180 else 1.2 if height >= 1020 else 1.1 if height >= 880 else 0.85 if height < 780 else 1.0
 
 
 def screen_key(name):

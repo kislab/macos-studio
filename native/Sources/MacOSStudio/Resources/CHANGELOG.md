@@ -26,6 +26,10 @@ Version 1.28.0
 
 • Stick und Image: Rettungs-Stick und SystemRescue-Image liegen jetzt zusammen unter „Werkstatt“ → „Datenrettung“ in einem eigenen Tab.
 
+• Daten zurückspielen: Der Stick kopiert gerettete Bilder, Dokumente, Schreibtisch, Musik, Filme und E-Mails in die passenden Ordner eines neuen Windows- oder Linux-Rechners. Dort wird nichts ersetzt oder gelöscht. Mac-Festplatten kann er nicht beschreiben.
+
+• Belastungstest: Prozessor und Speicher unter voller Last, von 15 Minuten bis über Nacht, mit Temperaturkurve. Stürzt der Rechner dabei ab, steht nach dem nächsten Start vom Stick im Bericht, nach welcher Zeit.
+
 • Mehr Werkzeuge auf dem Stick: Hardware-Test (Speicher, Prozessor, Festplatten, Akku, Tastatur, Bildschirm, Ton), Platte klonen, sicher löschen, gelöschte Dateien suchen, Virenscan, Windows-Startprobleme beheben und Geräte-Steckbrief. Klonen und Löschen überschreiben eine Festplatte und starten erst, wenn du es am Rettungs-PC ausdrücklich bestätigst. Aus der Ferne geht beides nicht.
 
 • Virenscanner schon dabei: ClamAV und die Virenliste liegen mit auf dem Stick, der Scan geht also auch ohne Internet. Mit Internet wird die Liste vorher aktualisiert. Sticks von früher laden beides wie bisher nach.

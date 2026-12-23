@@ -28,6 +28,7 @@ class W:
     def get_allocated_width(self): return W.width
     def get_allocated_height(self): return 800
     def get_width(self): return W.width
+    def get_height(self): return 800
     def set_property(self, *a): pass
     def new_from_icon_name(self, *a): return W()
     def __getattr__(self, name):
@@ -55,11 +56,11 @@ class Screen(W):
     get_default = staticmethod(lambda: W())
 class Style(W): add_provider_for_screen = staticmethod(lambda *a: None)
 class Css(W):
-    def load_from_data(self, b): text = b.decode(); assert text.count("{") == text.count("}"); Css.last = text
+    def load_from_data(self, b): text = b.decode(); assert text.count("{") == text.count("}"); assert not __import__("re").search(r"\.\d+\.|[^\d]\.\d+px", text), "size"; Css.last = text
 class Pixbuf(W): new_from_file_at_scale = staticmethod(lambda *a: W())
 class Loader(W):
     def write(self, b): import xml.dom.minidom; xml.dom.minidom.parseString(b)
-Gtk = Space(Widget=W, Window=W, Label=W, Box=W, Button=W, Grid=W, FlowBox=W, Entry=W, CheckButton=W, Overlay=W, Popover=W, Spinner=W, ScrolledWindow=W, SizeGroup=W, Image=Image, Dialog=Dialog, CssProvider=Css, StyleContext=Style, Settings=Screen, STYLE_PROVIDER_PRIORITY_APPLICATION=1)
+Gtk = Space(Widget=W, Window=W, Label=W, Box=W, Button=W, Grid=W, FlowBox=W, Entry=W, CheckButton=W, Layout=W, Overlay=W, Popover=W, Spinner=W, ScrolledWindow=W, SizeGroup=W, Image=Image, Dialog=Dialog, CssProvider=Css, StyleContext=Style, Settings=Screen, STYLE_PROVIDER_PRIORITY_APPLICATION=1)
 GLib = Space(idle_add=lambda f, *a: later.append(lambda: f(*a)), timeout_add=lambda ms, f: later.append(f), Error=type("Error", (Exception,), {}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *a: None; rep = types.ModuleType("gi.repository")
 for n, v in dict(Gtk=Gtk, GLib=GLib, Gdk=Space(Screen=Screen), GdkPixbuf=Space(Pixbuf=Pixbuf, PixbufLoader=Loader), Pango=Space()).items(): setattr(rep, n, v)
@@ -172,7 +173,7 @@ def tool(kind, base=Task):
 real = core.Windows; core.Erase, core.VirusScan = tool("erase"), tool("virus"); core.Windows = tool("windows"); core.Windows.FIXES = real.FIXES; core.VirusScan.ready = staticmethod(lambda: False); problem = core.Clone.problem; core.Clone = tool("clone"); core.Clone.problem = staticmethod(problem)
 a.job = a.task = None; core.Target = Target; core.Job = lambda d, t, mode, title, changed, health, resume, pick=None, search=None: (jobs.append(search), Job(d, t, mode, title, changed, health, resume, pick))[1]; jobs = []; Job.search = "photos"
 for W.width in (2560, 1280, 800):
-    for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "profile", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
+    for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "profile", "stress", "restore", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
 W.width = 1280; a.go("home"); settle(); assert "Intel i5" in texts(a) and "Akku 82 %" in texts(a); a.title_text = "4711"
 a.go("erase"); settle(); assert not [w for w in tree(a) if "Endgültig löschen …" in texts(w) and w.click][0].on; press(a, "KAPUTT"); Dialog.answers = [1]; press(a, "Endgültig löschen …"); assert a.task is None, "without the word nothing starts"
 a.confirm = lambda *k: asked.append(k[0].name) or True; asked = []; press(a, "Endgültig löschen …"); assert asked == ["KAPUTT"] and a.task.active and a.busy() and a.section == "erase"
@@ -188,4 +189,16 @@ press(a, "Testen"); assert a.keytest; [a.key_pressed(a, Space(hardware_keycode=k
 press(a, "Ansehen"); Dialog.answers = [3]; [a.key_pressed(a, None) for _ in range(5)]; settle(); assert a.task.report["data"]["results"][-1][:2] == ["Bildschirm", "good"] and not a.painting
 core.play_test_tone = lambda: True; Dialog.answers = [3]; press(a, "Abspielen"); press(a, "Test abschließen"); assert a.task.report["message"] == "1 Fehler gefunden."; press(a, "Fertig")
 core.Profile = tool("profile"); a.title_text = "4711"; a.go("profile"); settle(); press(a, "In die Werkstatt übernehmen"); a.task.finish("done", "ok"); settle(); press(a, "Fertig")
+core.Stress = tool("stress", core.Stress); core.Stress.start = Task.start; core.Stress.finish = core.Task.finish; core.Stress.warm = []; a.go("stress"); settle(); press(a, "4 Stunden"); press(a, "Test starten"); settle(); assert a.task is None or a.task.kind != "stress", "needs a name"
+a.title_text = "4711"; a.go("stress"); settle(); press(a, "Test starten"); assert a.task.args[3] == 4 * 3600; a.task.warm = [(0, 50), (60, 96)]; a.task.changed(a.task); settle(); assert "Temperatur · 96 °C" in texts(a); a.task.finish("done", "ok"); settle(); assert "Temperatur · 96 °C" in texts(a); press(a, "Fertig")
+# Putting files back: choices appear one after the other, nothing starts without all of them
+core.disks = lambda: list(again); again = [disk("/dev/sda", "NEU", False, [part("/dev/sda1", "ntfs", "Windows")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")])]
+core.earlier = lambda disks: [dict(key="k1", title="Meier", disk="Alt", state="done", started=0, bytes=5, target="Sicherung", part=again[1].parts[0])]
+core.owners = lambda part, key: [dict(id="/Users/anna", name="anna", groups=["desktop", "downloads"], rest=True), dict(id="/Users/ben", name="ben", groups=["music"], rest=False)]
+core.new_homes = lambda d: [dict(part="/dev/sda1", home="Users/N", name="Neuer Benutzer", system="Windows")]
+problem = core.Restore.problem; core.Restore = tool("restore"); core.Restore.problem = staticmethod(problem); core.Restore.lost = ["alt/kaputt.jpg"]
+a.title_text = ""; a.choice.clear(); a.go("restore"); settle(); go = lambda: [w for w in tree(a) if w.click and "Zurückspielen …" in texts(w)][-1]; assert not go().on
+press(a, "Meier"); settle(); assert "anna" in texts(a) and a.title_text == "Meier" and not go().on; press(a, "NEU"); settle(); assert "Neuer Benutzer" in texts(a) and go().on and a.choice["restore"]["groups"] == {"desktop"}, a.choice
+Dialog.answers = [1]; go().click(a); assert a.task is None; Dialog.answers = [2]; go().click(a); assert a.task.kind == "restore" and a.task.args[1] == "k1" and a.task.args[4] == {"/Users/anna"}; a.task.finish("done", "ok"); settle(); assert "alt/kaputt.jpg" in texts(a); press(a, "Fertig")
+a.go("saved"); settle(); press(a, "Zurückspielen …"); settle(); assert a.section == "restore" and a.choice["restore"]["rescue"]["key"] == "k1"; a.go("home"); settle()
 print("Oberfläche der Werkzeuge: alle Prüfungen bestanden")
