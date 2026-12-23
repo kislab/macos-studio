@@ -1,9 +1,9 @@
 """OSStudio Revive – disk logic, ddrescue/rsync jobs and reports. No GUI code, so it can be tested anywhere.
 
-Rules: the source disk is switched to read-only before anything touches it, nothing is ever formatted,
-and reports contain facts about the job only, never customer files or file names."""
+Rules: a rescue switches the source disk to read-only before anything touches it and never formats anything. Only cloning, erasing
+and the Windows repair write to a disk, after a separate confirmation; every such write goes through writable(). Reports contain facts about the job only, never customer files or file names."""
 from __future__ import annotations
-import array, base64, bisect, fnmatch, glob, hashlib, itertools, json, os, re, secrets, shutil, signal, struct, subprocess, threading, time, zlib
+import array, base64, bisect, contextlib, fnmatch, glob, hashlib, itertools, json, mmap, os, re, secrets, shutil, signal, struct, subprocess, tempfile, threading, time, zlib
 import urllib.error, urllib.parse, urllib.request
 
 BOOT = "/run/archiso/bootmnt"
@@ -839,6 +839,7 @@ def forget():
 
 # ---------------------------------------------------------------- choosing folders
 
+SEARCH = {"photos": ("Fotos und Videos", ["jpg", "png", "gif", "tif", "raf", "rw2", "orf", "mov", "riff", "mkv", "mpg"]), "all": ("Alle Dateien", [])}
 GROUPS = [("desktop", "Schreibtisch", ("Desktop", "Schreibtisch")), ("documents", "Dokumente", ("Documents", "Dokumente", "My Documents", "Eigene Dateien")),
           ("pictures", "Bilder", ("Pictures", "Bilder", "My Documents/My Pictures", "Eigene Dateien/Eigene Bilder", "DCIM")), ("movies", "Filme", ("Movies", "Videos", "Filme")),
           ("music", "Musik", ("Music", "Musik", "My Documents/My Music", "Eigene Dateien/Eigene Musik")), ("downloads", "Downloads", ("Downloads",)),
@@ -932,9 +933,10 @@ def picked(pick, volume, folders):
 
 class Job:
     """One rescue. Runs in its own thread; `changed(job)` is called from there on every update."""
-    def __init__(self, disk, target, mode, title, changed, health=("unknown", ""), resume=None, pick=None):
+    def __init__(self, disk, target, mode, title, changed, health=("unknown", ""), resume=None, pick=None, search=None):
         self.disk, self.target, self.mode, self.changed = disk, target, mode, changed
         self.pick = pick if mode == "files" else None           # {"groups": [...], "paths": [[volume, path]]} or None for everything
+        self.search = search                                    # kind of files from SEARCH: look for deleted files instead of copying
         self.stopping = False
         self.cleaning, self.ending = False, None
         self.process = None
@@ -982,7 +984,7 @@ class Job:
             os.makedirs(self.folder, exist_ok=True)
             self.save()
             self.protect()
-            (self._image if self.mode == "image" else self._files)()
+            (self._deleted if self.search else self._image if self.mode == "image" else self._files)()
         except Exception as e:                                   # every failure must reach the screen and the report
             self.finish("failed", str(e) or type(e).__name__)
         finally:
@@ -1035,6 +1037,31 @@ class Job:
         extra = self._single_files(image)
         self.report["progress"] = 1
         self.finish("done", f"{text} {extra}".strip())
+
+    def _deleted(self):
+        """Looks for the contents of deleted files. Where the file system is known only in its free space, otherwise on the whole disk."""
+        parts = [p for p in self.disk.readable_parts if p.fstype in ("vfat", "exfat", "ntfs", "ext2", "ext3", "ext4")]
+        places = [(p.path, p.bytes, "wholespace" if p.fstype == "exfat" else "freespace") for p in parts] or [(self.disk.path, self.disk.bytes, "wholespace")]; mixed = any(s == "wholespace" for _, _, s in places)      # PhotoRec cannot tell free space on ExFAT
+        if self.target.free < 1_000_000_000: raise RuntimeError(f"Auf „{self.target.name}“ sind nur {size(self.target.free)} frei.")
+        goal = os.path.join(self.folder, "Dateien"); total, before, full, kinds = sum(b for _, b, _ in places), 0, False, SEARCH[self.search][1]
+        wanted = ",".join(["fileopt", "everything", "disable" if kinds else "enable"] + ([x for k in kinds for x in (k, "enable")] or ["dovecot", "disable"]))
+        for path, length, space in places:
+            read = lambda: int((read_file("/sys/class/block/%s/stat" % os.path.basename(path)).split() or [0] * 3)[2]) * 512
+            os.makedirs(goal, exist_ok=True); start, free = read(), self.target.free; self.step = "Gelöschte Dateien werden gesucht"
+            def update():
+                nonlocal full
+                self.report.update(rescued_bytes=max(0, start_free - self.target.free), progress=min(.99, round((before + min(length, read() - start)) / total, 4)))
+                if self.target.free < 500_000_000: full = True; self.skip()
+            start_free = free + self.report["rescued_bytes"]
+            code, error = self._watch(["photorec", "/d", os.path.join(goal, "Fund"), "/cmd", path, f"partition_none,options,mode_ext2,{wanted},{space},search"], update)
+            if self.stopping or full: break
+            if code != 0 and self._target_gone(error): raise RuntimeError(self._reason(error))
+            before += length
+        self.skipped = False; found = sum(len([f for f in names if f != "report.xml"]) for _, _, names in os.walk(goal)); self.speed = 0
+        end = " Die Zielfestplatte ist voll, es kann noch mehr geben." if full else ""
+        if self.stopping: return self.finish("done" if found else "failed", f"Vorzeitig beendet. {found} Dateien wurden gefunden." if found else "Vorzeitig beendet, nichts gefunden.")
+        if not found: return self.finish("done", "Es wurden keine gelöschten Dateien gefunden. Bei SSDs sind gelöschte Dateien meist sofort weg.")
+        self.report["progress"] = 1; self.finish("done", f"{found} Dateien gefunden, ohne ihre alten Namen." + (" Darunter sind auch die, die noch vorhanden sind." if mixed else "") + end)
 
     def _paused(self): self.finish("paused", "Angehalten. Kann mit derselben Zielfestplatte fortgesetzt werden.")
     def _target_gone(self, error): return not os.path.ismount(self.target.root) or "No space" in error or "Input/output error" in error and "utfile" in error
@@ -1341,18 +1368,19 @@ class Reporter:
         self.token, self.stick, self.location, self.label = a["token"], a["record"]["id"], a["record"]["location"], a["record"].get("label", "")
 
     def send(self, report):
-        body, key = {k: report[k] for k in FIELDS if k in report}, report["key"]
+        table = report.get("table", "rescue_jobs"); records = f"/api/collections/{table}/records"
+        body, key = {k: report[k] for k in (CHECK_FIELDS if table == "rescue_checks" else FIELDS) if k in report}, report["key"]
         if key not in self.records:
             query = urllib.parse.urlencode({"filter": f"key='{key}'", "perPage": 1})
-            items = self.call("GET", "/api/collections/rescue_jobs/records?" + query)["items"]
+            items = self.call("GET", records + "?" + query)["items"]
             if items: self.records[key] = items[0]["id"]
         if key in self.records:
             body.pop("key")
             if self.owner: body["location"] = self.owner        # a report moves along when a location takes the computer
-            self.call("PATCH", "/api/collections/rescue_jobs/records/" + self.records[key], body)
+            self.call("PATCH", f"{records}/{self.records[key]}", body)
         else:
             body.update(stick=self.stick, location=self.owner)
-            self.records[key] = self.call("POST", "/api/collections/rescue_jobs/records", body)["id"]
+            self.records[key] = self.call("POST", records, body)["id"]
         if self.owner: self.central.pop(key, None)
         else: self.central[key] = report
 
@@ -1397,9 +1425,555 @@ class Reporter:
             self.wake.wait(pause); self.wake.clear()
 
 
+# ---------------------------------------------------------------- tools: checks, cloning, erasing. Their reports go to OS Studio as well
+
+CHECK_FIELDS = ("key", "kind", "title", "machine", "serial", "state", "progress", "message", "data")
+UEFI = "/sys/firmware/efi"
+
+
+class Stopped(Exception): pass
+
+
+def read_file(path):
+    try:
+        with open(path, errors="replace") as f: return f.read().strip()
+    except OSError: return ""
+
+
+def serial_number():
+    s = read_file("/sys/class/dmi/id/product_serial")
+    return "" if s.lower() in ("", "none", "default string", "to be filled by o.e.m.", "system serial number", "not specified", "0") else s[:80]
+
+
+def same_disk(old):
+    """The disk as it is connected now. Anything else than exactly the chosen one ends here, before the first byte is written."""
+    found = [d for d in disks() if d.path == old.path and d.serial == old.serial and d.bytes == old.bytes and d.name == old.name]
+    if len(found) != 1: raise RuntimeError("Die gewählte Festplatte ist nicht mehr dieselbe oder nicht mehr angeschlossen. Es wurde nichts verändert.")
+    return found[0]
+
+
+def writable(old):
+    """Makes the chosen disk free for writing. Only for cloning, erasing and the Windows repair, never for a rescue."""
+    disk = same_disk(old); close_locks(disk)
+    if any(p.label.startswith("RESCUE") for p in disk.parts): raise RuntimeError("Das ist der Rettungs-Stick selbst. Es wurde nichts verändert.")
+    for p in disk.parts:
+        for m in p.mounts:
+            if run("umount", m)[0] != 0: raise RuntimeError(f"„{disk.name}“ wird gerade benutzt. Es wurde nichts verändert.")
+    for path in dict.fromkeys([disk.path] + [p.path for p in disk.parts]): run("blockdev", "--setrw", path)
+    if run("blockdev", "--getro", disk.path)[1].strip() == "1": raise RuntimeError(f"„{disk.name}“ ist schreibgeschützt.")
+    return disk
+
+
+def rotating(disk): return read_file(f"/sys/block/{os.path.basename(disk.path)}/queue/rotational") == "1"
+
+
+class Task:
+    """A tool at work, in its own thread. `report` has the shape for the workshop database: facts and results for the screen and the PDF."""
+    kind, name = "", ""
+    def __init__(self, title, changed, disk=None):
+        self.changed, self.disk, self.stopping, self.process, self.step, self.speed, self.left = changed, disk, False, None, "", 0.0, None
+        self.report = dict(table="rescue_checks", key=secrets.token_hex(8), kind=self.kind, title=title.strip()[:120], machine=machine(), serial=serial_number(), state="running", progress=0, message="", data={"facts": [], "results": []})
+
+    @property
+    def active(self): return self.report["state"] == "running"
+    def start(self): threading.Thread(target=self._run, daemon=True).start()
+    def fact(self, name, value):
+        if value: self.report["data"]["facts"] = [x for x in self.report["data"]["facts"] if x[0] != name] + [[name, str(value)[:200]]]
+    def add(self, name, level, detail=""):
+        self.report["data"]["results"] = [x for x in self.report["data"]["results"] if x[0] != name] + [[name, level, str(detail)[:300]]]; self.changed(self)
+    def about(self, disk):
+        self.fact("Festplatte", disk.name); self.fact("Seriennummer der Festplatte", disk.serial); self.fact("Größe", size(disk.bytes))
+    def at(self, share, step=None):
+        self.report["progress"] = round(min(0.999, max(0, share)), 4)
+        if step: self.step = step
+        self.changed(self)
+    def finish(self, state, message):
+        self.report.update(state=state, message=message[:1000], progress=1 if state == "done" else self.report["progress"]); self.changed(self)
+    def stop(self):
+        self.stopping = True; p = self.process
+        if p and p.poll() is None: p.send_signal(signal.SIGINT)
+    def check(self):
+        if self.stopping: raise Stopped()
+    def _run(self):
+        try: self._work()
+        except Stopped: self.finish("stopped", self.stopped())
+        except Exception as e: self.finish("failed", str(e) or type(e).__name__)
+    def stopped(self): return "Abgebrochen."
+    def _call(self, cmd, update=lambda: None, line=None, pause=1.0):
+        """Runs a program and calls `update` regularly; `line` gets every line of its output."""
+        with tempfile.TemporaryFile("w+", errors="replace") as log:
+            self.process = p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if line else log, stderr=subprocess.STDOUT if not line else log, text=True, errors="replace", env=dict(os.environ, LC_ALL="C.UTF-8", TERM="linux"))
+            if line:
+                for text in p.stdout: line(text.rstrip("\n"))
+            while p.poll() is None: time.sleep(pause); update()
+            self.check(); log.seek(0); return p.returncode, log.read()
+
+
+# ---- what kind of computer is this
+
+def memory_modules(text):
+    """[(bytes, description)] from `dmidecode -t memory`."""
+    found = []
+    for block in text.split("\n\n"):
+        if "Memory Device" not in block or "Mapped Address" in block: continue
+        v = dict(x.strip().split(": ", 1) for x in block.split("\n") if ": " in x)
+        m = re.match(r"(\d+) (MB|GB)", v.get("Size", ""))
+        if not m: continue
+        known = [x for x in (v.get("Type"), v.get("Configured Memory Speed") or v.get("Speed")) if x and x != "Unknown"]
+        found.append((int(m[1]) * (1 << 30 if m[2] == "GB" else 1 << 20), " ".join(known)))
+    return found
+
+
+def battery(root="/sys/class/power_supply"):
+    """(level, text) of the first battery, None without one."""
+    for path in sorted(glob.glob(root + "/*")):
+        if read_file(path + "/type") != "Battery" or read_file(path + "/scope") == "Device": continue
+        def number(*names):
+            for n in names:
+                x = read_file(f"{path}/{n}")
+                if x.isdigit() and int(x): return int(x)
+        full, new, cycles = number("energy_full", "charge_full"), number("energy_full_design", "charge_full_design"), number("cycle_count")
+        if not full or not new: return "unknown", "Zustand nicht lesbar"
+        share = round(100 * full / new); level = "good" if share >= 80 else "warning" if share >= 60 else "bad"
+        return level, f"{min(share, 100)} % der ursprünglichen Kapazität" + (f" · {cycles} Ladezyklen" if cycles else "")
+    return None
+
+
+def charge(root="/sys/class/power_supply"):
+    """Percent the battery is charged, None without one."""
+    for path in sorted(glob.glob(root + "/*")):
+        x = read_file(path + "/capacity")
+        if read_file(path + "/type") == "Battery" and read_file(path + "/scope") != "Device" and x.isdigit(): return int(x)
+
+
+def graphics(text):
+    """Names of the graphics chips from `lspci -mm`."""
+    found = []
+    for line in text.splitlines():
+        x = re.findall(r'"([^"]*)"', line)
+        if len(x) >= 3 and ("VGA" in x[0] or "3D" in x[0] or "Display" in x[0]): found.append(re.sub(r"\s*\(rev.*|Corporation |Advanced Micro Devices, Inc\. |\[AMD/ATI\] ", "", f"{x[1]} {x[2]}"))
+    return found
+
+
+def profile(all_disks, health_of):
+    """Facts about this computer for the workshop: nothing about its user, no key of any licence."""
+    dmi = lambda n: read_file("/sys/class/dmi/id/" + n)
+    facts = [["Modell", machine()], ["Seriennummer", serial_number()]]
+    cpu = re.search(r"^model name\s*: (.+)$", read_file("/proc/cpuinfo"), re.M)
+    if cpu: name = re.sub(r"\((R|TM)\)|CPU |Processor|\s*@.*", "", cpu[1]).strip(); facts.append(["Prozessor", f"{name} · {os.cpu_count()} Kerne"])
+    modules = memory_modules(run("dmidecode", "-t", "memory")[1]); total = sum(b for b, _ in modules)
+    if not total:
+        m = re.search(r"MemTotal:\s+(\d+)", read_file("/proc/meminfo")); total = -(-int(m[1]) // (1 << 20)) << 30 if m else 0      # the system itself hides a part
+    if total: facts.append(["Arbeitsspeicher", f"{round(total / (1 << 30))} GB" + (f" · {len(modules)} × {modules[0][1]}".rstrip(" ×") if modules else "")])
+    chips = graphics(run("lspci", "-mm")[1])
+    if chips: facts.append(["Grafik", ", ".join(chips)[:200]])
+    for i, d in enumerate(all_disks[:6]):
+        level, _ = health_of.get(d.path, ("unknown", "")); word = {"good": "in Ordnung", "warning": "auffällig", "bad": "defekt"}.get(level)
+        facts.append(["Festplatte" + (f" {i + 1}" if len(all_disks) > 1 else ""), " · ".join(x for x in (d.name, size(d.bytes), d.serial, word) if x)])
+    b = battery()
+    if b: facts.append(["Akku", b[1]])
+    facts.append(["Firmware", " · ".join(x for x in (dmi("bios_version"), dmi("bios_date"), "UEFI" if os.path.isdir(UEFI) else "BIOS") if x)])
+    if os.path.exists("/sys/firmware/acpi/tables/MSDM"): facts.append(["Windows-Lizenz", "Im Gerät hinterlegt"])
+    return [f for f in facts if f[1]]
+
+
+class Profile(Task):
+    kind, name = "profile", "Geräte-Steckbrief"
+    def __init__(self, title, changed, facts): super().__init__(title, changed); self.report["data"]["facts"] = facts
+    def _work(self): self.finish("done", "Steckbrief gespeichert.")
+
+
+# ---- quick hardware test
+
+class HardwareTest(Task):
+    """The automatic part. Keyboard, screen and sound need a person: the window adds them and calls complete()."""
+    kind, name = "test", "Hardware-Test"
+    SECONDS = 45
+    def __init__(self, title, changed, facts, all_disks):
+        super().__init__(title, changed); self.disks, self.automatic = all_disks, True; self.report["data"]["facts"] = facts
+    def _work(self):
+        steps = [self._memory, self._processor, self._disks, self._battery, self._connections]
+        for i, step in enumerate(steps): self.check(); self.at((0, .4, .62, .85, .92)[i]); step()
+        self.automatic = False; self.at(.96, "Jetzt bist du dran: Tastatur, Bildschirm und Ton")
+    def _stress(self, name, begin, share, seconds, *what):
+        start, hot = time.monotonic(), [0]
+        def update():
+            hot[0] = max(hot[0], temperature()); self.at(begin + share * min(1, (time.monotonic() - start) / seconds))
+        code, text = self._call(["stress-ng", *what, "--verify", "--timeout", f"{seconds}s"], update)
+        if code == 2 or re.search(r"\bfail:", text): return "bad", hot[0]
+        return ("good" if code == 0 else "unknown"), hot[0]
+    def _memory(self):
+        self.step = "Arbeitsspeicher wird geprüft"; m = re.search(r"MemAvailable:\s+(\d+)", read_file("/proc/meminfo")); free = int(m[1]) // 1024 if m else 1024
+        workers = min(4, os.cpu_count() or 1); level, _ = self._stress("Arbeitsspeicher", 0, .4, self.SECONDS, "--vm", str(workers), "--vm-bytes", f"{max(64, free * 6 // 10 // workers)}M", "--vm-method", "all")
+        self.add("Arbeitsspeicher", level, {"good": f"{self.SECONDS} Sekunden ohne Fehler", "bad": "Speicherfehler gefunden. Speicherriegel einzeln prüfen."}.get(level, "Test war hier nicht möglich"))
+    def _processor(self):
+        self.step = "Prozessor und Kühlung werden geprüft"; level, hot = self._stress("Prozessor", .4, .22, 25, "--cpu", "0")
+        if level == "good" and hot >= 95: level = "warning"
+        text = {"good": "Rechnet fehlerfrei", "warning": "Wird sehr heiß, Lüfter und Wärmeleitpaste prüfen", "bad": "Rechenfehler unter Last"}.get(level, "Test war hier nicht möglich")
+        self.add("Prozessor", level, text + (f" · höchstens {hot} °C" if hot else ""))
+    def _disks(self):
+        for i, d in enumerate(self.disks[:6]):
+            self.check(); self.step = f"„{d.name}“ wird geprüft"; self.changed(self); level, text = health(d); begin = time.monotonic()
+            code, _, _ = run("dd", "if=" + d.path, "of=/dev/null", "bs=4M", f"count={max(1, min(64, d.bytes >> 22))}", "iflag=direct", timeout=60); speed = min(256 << 20, d.bytes) / max(.01, time.monotonic() - begin)
+            if code != 0: level, text = "bad", "Lesefehler am Anfang der Festplatte · " + text
+            else: text += f" · liest {size(speed)}/s"
+            self.add("Festplatte" + (f" {i + 1}" if len(self.disks) > 1 else ""), level, f"{d.name}: {text}")
+        if not self.disks: self.add("Festplatte", "bad", "Keine Festplatte gefunden")
+    def _battery(self):
+        b = battery()
+        if b: self.add("Akku", *b)
+    def _connections(self):
+        nets = [os.path.dirname(x) for x in glob.glob("/sys/class/net/*/device")]; wifi = [n for n in nets if os.path.isdir(n + "/wireless")]
+        here = [x for x, on in (("Netzwerkanschluss", len(nets) > len(wifi)), ("WLAN", wifi), ("Bluetooth", glob.glob("/sys/class/bluetooth/*")), ("Kamera", glob.glob("/dev/video*"))) if on]
+        self.add("Anschlüsse", "good" if here else "warning", "Erkannt: " + ", ".join(here) if here else "Weder Netzwerk noch WLAN erkannt")
+    def stop(self):
+        super().stop()
+        if not self.automatic and self.active: self.finish("stopped", self.stopped())
+    def complete(self):
+        levels = [x[1] for x in self.report["data"]["results"]]; bad = levels.count("bad"); odd = levels.count("warning")
+        self.finish("done", ("1 Fehler gefunden." if bad == 1 else f"{bad} Fehler gefunden.") if bad else "Keine Fehler, aber Auffälligkeiten." if odd else "Alles in Ordnung.")
+
+
+def temperature():
+    """Hottest processor sensor in °C, 0 if there is none."""
+    best = 0
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if read_file(h + "/name") in ("coretemp", "k10temp", "zenpower", "applesmc"):
+            for t in glob.glob(h + "/temp*_input"):
+                x = read_file(t)
+                if x.isdigit() and 10_000 < int(x) < 125_000: best = max(best, int(x) // 1000)
+    return best
+
+
+def play_test_tone():
+    """A tone on the left, then on the right."""
+    for name in ("Master", "Speaker", "Headphone", "PCM"): run("amixer", "-q", "sset", name, "75%", "unmute", timeout=5)
+    return all([run("speaker-test", "-t", "sine", "-f", "440", "-c", "2", "-s", str(i), "-l", "1", timeout=12)[0] in (0, 124) for i in (1, 2)])
+
+
+# ---- cloning
+
+class Clone(Task):
+    """Old disk → new disk, sector by sector. The new one is overwritten completely."""
+    kind, name = "clone", "Platte klonen"
+    def __init__(self, source, target, title, changed): super().__init__(title, changed, source); self.target = target
+    @staticmethod
+    def problem(source, target):
+        if source.path == target.path: return "Alte und neue Festplatte müssen verschieden sein."
+        if target.bytes < source.bytes: return f"Zu klein: Die neue Festplatte braucht mindestens {size(source.bytes)}."
+        if target.sector != source.sector: return "Die Festplatten haben unterschiedliche Sektorgrößen, eine Kopie würde nicht starten."
+    def stopped(self): return "Abgebrochen. Die neue Festplatte ist unvollständig und so nicht benutzbar."
+    def _work(self):
+        why = self.problem(self.disk, self.target)
+        if why: raise RuntimeError(why)
+        self.about(self.disk); self.step = "Festplatten werden vorbereitet"; self.changed(self)
+        source = same_disk(self.disk); close_locks(source); protect(source); target = writable(self.target); total = source.bytes
+        self.fact("Neue Festplatte", " · ".join(x for x in (target.name, size(target.bytes), target.serial) if x)); history = []
+        with tempfile.TemporaryDirectory() as place:
+            mapfile = os.path.join(place, "karte"); good = bad = 0
+            def update():
+                nonlocal good, bad
+                try:
+                    with open(mapfile) as f: good, bad, _ = parse_map(f.read())
+                except OSError: return
+                now = time.monotonic(); history.append((now, good)); del history[:-30]
+                self.speed = max(0, (good - history[0][1]) / max(1, now - history[0][0])); self.left = (total - good - bad) / self.speed if self.speed > 1 else None; self.at(.97 * (good + bad) / total)
+            for step, options in (("Festplatte wird kopiert", ["-n"]), ("Schlecht lesbare Stellen werden noch einmal versucht", ["-d", "-r1"])):
+                self.step = step; code, text = self._call(["ddrescue", "--force", "--mapfile-interval=2,10", *options, source.path, target.path, mapfile], update, pause=2); update(); self.check()
+                if code != 0: raise RuntimeError(text.strip()[-500:] or "Das Kopieren wurde abgebrochen.")
+                if good >= total: break
+        lost = total - good; self.speed, self.left = 0, None; run("blockdev", "--flushbufs", target.path, timeout=300)
+        if good == 0: raise RuntimeError("Von der alten Festplatte ließ sich nichts lesen. Bitte „Festplatte retten“ verwenden.")
+        self.at(.98, "Kopie wird mit Stichproben verglichen"); wrong = 0
+        if not lost:
+            wrong = different(source.path, target.path, total, self.check)
+            if wrong: raise RuntimeError(f"Die Kopie stimmt an {wrong} geprüften Stellen nicht mit dem Original überein. Die neue Festplatte ist vermutlich defekt.")
+        if run("blkid", "-p", "-o", "value", "-s", "PTTYPE", target.path)[1].strip() == "gpt" and target.bytes > total: run("sgdisk", "-e", target.path)
+        run("partprobe", target.path); self.fact("Kopiert", size(good)); self.add("Kopie", "warning" if lost else "good", f"{size(lost)} waren nicht lesbar" if lost else "Vollständig, Stichproben stimmen überein")
+        self.finish("done", (f"Kopiert bis auf {size(lost)}, die nicht lesbar waren." if lost else "Vollständig kopiert und geprüft.") + (f" Auf der neuen Festplatte sind {size(target.bytes - total)} noch frei und lassen sich in Windows oder macOS dazunehmen." if target.bytes - total > 5e9 else ""))
+
+
+BLOCK = 4 << 20
+
+ZEROS = bytes(BLOCK)
+def empty(data): return data == ZEROS[:len(data)]
+
+
+def spots(total, count=200):
+    """Offsets for samples: beginning, end and random places in between."""
+    last = max(0, (total - 1) // BLOCK); return sorted({0, last} | {secrets.randbelow(last + 1) for _ in range(count)})
+
+
+class Raw:
+    """A disk opened past the memory cache, so what is checked really comes from the disk."""
+    def __init__(self, path, write=False):
+        self.fd = os.open(path, (os.O_RDWR if write else os.O_RDONLY) | getattr(os, "O_DIRECT", 0)); self.memory = mmap.mmap(-1, BLOCK)
+    def read(self, offset, length):
+        view = memoryview(self.memory)[:length]
+        try:
+            if os.preadv(self.fd, [view], offset) != length: raise OSError(5, "Lesefehler")
+            return bytes(view)
+        finally: view.release()
+    def write(self, offset, data):
+        self.memory[:len(data)] = data; view = memoryview(self.memory)[:len(data)]; done = 0
+        try:
+            while done < len(data):
+                n = os.pwrite(self.fd, view[done:], offset + done)
+                if n <= 0: raise OSError(5, "Schreibfehler")
+                done += n
+        finally: view.release()
+    def close(self): os.close(self.fd); self.memory.close()
+
+
+def different(a, b, total, check=lambda: None):
+    """How many of the sampled places differ."""
+    one, two, wrong = Raw(a), Raw(b), 0
+    try:
+        for i in spots(total):
+            check(); n = min(BLOCK, total - i * BLOCK); wrong += one.read(i * BLOCK, n) != two.read(i * BLOCK, n)
+    finally: one.close(); two.close()
+    return wrong
+
+
+# ---- erasing
+
+class Erase(Task):
+    """Overwrites a whole disk and checks it. The report is the proof for the customer, so it only says what was really done."""
+    kind, name = "erase", "Sicher löschen"
+    def __init__(self, disk, thorough, title, changed): super().__init__(title, changed, disk); self.thorough = thorough
+    def stopped(self): return "Abgebrochen. Die Festplatte ist nur teilweise gelöscht, es können noch Daten darauf sein."
+    def _work(self):
+        self.step = "Festplatte wird vorbereitet"; self.changed(self); disk = writable(self.disk); self.about(disk); self.fact("Beginn", time.strftime("%d.%m.%Y %H:%M")); done, ssd = [], not rotating(disk)
+        hidden = re.search(r"max sectors\s*=\s*(\d+)/(\d+)", run("hdparm", "-N", disk.path)[1]) if not disk.path.startswith("/dev/nvme") else None
+        built_in = disk.path.startswith("/dev/nvme") and self._command(disk)
+        if built_in: done.append("Löschbefehl der SSD (NVMe Format)")
+        if not built_in or self.thorough or not self._empty(disk):
+            passes = (["Zufallsdaten"] if self.thorough else []) + ["Nullen"]
+            for i, what in enumerate(passes): self._fill(disk, what, i * .8 / len(passes), .8 / len(passes)); done.append(f"mit {what} überschrieben")
+        self._verify(disk); done.append("vollständig geprüft" if self.thorough else "mit Stichproben geprüft")
+        if ssd and not built_in and run("blkdiscard", "-f", disk.path, timeout=600)[0] == 0: done.append("alle Speicherzellen freigegeben (TRIM)")
+        run("partprobe", disk.path); self.fact("Verfahren", ", ".join(done)); self.fact("Ende", time.strftime("%d.%m.%Y %H:%M"))
+        self.add("Überschreiben", "good", "Jeder erreichbare Bereich wurde gelöscht"); self.add("Prüfung", "good", "Die ganze Festplatte ist leer" if self.thorough else "Alle geprüften Stellen sind leer")
+        if ssd and not built_in: self.add("Reserve der SSD", "warning", "Ausgemusterte Speicherzellen sind von außen nicht erreichbar. Bei sehr sensiblen Daten zusätzlich zerstören.")
+        if hidden and int(hidden[1]) < int(hidden[2]): self.add("Versteckter Bereich", "warning", f"{size((int(hidden[2]) - int(hidden[1])) * 512)} sind vom Hersteller oder Händler versteckt und wurden nicht gelöscht")
+        self.finish("done", "Die Festplatte wurde gelöscht und geprüft.")
+    def _command(self, disk):
+        self.at(0, "Löschbefehl der SSD läuft"); code, _, _ = run("nvme", "format", disk.path, "--ses=1", "--force", timeout=1800); run("blockdev", "--rereadpt", disk.path); return code == 0
+    def _empty(self, disk):
+        raw = Raw(disk.path)
+        try: return all(empty(raw.read(i * BLOCK, min(BLOCK, disk.bytes - i * BLOCK))) for i in spots(disk.bytes))
+        except OSError: return False
+        finally: raw.close()
+    def _pace(self, begin, at, total, first, share):
+        self.speed = at / max(1, time.monotonic() - begin); self.left = (total - at) / self.speed if self.speed > 1 else None; self.at(first + share * at / total)
+    def _fill(self, disk, what, first, share):
+        self.step = f"Festplatte wird mit {what} überschrieben"; raw, zero, begin, last, row_, lost = Raw(disk.path, True), bytes(BLOCK), time.monotonic(), 0, 0, 0
+        try:
+            for at in range(0, disk.bytes, BLOCK):
+                self.check(); n = min(BLOCK, disk.bytes - at)
+                try: raw.write(at, zero[:n] if what == "Nullen" else os.urandom(n)); row_ = 0
+                except OSError:
+                    lost += n; row_ += 1
+                    if row_ >= 25: break
+                if time.monotonic() - last > 1: last = time.monotonic(); self._pace(begin, at + n, disk.bytes, first, share)
+            os.fsync(raw.fd)
+        finally: raw.close()
+        if lost: self.add("Überschreiben", "bad", "Teile der Festplatte ließen sich nicht überschreiben"); raise RuntimeError("Die Festplatte ist defekt und ließ sich nicht vollständig löschen. Bitte mechanisch zerstören, wenn darauf Kundendaten waren.")
+    def _verify(self, disk):
+        self.step = "Löschen wird geprüft"; places = range((disk.bytes + BLOCK - 1) // BLOCK) if self.thorough else spots(disk.bytes); raw, begin, last, total = Raw(disk.path), time.monotonic(), 0, len(places)
+        try:
+            for i, p in enumerate(places):
+                self.check()
+                try: clean = empty(raw.read(p * BLOCK, min(BLOCK, disk.bytes - p * BLOCK)))
+                except OSError: clean = False
+                if not clean: self.add("Prüfung", "bad", "Es wurden noch Daten gefunden"); raise RuntimeError("Nach dem Löschen sind noch Daten lesbar. Bitte noch einmal löschen oder die Festplatte zerstören.")
+                if time.monotonic() - last > 1: last = time.monotonic(); self._pace(begin, (i + 1) * BLOCK, total * BLOCK, .8, .19)
+        finally: raw.close()
+
+
+# ---- looking for viruses
+
+class VirusScan(Task):
+    """Checks the files of a disk without starting it. Only reads; the names of the files stay on this screen."""
+    kind, name = "virus", "Virenscan"
+    PLACES = ["Users/*/Downloads", "Users/*/Desktop", "Users/*/Documents", "Users/*/AppData", "Users/*/Library/LaunchAgents", "ProgramData", "Windows/Temp", "Windows/System32/Tasks", "Library/LaunchAgents", "Library/LaunchDaemons", "Applications", "home/*"]
+    def __init__(self, disk, everything, title, changed): super().__init__(title, changed, disk); self.everything, self.found = everything, []
+    @staticmethod
+    def ready(): return shutil.which("clamscan") is not None
+    def _work(self):
+        self.about(self.disk); self._scanner(); disk = same_disk(self.disk); protect(disk); mounted, count, places = [], 0, []
+        parts = [p for p in disk.readable_parts if p.fstype != "apfs"]
+        if not parts: raise RuntimeError("Auf dieser Festplatte gibt es keinen Bereich, den der Virenscanner lesen kann. " + ("APFS vom Mac geht hier nicht." if any(p.fstype == "apfs" for p in disk.parts) else "Ist sie verschlüsselt, bitte zuerst unter „Festplatte retten“ mit dem Passwort öffnen."))
+        try:
+            for p in parts:
+                root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+                if mount_source(p.fstype, p.path, root): mounted.append(root)
+            if not mounted: raise RuntimeError("Das Dateisystem ist beschädigt und lässt sich nicht öffnen.")
+            for root in mounted: places += [root] if self.everything else [x for y in self.PLACES for x in glob.glob(f"{root}/{y}")]
+            places = places or mounted; self.at(0, "Dateien werden gezählt"); total = 0
+            for x in places:
+                for _, _, names in os.walk(x): self.check(); total += len(names)
+            self.step = "Dateien werden geprüft"; last = 0
+            def line(text):
+                nonlocal count, last
+                if text.endswith(" FOUND"): path, _, name = text[:-6].rpartition(": "); self.found.append((name, path)); count += 1
+                elif ": " in text: count += 1
+                if time.monotonic() - last > 1: last = time.monotonic(); self.step = f"{count} von {total} Dateien geprüft"; self.at(count / max(1, total))
+            code, text = self._call(["clamscan", "-r", "--no-summary", "--cross-fs=no", "--max-filesize=100M", "--max-scansize=300M", *places], line=line)
+            if code not in (0, 1) and not count: raise RuntimeError("Der Virenscanner ließ sich nicht starten. " + text.strip()[-300:])
+        finally:
+            for root in mounted: run("umount", root)
+            close_locks(disk); forget()
+        self.fact("Geprüft", f"{count} Dateien" + ("" if self.everything else " an typischen Orten")); names = sorted({n for n, _ in self.found})
+        self.add("Viren", "bad" if self.found else "good", (f"{len(self.found)} Funde: " + ", ".join(names))[:300] if self.found else "Nichts gefunden")
+        self.finish("done", ("1 verdächtige Datei gefunden." if len(self.found) == 1 else f"{len(self.found)} verdächtige Dateien gefunden.") if self.found else "Keine Viren gefunden.")
+    def _scanner(self):
+        """The scanner and its virus list come fresh from the internet and live in memory only."""
+        m = re.search(r"MemTotal:\s+(\d+)", read_file("/proc/meminfo"))
+        if m and int(m[1]) < 3_500_000: raise RuntimeError("Der Virenscanner braucht mindestens 4 GB Arbeitsspeicher.")
+        if not self.ready():
+            self.at(0, "Virenscanner wird geladen"); code, text = self._call(["pacman", "-Sy", "--noconfirm", "--needed", "clamav"])
+            if code != 0 or not self.ready(): raise RuntimeError("Der Virenscanner ließ sich nicht laden. Bitte die Internetverbindung prüfen. " + text.strip()[-200:])
+        if not glob.glob("/var/lib/clamav/daily.c*d"):
+            self.at(0, "Aktuelle Virenliste wird geladen"); os.makedirs("/var/lib/clamav", exist_ok=True); run("chown", "clamav:clamav", "/var/lib/clamav"); code, text = self._call(["freshclam", "--stdout"])
+            if not glob.glob("/var/lib/clamav/daily.c*d"): raise RuntimeError("Die Virenliste ließ sich nicht laden. " + text.strip()[-200:])
+        self.fact("Virenliste vom", time.strftime("%d.%m.%Y"))
+
+
+# ---- helping Windows to start
+
+class Windows(Task):
+    """First looks (read only) why Windows does not start, then repairs what was agreed to."""
+    kind, name = "windows", "Windows-Hilfe"
+    FIXES = {"sleep": "Hängenden Ruhezustand verwerfen (nicht gespeicherte Arbeit geht verloren)", "ntfs": "Dateisystem reparieren und von Windows beim nächsten Start prüfen lassen", "files": "Startdateien aus Windows neu kopieren", "entry": "Windows im Startmenü des Rechners eintragen", "mbr": "Startcode der Festplatte erneuern"}
+    def __init__(self, disk, title, changed, fixes=()): super().__init__(title, changed, disk); self.fixes, self.offers = list(fixes), []
+    def _work(self):
+        self.about(self.disk)
+        if self.fixes: self._repair()
+        self.report["data"]["results"] = [x for x in self.report["data"]["results"] if x[0].startswith("Reparatur")]; self.at(.7, "Windows wird untersucht"); self._look()
+        bad = [x for x in self.report["data"]["results"] if x[1] == "bad"]
+        self.finish("done", ("Repariert. Bitte jetzt ohne Stick neu starten." if self.fixes else "Kein Startproblem gefunden.") if not bad else "Es bleibt etwas übrig, das hier nicht geht: " + bad[0][2] if self.fixes else ("1 Problem gefunden." if len(bad) == 1 else f"{len(bad)} Probleme gefunden."))
+    def _find(self, disk):
+        """(Windows partition, start partition or None)"""
+        windows = start = None
+        for p in disk.parts:
+            if p.fstype not in ("ntfs", "vfat"): continue
+            with self._open(p) as root:
+                if not root: continue
+                if p.fstype == "ntfs" and os.path.isdir(find_path(root, "Windows/System32") or ""): windows = p
+                elif p.fstype == "vfat" and find_path(root, "EFI") or find_path(root, "Boot/BCD"): start = start or p
+        if not windows and any(p.fstype == "BitLocker" for p in disk.parts): raise RuntimeError("Windows ist mit BitLocker verschlüsselt. Hier lässt es sich nicht reparieren, die Dateien kannst du mit dem Passwort retten.")
+        if not windows: raise RuntimeError("Auf dieser Festplatte wurde kein Windows gefunden.")
+        return windows, start
+    @contextlib.contextmanager
+    def _open(self, p, write=False):
+        root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+        ok = run("mount", "-t", p.fstype if p.fstype == "vfat" else "ntfs-3g", "-o", "rw", p.path, root)[0] == 0 if write else mount_source(p.fstype, p.path, root)
+        try: yield root if ok else None
+        finally:
+            if ok: run("umount", root, timeout=300)
+    def _look(self):
+        disk = same_disk(self.disk); self.fixes or protect(disk); level, text = health(disk); self.add("Festplatte", level, text); windows, start = self._find(disk); self.offers = offers = []
+        flags = re.search(r"Volume Flags:\s*0x([0-9a-fA-F]+)", run("ntfsinfo", "-f", "-m", windows.path)[1]); mended = "ntfs" in self.fixes
+        if not flags: self.add("Dateisystem", "unknown", "Zustand nicht lesbar")
+        elif int(flags[1], 16) & 1: self.add("Dateisystem", "warning" if mended else "bad", "Windows prüft es beim nächsten Start selbst" if mended else "Nicht sauber geschlossen oder beschädigt"); offers += [] if mended else ["ntfs"]
+        else: self.add("Dateisystem", "good", "Sauber")
+        with self._open(windows) as root:
+            if not root: raise RuntimeError("Das Windows-Dateisystem lässt sich nicht öffnen. Bitte zuerst die Daten retten.")
+            missing = [n for n in ("Windows/System32/winload.efi", "Windows/System32/ntoskrnl.exe", "Windows/System32/config/SYSTEM", "Windows/System32/config/SOFTWARE") if not filled(find_path(root, n))]
+            self.add("Windows-Dateien", "bad" if missing else "good", "Fehlt oder leer: " + ", ".join(x.rsplit("/", 1)[1] for x in missing) + ". Windows muss neu installiert werden." if missing else "Die wichtigsten Dateien sind da")
+            if asleep(find_path(root, "hiberfil.sys")): self.add("Ruhezustand", "warning", "Windows wurde nicht ganz heruntergefahren. Bleibt es beim Start hängen, hilft Verwerfen."); offers.append("sleep")
+            s = os.statvfs(root); free = s.f_bavail * s.f_frsize; self.add("Freier Platz", "good" if free > 3e9 else "warning", f"{size(free)} frei"); spare = filled(find_path(root, "Windows/Boot/EFI/bootmgfw.efi"))
+        if not start: self.add("Startbereich", "bad", "Es gibt keinen Startbereich auf dieser Festplatte. Bitte mit einem Windows-Stick reparieren."); return
+        with self._open(start) as root:
+            if root and find_path(root, "EFI"):
+                there = filled(find_path(root, "EFI/Microsoft/Boot/bootmgfw.efi")); menu = filled(find_path(root, "EFI/Microsoft/Boot/BCD"))
+                self.add("Startdateien", "good" if there else "bad", "Vorhanden" if there else "Der Windows-Starter fehlt")
+                if not there and spare: offers.append("files")
+                self.add("Startkonfiguration", "good" if menu else "bad", "Vorhanden" if menu else "Fehlt. Das geht nur mit einem Windows-Stick (Befehl: bootrec /rebuildbcd).")
+                if os.path.isdir(UEFI):
+                    entry = "Windows Boot Manager" in run("efibootmgr")[1]; self.add("Eintrag im Rechner", "good" if entry else "bad", "Vorhanden" if entry else "Der Rechner kennt Windows nicht")
+                    if not entry: offers.append("entry")
+            elif root:
+                self.add("Startdateien", "good" if find_path(root, "bootmgr") else "bad", "Vorhanden" if find_path(root, "bootmgr") else "bootmgr fehlt. Bitte mit einem Windows-Stick reparieren.")
+                if "Windows 7" not in run("ms-sys", disk.path)[1]: self.add("Startcode", "warning", "Nicht der von Windows. Ist noch ein Linux auf der Festplatte, nicht ändern."); offers.append("mbr")
+    def _repair(self):
+        self.at(.05, "Reparatur wird vorbereitet"); disk = writable(self.disk); windows, start = self._find(disk); done = lambda what, ok, text="": self.add("Reparatur: " + self.FIXES[what].split(" (")[0], "good" if ok else "bad", text or ("Erledigt" if ok else "Hat nicht geklappt"))
+        for i, what in enumerate(x for x in self.FIXES if x in self.fixes):
+            self.check(); self.at(.1 + i * .12, self.FIXES[what])
+            if what == "ntfs": done(what, run("ntfsfix", windows.path, timeout=600)[0] == 0)
+            if what == "sleep":
+                root = os.path.join(SOURCE_MOUNT, "windows"); os.makedirs(root, exist_ok=True); ok = run("mount", "-t", "ntfs-3g", "-o", "rw,remove_hiberfile", windows.path, root)[0] == 0; ok and run("umount", root, timeout=300); done(what, ok)
+            if what == "files" and start:
+                ok = False
+                with self._open(windows) as a, self._open(start, True) as b:
+                    if a and b:
+                        new = find_path(a, "Windows/Boot/EFI/bootmgfw.efi"); efi = find_path(b, "EFI")
+                        for folder, name in (("Microsoft/Boot", "bootmgfw.efi"), ("Boot", "bootx64.efi")):
+                            place = find_path(efi, folder) or os.path.join(efi, folder); os.makedirs(place, exist_ok=True); old = find_path(place, name) or os.path.join(place, name)
+                            if name == "bootx64.efi" and filled(old): continue       # may belong to another system
+                            if os.path.exists(old): shutil.copyfile(old, old + ".alt")
+                            shutil.copyfile(new, old)
+                        ok = True
+                done(what, ok)
+            if what == "entry" and start: done(what, run("efibootmgr", "--create", "--disk", disk.path, "--part", re.search(r"(\d+)$", start.path)[1], "--label", "Windows Boot Manager", "--loader", "\\EFI\\Microsoft\\Boot\\bootmgfw.efi")[0] == 0)
+            if what == "mbr": done(what, run("ms-sys", "-7", disk.path)[0] == 0)
+        run("sync", timeout=300)
+
+
+def find_path(root, path):
+    """Like Windows, without regard to capitals; None if it does not exist."""
+    for part in path.split("/"):
+        try: root = next(os.path.join(root, x) for x in os.listdir(root) if x.casefold() == part.casefold())
+        except (StopIteration, OSError): return None
+    return root
+
+
+def asleep(path):
+    """Windows stopped in the middle: its memory lies in this file."""
+    try:
+        with open(path or "", "rb") as f: return f.read(4).lower() == b"hibr"
+    except OSError: return False
+
+
+def filled(path): return bool(path and os.path.isfile(path) and os.path.getsize(path) > 0)
+
+
+# ---- reports that could not be sent yet stay on the stick
+
+@contextlib.contextmanager
+def writable_stick(boot=BOOT):
+    """The osstudio folder of the stick, writable for a moment; None if that is not possible."""
+    stick = os.path.join(boot, "osstudio"); ok = os.path.isdir(stick) and run("mount", "-o", "remount,rw", boot)[0] == 0
+    try: yield stick if ok else None
+    finally:
+        if ok: run("sync", "-f", boot); run("mount", "-o", "remount,ro", boot)
+
+def keep_report(report, boot=BOOT):
+    with writable_stick(boot) as stick:
+        if not stick: return False
+        try: os.makedirs(stick + "/berichte", exist_ok=True); write_json(f"{stick}/berichte/{report['key']}.json", report); return True
+        except OSError: return False
+
+def kept_reports(boot=BOOT):
+    found = []
+    for path in glob.glob(boot + "/osstudio/berichte/*.json"):
+        try:
+            with open(path, encoding="utf-8") as f: r = json.load(f)
+            if r.get("table") == "rescue_checks" and r.get("key"): found.append(r)
+        except (OSError, ValueError, AttributeError): pass
+    return found
+
+def drop_report(key, boot=BOOT):
+    path = f"{boot}/osstudio/berichte/{key}.json"
+    if os.path.exists(path):
+        with writable_stick(boot) as stick:
+            if stick: os.remove(path)
+
+
 # ---------------------------------------------------------------- remote control from OS Studio
 
-def overview(all_disks, health_of, job, closed={}):
+def overview(all_disks, health_of, job, closed={}, task=None, facts=()):
     """What OS Studio shows and needs to choose from. No names of the customer's volumes or files."""
     found = [dict(path=d.path, name=d.name, serial=d.serial, bytes=d.bytes, usb=bool(d.usb), kind=d.kind or "", formats=d.formats or "", files=bool(d.readable_parts), locked=bool(closed.get((d.path, d.serial))),
                   health=health_of.get(d.path, ("unknown", ""))[0], detail=health_of.get(d.path, ("unknown", ""))[1]) for d in all_disks]
@@ -1409,7 +1983,8 @@ def overview(all_disks, health_of, job, closed={}):
         r = dict(job.report); active = r["state"] == "running"
         now = dict(key=r["key"], title=r.get("title", ""), state=r["state"], mode=job.mode, step=(job.step if active else r.get("message", ""))[:300], way=job.way if job.mode == "image" else 0, ways=len(WAYS),
                    progress=r.get("progress", 0), rescued=r.get("rescued_bytes", 0), bad=r.get("bad_bytes", 0), speed=round(job.speed) if active else 0)
-    return dict(version=1, disks=found[:30], targets=places[:30], job=now)
+    return dict(version=1, disks=found[:30], targets=places[:30], job=now, facts=list(facts)[:20],
+                task=dict(name=task.name, title=task.report["title"], step=task.step[:300], progress=task.report["progress"]) if task and task.active else None)
 
 
 class Letterbox:
@@ -1462,7 +2037,9 @@ class Remote:
         r = self.reporter; data = dict(self.state()); now = time.monotonic()
         data["stick"], data["home"], data["key"] = r.label, r.access.get("location") or "", self.letterbox.public
         # Order numbers and names are only for the location that took the computer.
-        if data.get("job") and not r.owner: data["job"] = dict(data["job"], title="")
+        for x in ("job", "task"):
+            if data.get(x) and not r.owner: data[x] = dict(data[x], title="")
+        if not r.owner: data["facts"] = []
         if self.record and data == self.sent and now - self.sent_at < 15: return
         body = dict(session=self.session, machine=machine(), data=data); path = "/api/collections/rescue_machines/records"
         if not self.record:

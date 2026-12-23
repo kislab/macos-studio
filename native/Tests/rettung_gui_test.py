@@ -71,7 +71,7 @@ part = lambda path, fs, label: {"path": path, "name": path[5:], "type": "part", 
 full = [disk("/dev/sda", "KAPUTT", False, [part("/dev/sda1", "hfsplus", "Macintosh HD")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")]), disk("/dev/sdc", "APFS", True, [part("/dev/sdc1", "apfs", "")])]
 stock = list(full)
 modes = {"current": (1280, 800)}
-core.disks = lambda: list(stock); core.health = lambda d: ("bad", "Defekte Sektoren"); core.online = lambda: "WLAN „Laden“"; core.run = lambda *a, **k: (0, "", "")
+core.kept_reports = lambda *a: []; core.keep_report = lambda *a: True; core.drop_report = lambda *a: None; core.profile = lambda d, h: [["Modell", "MacBookPro14,1"], ["Prozessor", "Intel i5 · 4 Kerne"], ["Akku", "82 % der ursprünglichen Kapazität"]]; core.disks = lambda: list(stock); core.health = lambda d: ("bad", "Defekte Sektoren"); core.online = lambda: "WLAN „Laden“"; core.run = lambda *a, **k: (0, "", "")
 core.screens = lambda: [{"name": "eDP-1", "modes": [(2560, 1600), (1280, 800)], "best": (2560, 1600), "current": modes["current"], "main": True}]
 def set_mode(name, m): modes["current"] = tuple(m)
 core.set_mode = set_mode; core.wifi_networks = lambda: [("Laden", 80, True), ("Gast", 20, False)]; core.wifi_connect = lambda n, p: None; core.save_settings = lambda f, s: True
@@ -113,7 +113,7 @@ class Target:
     def unmount(self): return True
 class Job:
     active = property(lambda s: s.report["state"] == "running")
-    def __init__(self, d, t, mode, title, changed, health, resume, pick=None): self.pick = pick; self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.way = 3; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
+    def __init__(self, d, t, mode, title, changed, health, resume, pick=None, search=None): self.pick = pick; self.search = search; self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.way = 3; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
     def start(self): self.changed(self)
     def stop(self): self.report.update(state="paused", message="Angehalten"); self.changed(self)
 core.Target, core.Job = Target, Job; core.saved_reports = lambda root: []; core.resumable = lambda root, d: ("x", {"progress": .3}); r.time.sleep = lambda s: None
@@ -149,7 +149,7 @@ a.go("home"); settle()
 saved = [dict(key=k, title=k.upper(), disk="KAPUTT", state=s, started=1.7e9, bytes=5 * 10**9, target="Sicherung", part=None) for k, s in (("a1", "done"), ("b2", "paused"), ("c3", "failed"))]; removed = []
 def delete_earlier(disks, name, keys): removed.append((name, sorted(keys))); saved[:] = [x for x in saved if x["key"] not in keys]; return set(keys)
 core.disks = lambda: []; core.earlier = lambda disks: list(saved); core.delete_earlier = delete_earlier; a.job = None
-press(a, "Frühere Rettungen löschen"); assert a.section == "saved" and "A1" in texts(a) and "Alle 3 löschen …" in texts(a)
+press(a, "Frühere Rettungen"); assert a.section == "saved" and "A1" in texts(a) and "Alle 3 löschen …" in texts(a)
 Dialog.answers = [1]; press(a, "Löschen …"); assert not removed; Dialog.answers = [2]; press(a, "Löschen …"); assert removed == [("Sicherung", ["a1"])] and "A1" not in texts(a) and a.section == "saved"
 replies = []; a.order("delete", dict(target="Sicherung", keys=["b2"]), lambda ok, text: replies.append((ok, text))); settle(); assert replies == [(True, "b2")]; a.order("delete", dict(target="Sicherung", keys=[]), lambda ok, text: replies.append((ok, text))); assert replies[-1][0] is False
 a.go("saved"); settle(); assert "C3" in texts(a) and not any("Alle" in t for t in texts(a)); Dialog.answers = [2]; press(a, "Löschen …"); assert any("Keine früheren Rettungen" in t for t in texts(a)); a.go("home"); settle()
@@ -164,3 +164,28 @@ Dialog.answers = [1]; press(a.lock, "Herunterfahren"); assert Dialog.seen and a.
 a.remote_control(False); settle(); assert a.lock is None and locks == [True, False]; a.go("home"); settle()
 Dialog.answers = [1]; a.power_off(); assert a.section == "home"; Dialog.answers = [2]; a.power_off(restart=True); settle(); assert a.section == "off"
 print("Oberfläche des Rettungsprogramms: alle Seiten geöffnet, alle Prüfungen bestanden")
+# The other tools: every page opens, destroying needs the typed word, results reach the screen
+class Task(core.Task):
+    def start(self): self.changed(self)
+def tool(kind, base=Task):
+    return type(kind, (base,), dict(kind=kind, name=kind, __init__=lambda self, *a: (core.Task.__init__(self, "t", [x for x in a if callable(x)][0], next((x for x in a if isinstance(x, core.Disk)), None)), setattr(self, "found", [("Eicar", "/x/y")]), setattr(self, "fixes", []), setattr(self, "offers", ["ntfs", "entry"]), setattr(self, "args", a), setattr(self, "automatic", False), None)[-1]))
+real = core.Windows; core.Erase, core.VirusScan = tool("erase"), tool("virus"); core.Windows = tool("windows"); core.Windows.FIXES = real.FIXES; core.VirusScan.ready = staticmethod(lambda: False); problem = core.Clone.problem; core.Clone = tool("clone"); core.Clone.problem = staticmethod(problem)
+a.job = a.task = None; core.Target = Target; core.Job = lambda d, t, mode, title, changed, health, resume, pick=None, search=None: (jobs.append(search), Job(d, t, mode, title, changed, health, resume, pick))[1]; jobs = []; Job.search = "photos"
+for W.width in (2560, 1280, 800):
+    for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "profile", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
+W.width = 1280; a.go("home"); settle(); assert "Intel i5" in texts(a) and "Akku 82 %" in texts(a); a.title_text = "4711"
+a.go("erase"); settle(); assert not [w for w in tree(a) if "Endgültig löschen …" in texts(w) and w.click][0].on; press(a, "KAPUTT"); Dialog.answers = [1]; press(a, "Endgültig löschen …"); assert a.task is None, "without the word nothing starts"
+a.confirm = lambda *k: asked.append(k[0].name) or True; asked = []; press(a, "Endgültig löschen …"); assert asked == ["KAPUTT"] and a.task.active and a.busy() and a.section == "erase"
+a.go("home"); settle(); assert any("erase · 0 %" in t for t in texts(a)); a.go("clone"); settle(); assert a.section == "erase", "while it runs the running tool is shown"
+said = []; a.order("start", {"title": "x", "mode": "image"}, lambda ok, t: said.append((ok, t))); assert not said[0][0]
+a.task.add("Prüfung", "good", "leer"); a.task.finish("done", "Gelöscht."); settle(); assert "Gelöscht." in texts(a) and "leer" in texts(a); press(a, "Fertig"); assert a.task is None and a.section == "home"
+a.title_text = "4711"; a.go("clone"); settle(); press(a, "KAPUTT"); [w for w in tree(a) if w.click and "ZIEL" in texts(w)][-1].click(a); settle(); asked.clear(); press(a, "Klonen starten …"); assert asked == ["ZIEL"] and a.task.args[1].name == "ZIEL"; a.task.finish("failed", "x"); settle(); a.close_task(); settle()
+a.title_text = "4711"; a.go("virus"); settle(); press(a, "KAPUTT"); Dialog.answers = [2]; press(a, "Scan starten"); a.task.finish("done", "1"); settle(); assert "/x/y" in texts(a); a.close_task(); settle()
+a.title_text = "4711"; a.go("windows"); settle(); press(a, "KAPUTT"); press(a, "Untersuchen"); a.task.finish("done", "1"); settle(); assert "Ausgewähltes reparieren …" in texts(a); a.close_task(); settle()
+a.title_text = "4711"; a.go("undelete"); settle(); press(a, "KAPUTT"); press(a, "Suche starten"); assert jobs == ["photos"] and a.job.active; a.job.stop(); settle(); a.next(); settle()
+core.HardwareTest = tool("test", core.HardwareTest); core.HardwareTest.start = Task.start; a.title_text = "4711"; a.go("test"); settle(); press(a, "Test starten"); assert "Von Hand prüfen" in texts(a)
+press(a, "Testen"); assert a.keytest; [a.key_pressed(a, Space(hardware_keycode=k)) for k in list(a.keytest)[:40]]; assert "40 von 77 Tasten" in texts(a) or a.key_count.text.startswith("40 von"), a.key_count.text; Dialog.answers = [2]; [a.key_pressed(a, Space(hardware_keycode=9)) for _ in range(3)]; settle(); assert a.task.report["data"]["results"][-1][:2] == ["Tastatur", "bad"]
+press(a, "Ansehen"); Dialog.answers = [3]; [a.key_pressed(a, None) for _ in range(5)]; settle(); assert a.task.report["data"]["results"][-1][:2] == ["Bildschirm", "good"] and not a.painting
+core.play_test_tone = lambda: True; Dialog.answers = [3]; press(a, "Abspielen"); press(a, "Test abschließen"); assert a.task.report["message"] == "1 Fehler gefunden."; press(a, "Fertig")
+core.Profile = tool("profile"); a.title_text = "4711"; a.go("profile"); settle(); press(a, "In die Werkstatt übernehmen"); a.task.finish("done", "ok"); settle(); press(a, "Fertig")
+print("Oberfläche der Werkzeuge: alle Prüfungen bestanden")

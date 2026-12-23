@@ -29,6 +29,12 @@ import UniformTypeIdentifiers
         ActivityLog.shared.record(.report, String(localized: "Bericht zur Datenrettung · \(rescue.disk)"), detail: job.summary.joined(separator: " · "), success: true)
     }
 
+    static func saveCheck(_ check: Workshop.Check, job: ReportJob) {
+        let title = RescueCheckList.reportTitle(check), name = [job.order, check.title, check.machine].first { !$0.isEmpty } ?? ""
+        guard export(CheckReportPage(check: check, job: job, created: Date()), fileName: "\(title) \(name.replacingOccurrences(of: "/", with: "-")) \(Date().formatted(.iso8601.year().month().day())).pdf") else { return }
+        ActivityLog.shared.record(.report, "\(title) · \(check.machine)", detail: job.summary.joined(separator: " · "), success: true)
+    }
+
     /// Asks where to save, writes the PDF and opens it. false = cancelled or failed.
     private static func export<Page: View>(_ page: Page, fileName: String) -> Bool {
         let panel = NSSavePanel()
@@ -214,6 +220,55 @@ private func statusBox(_ symbol: String, _ color: Color, _ title: String, _ deta
     }
     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
     .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+}
+
+/// Hardware test, proof of erasure and the other reports of the rescue stick.
+struct CheckReportPage: View {
+    let check: Workshop.Check
+    let job: ReportJob
+    let created: Date
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ReportHeader(title: RescueCheckList.reportTitle(check), created: created)
+            ReportJobBlock(job: job)
+            result
+            if !check.results.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Geprüft").font(.system(size: 13, weight: .semibold))
+                    ForEach(check.results, id: \.name) { r in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: r.level == "good" ? "checkmark.circle.fill" : r.level == "bad" ? "xmark.octagon.fill" : r.level == "warning" ? "exclamationmark.triangle.fill" : "minus.circle").foregroundStyle(RescueCheckList.color(r.level)).frame(width: 14)
+                            Text(verbatim: r.name).fontWeight(.semibold).frame(width: 130, alignment: .leading)
+                            Text(verbatim: r.detail).fixedSize(horizontal: false, vertical: true)
+                        }.font(.system(size: 10.5))
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Angaben").font(.system(size: 13, weight: .semibold))
+                Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    if !check.facts.contains(where: { $0.name == "Modell" }) {
+                        if !check.machine.isEmpty { reportRow(String(localized: "Rechner"), check.machine) }
+                        if !check.serial.isEmpty { reportRow(String(localized: "Seriennummer des Rechners"), check.serial) }
+                    }
+                    ForEach(check.facts, id: \.name) { reportRow($0.name, $0.value) }
+                    if let date = check.updated { reportRow(String(localized: "Datum"), date.formatted(date: .long, time: .shortened)) }
+                }
+            }
+            if check.kind == .erase { Text("Durchgeführt mit OSStudio Revive. Geprüft wurde durch Zurücklesen der Festplatte.").font(.system(size: 10)).foregroundStyle(.gray) }
+            Spacer(minLength: 0)
+            ReportNotes()
+            ReportFooter()
+        }
+        .padding(40)
+        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
+    }
+    @ViewBuilder private var result: some View {
+        if check.kind == .erase, !check.provesErasure { statusBox("xmark.octagon.fill", .red, String(localized: "Nicht vollständig gelöscht"), check.message) }
+        else if check.kind != .profile { statusBox(check.level == "good" ? "checkmark.seal.fill" : "exclamationmark.triangle.fill", RescueCheckList.color(check.level), check.message) }
+    }
 }
 
 /// What the customer gets after a data rescue: state of the disk, what was saved, what is missing, and what to do now.

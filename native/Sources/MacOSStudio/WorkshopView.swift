@@ -55,6 +55,7 @@ enum WorkshopKeychain {
     @Published private(set) var loaners: [Workshop.Loaner] = []
     @Published private(set) var notes: [Workshop.Note] = []
     @Published private(set) var rescues: [Workshop.Rescue] = []
+    @Published private(set) var checks: [Workshop.Check] = []
     @Published private(set) var sticks: [Workshop.StickAccess] = []
     /// Computers started from a rescue stick that are reachable right now.
     @Published private(set) var machines: [Workshop.RescueMachine] = []
@@ -115,7 +116,7 @@ enum WorkshopKeychain {
     }
     func signOut() {
         WorkshopKeychain.store(nil, for: account)
-        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; rescues = []; sticks = []; machines = []; loaded = nil
+        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; rescues = []; checks = []; sticks = []; machines = []; loaded = nil
     }
 
     func reload() async {
@@ -142,8 +143,23 @@ enum WorkshopKeychain {
             (rescues, sticks) = try await (r, s)
             rescueMissing = false
             remindOfOldRescues()
+            await loadChecks()
             await loadMachines()
         } catch Workshop.Failure.http(404, _) { rescueMissing = true } catch {}
+    }
+    /// A server without this table simply has no such reports.
+    private func loadChecks() async {
+        if let client, let found: [Workshop.Check] = try? await client.list(.checks, sort: "-created"), found != checks { checks = found }
+    }
+    func assign(_ check: Workshop.Check) async {
+        await change { client in
+            let saved: Workshop.Check = try await client.save(.checks, id: check.id, fields: ["location": locationId])
+            if let i = checks.firstIndex(where: { $0.id == saved.id }) { checks[i] = saved }
+        }
+    }
+    func delete(_ check: Workshop.Check) async {
+        if check.isFree { await assign(check) }                  // only an own report can be deleted
+        await change { client in try await client.delete(.checks, id: check.id); checks.removeAll { $0.id == check.id } }
     }
     // MARK: Old customer data
     @Published private var keepUntil = UserDefaults.standard.dictionary(forKey: "rescueKeepUntil") as? [String: Double] ?? [:]
@@ -178,11 +194,12 @@ enum WorkshopKeychain {
     func watchRescues() async {
         var round = 0
         while !Task.isCancelled {
-            let before = machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "")" }
+            let before = machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "") \($0.task?.name ?? "")" }
             await loadMachines()
-            let changed = before != machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "")" }
+            let changed = before != machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "") \($0.task?.name ?? "")" }
             if changed { round = -2 }
             round += 1
+            if !rescueMissing, changed || round < 1 || round % 4 == 0 { await loadChecks() }
             if let client, !rescueMissing, changed || round < 1 || round % 4 == 0, let found: [Workshop.Rescue] = try? await client.list(.rescues, sort: "-created"), found != rescues { rescues = found }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
         }

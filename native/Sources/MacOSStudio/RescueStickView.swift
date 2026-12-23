@@ -10,7 +10,7 @@ struct RescueList: View {
     let createStick: () -> Void
     private struct Choice: Identifiable { let id = UUID(), ids: Set<String> }
     @State private var deleting: Choice?
-    /// 0 = rescues, 1 = stick and image
+    /// 0 = rescues, 1 = checks, 2 = stick and image
     @State private var part = 0
     @State private var showsErased = false
     /// Rescues whose details are open.
@@ -27,11 +27,11 @@ struct RescueList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                FilterChips(options: [String(localized: "Rettungen"), String(localized: "Stick und Image")], selection: $part)
+                FilterChips(options: [String(localized: "Rettungen"), String(localized: "Prüfungen"), String(localized: "Stick und Image")], selection: $part)
                 Spacer()
                 if part == 0, !store.rescues.isEmpty { manage }
             }.padding(.bottom, 4)
-            if part == 1 { tools } else { rescues }
+            if part == 2 { tools } else if part == 1 { RescueCheckList(store: store, query: query) } else { rescues }
         }
         .task { await store.watchRescues() }
         .sheet(item: $remote) { RemoteRescueSheet(store: store, machineID: $0.id) }
@@ -144,14 +144,14 @@ struct RescueList: View {
     }
     /// A computer that was started from a stick; everything can be done from here if its screen or keyboard is broken.
     private func machineCard(_ m: Workshop.RescueMachine) -> some View {
-        let running = m.job?.running == true, waiting = sending == m.id
+        let running = m.job?.running == true, waiting = sending == m.id, task = running ? nil : m.task
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 IconTile(symbol: "desktopcomputer.and.arrow.down", color: .green)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(verbatim: m.machine.isEmpty ? String(localized: "Rettungs-Rechner") : m.machine).font(.headline)
-                        StatusBadge(text: running ? String(localized: "Rettet gerade") : String(localized: "Bereit"), color: running ? .blue : .green)
+                        StatusBadge(text: running ? String(localized: "Rettet gerade") : task != nil ? String(localized: "Arbeitet gerade") : String(localized: "Bereit"), color: m.isBusy ? .blue : .green)
                         if m.isFree { StatusBadge(text: String(localized: "Noch keinem Standort zugeordnet"), color: .orange) }
                     }
                     Text(verbatim: [m.stickName, m.home.isEmpty ? "" : String(localized: "Stick von \(m.home)"), m.disks.map { "\($0.name) (\(Self.size(Double($0.bytes))))" }.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -166,7 +166,7 @@ struct RescueList: View {
                     if let job = m.job, job.mode == "image", job.way > 1 { Button("Nächster Weg") { send("skip", to: m) }.disabled(waiting).help("Den aktuellen Weg überspringen und mit dem nächsten weitermachen") }
                     Button("Anhalten", systemImage: "pause.fill") { send("stop", to: m) }.disabled(waiting)
                 } else {
-                    Button(m.isFree ? "Zuordnen und retten …" : "Fern retten …", systemImage: "lifepreserver") { remote = m }.buttonStyle(.borderedProminent).disabled(waiting)
+                    Button(m.isFree ? "Zuordnen und retten …" : "Fern retten …", systemImage: "lifepreserver") { remote = m }.buttonStyle(.borderedProminent).disabled(waiting || task != nil)
                 }
                 Menu {
                     if m.isFree { Button("Zu \(store.userName) zuordnen") { assign(m, taking: true) } }
@@ -181,6 +181,9 @@ struct RescueList: View {
                 HStack { StudioBar(value: job.progress); PercentText(value: job.progress * 100) }
                 Text(verbatim: [m.isFree ? "" : job.title, job.way > 0 ? String(localized: "Weg \(job.way) von \(job.ways)") : "", job.step, job.speed > 1 ? Self.size(job.speed) + "/s" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            } else if let task {
+                HStack { StudioBar(value: task.progress); PercentText(value: task.progress * 100) }
+                Text(verbatim: [task.name, m.isFree ? "" : task.title, task.step].filter { !$0.isEmpty }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             } else if let job = m.job {
                 // The last result stays visible until the next rescue starts.
                 Label { Text(verbatim: [m.isFree ? "" : job.title, job.step].filter { !$0.isEmpty }.joined(separator: ": ")) } icon: {
@@ -188,8 +191,9 @@ struct RescueList: View {
                         .foregroundStyle(job.state == "done" ? .green : job.state == "paused" ? .orange : .red)
                 }.font(.callout).fixedSize(horizontal: false, vertical: true)
             }
+            if !m.facts.isEmpty { DisclosureGroup("Geräte-Steckbrief") { FactGrid(facts: m.facts.map { ($0[0], $0[1]) }).padding(.top, 6) }.font(.callout) }
         }
-        .padding(12).card(radius: 12, tint: running ? .blue : .green)
+        .padding(12).card(radius: 12, tint: m.isBusy ? .blue : .green)
     }
 
     private var intro: some View {
@@ -263,14 +267,7 @@ struct RescueList: View {
             (String(localized: "Rechner"), r.machine),
             (String(localized: "Letzte Meldung"), r.updated?.formatted(date: .abbreviated, time: .shortened) ?? "")]
         return VStack(alignment: .leading, spacing: 10) {
-            Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 5) {
-                ForEach(facts.filter { !$0.1.isEmpty }, id: \.0) { name, value in
-                    GridRow {
-                        Text(verbatim: name).foregroundStyle(.secondary)
-                        Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }.font(.callout)
+            FactGrid(facts: facts)
             if r.state != "running" { Button("Kundenbericht …", systemImage: "doc.richtext") { reporting = r }.help("PDF für den Kunden mit Zustand der Festplatte, geretteter Menge und Lücken") }
         }
     }
@@ -315,6 +312,143 @@ struct RescueList: View {
             }.padding(.top, 8)
         } label: { Text("Rettungs-Sticks (\(store.sticks.count))").font(.headline) }
         .padding(12).card(radius: 12)
+    }
+}
+
+/// Name and value side by side; empty values are left out.
+struct FactGrid: View {
+    let facts: [(String, String)]
+    var body: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 5) {
+            ForEach(facts.filter { !$0.1.isEmpty }, id: \.0) { name, value in
+                GridRow {
+                    Text(verbatim: name).foregroundStyle(.secondary)
+                    Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }.font(.callout)
+    }
+}
+
+extension Workshop.Check.Kind {
+    var name: String {
+        switch self {
+        case .test: String(localized: "Hardware-Test")
+        case .profile: String(localized: "Geräte-Steckbrief")
+        case .clone: String(localized: "Platte klonen")
+        case .erase: String(localized: "Sicher löschen")
+        case .virus: String(localized: "Virenscan")
+        case .windows: String(localized: "Windows-Hilfe")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .test: "waveform.path.ecg"
+        case .profile: "person.text.rectangle"
+        case .clone: "square.on.square"
+        case .erase: "eraser"
+        case .virus: "checkmark.shield"
+        case .windows: "macwindow"
+        }
+    }
+}
+
+/// Reports of the stick's other tools, newest first.
+struct RescueCheckList: View {
+    @ObservedObject var store: WorkshopStore
+    let query: String
+    @State private var expanded: Set<String> = []
+    @State private var reporting: Workshop.Check?
+    @State private var deleting: Workshop.Check?
+
+    var body: some View {
+        let shown = store.checks.filter { $0.matches(query) }
+        Group {
+            if shown.isEmpty { store.checks.isEmpty ? AnyView(intro) : AnyView(Text("Nichts gefunden.").foregroundStyle(.secondary).padding(20).frame(maxWidth: .infinity)) }
+            else {
+                VStack(spacing: 0) {
+                    ForEach(shown) { c in
+                        if c.id != shown.first?.id { Divider().padding(.leading, 54) }
+                        row(c)
+                    }
+                }.card(radius: 12)
+            }
+        }
+        .sheet(item: $reporting) { c in
+            ReportJobSheet(title: Self.reportTitle(c), subject: [c.machine, c.serial].filter { !$0.isEmpty }.joined(separator: " · "), job: ReportJob.remembered["check-" + c.id] ?? ReportJob(order: c.title)) { job in
+                ReportJob.remembered["check-" + c.id] = job; DeviceReport.saveCheck(c, job: job)
+            }
+        }
+        .confirmationDialog("Bericht löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { c in
+            Button("Löschen", role: .destructive) { Task { await store.delete(c) } }
+        } message: { c in Text(c.kind == .erase ? "Der Löschnachweis ist danach weg. Sichere ihn vorher als PDF." : "Das lässt sich nicht rückgängig machen.") }
+    }
+    static func reportTitle(_ c: Workshop.Check) -> String { c.provesErasure ? String(localized: "Löschnachweis") : c.kind.name }
+
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle(String(localized: "Prüfen und reparieren mit dem Rettungs-Stick"), symbol: "stethoscope")
+            Text("Der Stick kann mehr als retten: Hardware testen, Festplatten klonen oder sicher löschen, nach Viren suchen, Windows reparieren und den Geräte-Steckbrief übernehmen.").fixedSize(horizontal: false, vertical: true)
+            Text("Jeder Bericht erscheint hier von selbst und lässt sich als PDF sichern, auch als Löschnachweis.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+    static func color(_ level: String) -> Color { switch level { case "good": .green; case "warning": .orange; case "bad": .red; default: .gray } }
+    static func word(_ level: String) -> String {
+        switch level {
+        case "good": String(localized: "In Ordnung")
+        case "warning": String(localized: "Auffällig")
+        case "bad": String(localized: "Fehler")
+        default: String(localized: "Nicht geprüft")
+        }
+    }
+    private func row(_ c: Workshop.Check) -> some View {
+        let silent = c.isSilent(), running = c.state == "running" && !silent, open = expanded.contains(c.id)
+        let text = switch c.state {
+        case "done": c.level == "good" ? String(localized: "Fertig") : Self.word(c.level)
+        case "failed": String(localized: "Fehlgeschlagen")
+        case "stopped": String(localized: "Abgebrochen")
+        default: silent ? String(localized: "Keine Verbindung") : String(localized: "Läuft")
+        }
+        let color = running ? Color.blue : Self.color(c.level)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button { if open { expanded.remove(c.id) } else { expanded.insert(c.id) } } label: {
+                    HStack(spacing: 12) {
+                        IconTile(symbol: c.kind.symbol, color: color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(verbatim: c.title.isEmpty ? c.machine : c.title).font(.headline).lineLimit(1)
+                                StatusBadge(text: text, color: color)
+                                if c.isFree { StatusBadge(text: String(localized: "Noch keinem Standort zugeordnet"), color: .orange) }
+                            }
+                            Text(verbatim: [c.kind.name, c.machine, c.updated?.formatted(date: .abbreviated, time: .omitted) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(open ? "Einzelheiten ausblenden" : "Einzelheiten zeigen")
+                if running { PercentText(value: c.progress * 100) }
+                if c.state != "running" { Button("Als PDF …") { reporting = c } }
+                Menu {
+                    if c.isFree { Button("Zu \(store.userName) zuordnen") { Task { await store.assign(c) } } }
+                    Button("Löschen …", role: .destructive) { deleting = c }.disabled(running)
+                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+            }
+            if running { StudioBar(value: c.progress, color: .accentColor) }
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !c.message.isEmpty { Text(verbatim: c.message).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                    ForEach(c.results, id: \.name) { r in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            StatusBadge(text: Self.word(r.level), color: Self.color(r.level))
+                            Text(verbatim: r.name).fontWeight(.medium)
+                            Text(verbatim: r.detail).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }.font(.callout)
+                    }
+                    FactGrid(facts: c.facts.map { ($0.name, $0.value) })
+                }.padding(.leading, 42)
+            }
+        }.padding(12)
     }
 }
 

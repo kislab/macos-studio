@@ -176,6 +176,17 @@ final class CoreTests {
         XCTAssertTrue(good.output.contains(ImageWriter.doneMarker))
         XCTAssertEqual(try await run("bad", sha256: String(repeating: "0", count: 64)).status, ImageWriter.mismatchExit)
     }
+    func testRescueCheck() throws {
+        func check(_ text: String) throws -> Workshop.Check { try JSONDecoder().decode(Workshop.Check.self, from: Data(text.utf8)) }
+        let erased = try check(#"{"id":"a","location":"","kind":"erase","title":"4711","state":"done","progress":1,"data":{"facts":[["Festplatte","WD"],["kaputt"]],"results":[["Prüfung","good","leer"],["Reserve der SSD","warning","x"]]}}"#)
+        XCTAssertTrue(erased.provesErasure && erased.isFree && erased.level == "warning" && erased.facts.count == 1 && erased.matches("wd") && !erased.matches("Toshiba"))
+        XCTAssertTrue(try !check(#"{"id":"a","kind":"erase","state":"stopped","data":{"results":[["Prüfung","good",""]]}}"#).provesErasure)
+        XCTAssertTrue(try !check(#"{"id":"a","kind":"erase","state":"done","data":{"results":[["Prüfung","bad",""]]}}"#).provesErasure)
+        XCTAssertTrue(try !check(#"{"id":"a","kind":"erase","state":"done","data":null}"#).provesErasure)
+        XCTAssertNil(try? check(#"{"id":"a","kind":"neu","state":"done"}"#))
+        let machine = try JSONDecoder().decode(Workshop.RescueMachine.self, from: Data(#"{"id":"m","stick":"s","session":"x","data":{"disks":[],"targets":[],"job":null,"task":{"name":"Sicher löschen","title":"4711","step":"läuft","progress":0.5},"facts":[["Modell","M"],["x"]]}}"#.utf8))
+        XCTAssertTrue(machine.isBusy && machine.task?.progress == 0.5 && machine.facts.count == 1)
+    }
     func testRescueStick() throws {
         let menu = "set timeout=30\n\tarchiso_param=\"archisolabel=RESCUE1304\"\nmenuentry 'Boot SystemRescue using default options' {\n\tlinux /vmlinuz iomem=relaxed\n\tinitrd /x86_64/sysresccd.img\n}\n"
         XCTAssertEqual(RescueStick.volumeLabel(bootMenu: menu), "RESCUE1304")
@@ -1052,6 +1063,7 @@ final class LockedFlag: @unchecked Sendable {
         tests.testVDM()
         try tests.testSystemRescue()
         try tests.testRescueStick()
+        try tests.testRescueCheck()
         try await tests.testImageWriter()
         tests.testFileVerify()
         try tests.testIPSWFlash()

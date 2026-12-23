@@ -167,6 +167,47 @@ public extension Workshop {
             try fm.removeItem(at: url)
         }
     }
+    /// Report of one of the stick's other tools. `facts` and `results` come ready to read from the stick.
+    struct Check: Decodable, Identifiable, Equatable, Sendable {
+        public enum Kind: String, Sendable, CaseIterable { case test, profile, clone, erase, virus, windows }
+        public struct Fact: Equatable, Sendable { public var name, value: String }
+        /// level: good, warning, bad or unknown
+        public struct Result: Equatable, Sendable { public var name, level, detail: String }
+        public var id = "", location = "", title = "", machine = "", serial = "", state = "", message = "", progress = 0.0
+        public var kind = Kind.test
+        public var facts: [Fact] = [], results: [Result] = []
+        public var created: Date?, updated: Date?
+        public var isFree: Bool { location.isEmpty }
+        private struct Content: Decodable { var facts: [[String]]?, results: [[String]]? }
+        enum CodingKeys: String, CodingKey { case id, location, kind, title, machine, serial, state, message, progress, data, created, updated }
+        public init() {}
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
+            id = try c.decode(String.self, forKey: .id)
+            guard let kind = Kind(rawValue: text(.kind)) else { throw Workshop.Failure.invalidResponse }
+            self.kind = kind; location = text(.location); title = text(.title); machine = text(.machine); serial = text(.serial); state = text(.state); message = text(.message)
+            progress = min(1, max(0, ((try? c.decodeIfPresent(Double.self, forKey: .progress)) ?? nil) ?? 0))
+            if let content = try? c.decode(Content.self, forKey: .data) {
+                facts = (content.facts ?? []).compactMap { $0.count == 2 ? Fact(name: $0[0], value: $0[1]) : nil }
+                results = (content.results ?? []).compactMap { $0.count == 3 ? Result(name: $0[0], level: $0[1], detail: $0[2]) : nil }
+            }
+            created = Workshop.date(text(.created)); updated = Workshop.date(text(.updated))
+        }
+        /// Running, but the stick has not reported for a while: switched off, or no internet.
+        public func isSilent(now: Date = Date()) -> Bool { state == "running" && now.timeIntervalSince(updated ?? now) > 300 }
+        /// Worst result; an unfinished or failed tool is never "good".
+        public var level: String {
+            if state == "failed" { return "bad" }
+            if state != "done" { return "warning" }
+            return ["bad", "warning"].first { l in results.contains { $0.level == l } } ?? "good"
+        }
+        /// Only a finished, checked erasure is a proof.
+        public var provesErasure: Bool { kind == .erase && state == "done" && !results.isEmpty && !results.contains { $0.level == "bad" } }
+        public func matches(_ query: String) -> Bool {
+            query.isEmpty || ([title, machine, serial, message] + facts.map(\.value)).contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
     /// Login of one rescue stick; deleting it locks the stick out.
     struct StickAccess: Codable, Identifiable, Equatable, Sendable {
         public var id = "", label = "", username = ""
@@ -197,7 +238,9 @@ public extension Workshop {
             public var key, title, state, mode, step: String, way, ways: Int, progress, rescued, bad, speed: Double
             public var running: Bool { state == "running" }
         }
-        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job?, stick: String?, home: String?, key: String? }
+        /// Another tool of the stick at work.
+        public struct Task: Codable, Equatable, Sendable { public var name, title, step: String, progress: Double }
+        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job?, task: Task?, facts: [[String]]?, stick: String?, home: String?, key: String? }
         public var id = "", stick = "", session = "", machine = ""
         /// Location that took it; empty after every start, then all locations see it.
         public var location = ""
@@ -207,6 +250,10 @@ public extension Workshop {
         /// Public key of this start; passwords are encrypted for it.
         public var key = ""
         public var disks: [Disk] = [], targets: [Target] = [], job: Job?
+        public var task: Task?
+        /// Device profile, only visible for the location that took the computer.
+        public var facts: [[String]] = []
+        public var isBusy: Bool { job?.running == true || task != nil }
         public var updated: Date?
         enum CodingKeys: String, CodingKey { case id, stick, session, machine, location, data, updated }
         public init(from decoder: Decoder) throws {
@@ -215,12 +262,12 @@ public extension Workshop {
             machine = (try? c.decode(String.self, forKey: .machine)) ?? ""
             location = (try? c.decode(String.self, forKey: .location)) ?? ""
             updated = Workshop.date((try? c.decode(String.self, forKey: .updated)) ?? "")
-            if let content = try? c.decode(Content.self, forKey: .data) { stickName = content.stick ?? ""; home = content.home ?? ""; key = content.key ?? ""; disks = content.disks; targets = content.targets; job = content.job }
+            if let content = try? c.decode(Content.self, forKey: .data) { stickName = content.stick ?? ""; home = content.home ?? ""; key = content.key ?? ""; disks = content.disks; targets = content.targets; job = content.job; task = content.task; facts = (content.facts ?? []).filter { $0.count == 2 } }
         }
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(id, forKey: .id); try c.encode(stick, forKey: .stick); try c.encode(session, forKey: .session); try c.encode(machine, forKey: .machine); try c.encode(location, forKey: .location)
-            try c.encode(Content(disks: disks, targets: targets, job: job, stick: stickName, home: home, key: key), forKey: .data)
+            try c.encode(Content(disks: disks, targets: targets, job: job, task: task, facts: facts, stick: stickName, home: home, key: key), forKey: .data)
         }
         /// It reports at least every 15 seconds.
         public func isOnline(now: Date = Date()) -> Bool { updated.map { now.timeIntervalSince($0) < 75 } ?? false }

@@ -26,9 +26,15 @@ Version 1.28.0
 
 • Stick und Image: Rettungs-Stick und SystemRescue-Image liegen jetzt zusammen unter „Werkstatt“ → „Datenrettung“ in einem eigenen Tab.
 
+• Mehr Werkzeuge auf dem Stick: Hardware-Test (Speicher, Prozessor, Festplatten, Akku, Tastatur, Bildschirm, Ton), Platte klonen, sicher löschen, gelöschte Dateien suchen, Virenscan, Windows-Startprobleme beheben und Geräte-Steckbrief. Klonen und Löschen überschreiben eine Festplatte und starten erst, wenn du es am Rettungs-PC ausdrücklich bestätigst. Aus der Ferne geht beides nicht.
+
+• Prüfungen: Unter „Werkstatt“ → „Datenrettung“ → „Prüfungen“ stehen die Berichte dieser Werkzeuge. Jeder lässt sich als PDF sichern, beim sicheren Löschen als Löschnachweis.
+
+• Neues Aussehen: OSStudio Revive hat einen neuen Hintergrund, eine Menüleiste mit Uhr, Internet und Akku, farbige App-Symbole und eine neue Startseite.
+
 • Zentral-Datenbank: Ein Rettungs-PC und seine Berichte gehören keinem Standort, bis ihn einer zuordnet.
 
-• Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür und für das Fernretten je einmal ein Update.
+• Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür, für das Fernretten und für die Prüfungen je einmal ein Update.
 
 Version 1.27.0
 
