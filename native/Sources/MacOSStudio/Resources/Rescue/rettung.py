@@ -138,7 +138,7 @@ progressbar progress { min-height: 14px; border-radius: 7px; background-image: l
 progressbar.done progress { background-image: none; background: @green; } progressbar.failed progress { background-image: none; background: @red; }
 .lock { background: radial-gradient(circle at 15% 10%, mix(@window, @accent, .30), transparent 55%), radial-gradient(circle at 85% 95%, mix(@window, @purple, .30), transparent 55%), linear-gradient(@window, @window); }
 .dialog { background: @card; border: 1px solid @line; }
-.dialog box { background: transparent; }
+.dialog > box { background: transparent; }
 spinner { color: @accent; }
 scrollbar { background: transparent; border: none; } scrollbar slider { background: alpha(@dim, .5); border-radius: 9px; min-width: 7px; }
 """
