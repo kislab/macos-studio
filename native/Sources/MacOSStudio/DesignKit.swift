@@ -216,7 +216,8 @@ struct PercentText: View {
     var color: Color = .accentColor
     var body: some View {
         if let value {
-            Text(verbatim: "\(Int(min(max(value, 0), 100).rounded())) %")
+            // Rounded down: “100 %” only when it is really finished.
+            Text(verbatim: "\(Int(min(max(value, 0), 100) + 0.0001)) %")
                 .font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color)
         }
     }
