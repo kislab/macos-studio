@@ -196,11 +196,19 @@ final class CoreTests {
         for f in ["boot/grub", "sysrescue.d"] { try fm.createDirectory(at: volume.appendingPathComponent(f), withIntermediateDirectories: true) }
         try Data(menu.utf8).write(to: volume.appendingPathComponent(RescueStick.bootMenu))
         try Data("x".utf8).write(to: volume.appendingPathComponent("sysrescue.d/._100-defaults.yaml"))
-        try RescueStick.addProgram(to: volume, from: resources, access: a.file(server: URL(string: "https://h")!, location: "Erlangen"))
+        try RescueStick.addProgram(to: volume, from: resources, access: a.file(server: URL(string: "https://h")!, location: "Erlangen"), wifi: .init(name: "Laden", password: "geheim12"))
         XCTAssertFalse(fm.fileExists(atPath: volume.appendingPathComponent("sysrescue.d/._100-defaults.yaml").path))
         XCTAssertTrue(fm.fileExists(atPath: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml").path))
         let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: volume.appendingPathComponent("osstudio/zugang.json"))) as? [String: String]
         XCTAssertEqual(saved ?? [:], ["server": "https://h", "username": a.username, "password": a.password, "location": "Erlangen"])
+
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: volume.appendingPathComponent("osstudio/wlan.json"))) as? [String: String] ?? [:], ["name": "Laden", "password": "geheim12"])
+        XCTAssertNil(RescueStick.Wifi(name: "", password: "geheim12")); XCTAssertNil(RescueStick.Wifi(name: "Laden", password: "kurz")); XCTAssertTrue(RescueStick.Wifi(name: "Offen", password: "") != nil)
+        let m = try JSONDecoder().decode(Workshop.RescueMachine.self, from: Data(#"{"id":"m","stick":"s","session":"abcdefgh","machine":"Apple","updated":"2026-12-22 16:04:20.317Z","data":{"version":1,"disks":[{"path":"/dev/sda","name":"A","serial":"1","bytes":5,"usb":false,"kind":"Mac","formats":"APFS","files":true,"health":"bad","detail":"x"}],"targets":[{"path":"/dev/sda1","disk":"/dev/sda","serial":"1","name":"Z","bytes":4},{"path":"/dev/sdb1","disk":"/dev/sdb","serial":"2","name":"Z","bytes":9}],"job":null}}"#.utf8))
+        XCTAssertEqual(m.targets(for: m.disks[0]).map(\.path), ["/dev/sdb1"])      // never onto the disk itself
+        let seen = try XCTUnwrap(m.updated)
+        XCTAssertTrue(m.isOnline(now: seen.addingTimeInterval(30))); XCTAssertFalse(m.isOnline(now: seen.addingTimeInterval(120)))
+        XCTAssertEqual((Workshop.RescueMachine.order(source: m.disks[0], target: m.targets[1], mode: "image", title: "4711", resume: true)["source"] as? [String: Any])?["serial"] as? String, "1")
 
         var r = try JSONDecoder().decode(Workshop.Rescue.self, from: Data(#"{"id":"1","title":"4711","state":"running","progress":0.4,"bad_bytes":512,"folder":"OS-Studio-Rettung/4711 a","updated":"2026-12-22 16:04:20.317Z"}"#.utf8))
         XCTAssertTrue(r.progress == 0.4 && r.badBytes == 512 && r.disk.isEmpty && r.matches("471") && !r.matches("zzz"))

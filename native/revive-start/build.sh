@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds osstudio.img (first program + animation) for the rescue stick. Needs: brew install llvm lld
 set -e; cd "$(dirname "$0")"
-/opt/homebrew/opt/llvm/bin/clang --target=x86_64-linux-gnu -O2 -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -static -fno-pic -mno-red-zone -Wall -Wno-unused-function -c splash.c -o splash.o
+/opt/homebrew/opt/llvm/bin/clang --target=x86_64-linux-gnu -O3 -ffast-math -fno-math-errno -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -static -fno-pic -mno-red-zone -Wall -Wno-unused-function -c splash.c -o splash.o
 /opt/homebrew/bin/ld.lld -static -s --build-id=none -o osstudio-revive splash.o
 chmod 755 osstudio-revive
 python3 - <<'P'

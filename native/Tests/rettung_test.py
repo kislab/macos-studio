@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks of the rescue stick's program logic (runs anywhere): python3 native/Tests/rettung_test.py"""
-import json, os, sys, tempfile, threading, http.server
+import json, os, sys, tempfile, threading, time, http.server
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Sources/MacOSStudio/Resources/Rescue"))
 import rettung_core as c
@@ -14,9 +14,10 @@ lsblk = json.dumps({"blockdevices": [
     disk("/dev/sdd", 8e9, [dict(path="/dev/sdd1", size=8e9, fstype="vfat", label="ALT")]), disk("/dev/sde", 0)]})
 d = c.parse_disks(lsblk)
 assert [x.path for x in d] == ["/dev/sda", "/dev/sdb", "/dev/sdd"], "rescue stick, empty and optical drives must be hidden"
-assert d[1].name == "WD Elements" and d[0].kind == "Mac" and not d[0].readable_parts
+assert d[1].name == "WD Elements" and d[0].kind == "Mac" and [p.fstype for p in d[0].readable_parts] == ["apfs"] and d[0].formats == "APFS" and d[1].formats == "exFAT"
 usable, hints = c.targets(d, d[0])
-assert [p.path for p in usable] == ["/dev/sdb2"] and len(hints) == 1 and "FAT32" in hints[0]
+assert [p.path for p in usable] == ["/dev/sdb2"] and len(hints) == 1 and "FAT32" in hints[0], "only exFAT is a target"
+assert "APFS" in c.targets(d, d[1])[1][0]
 assert not [p for p in c.targets(d, d[1])[0] if p.disk is d[1]], "the source is never a target"
 
 def smart(**k): return c.parse_health(json.dumps(k))
@@ -62,6 +63,68 @@ mode["gone"] = True; r.push(dict(job, progress=.3)); r.step(); r.step(); assert 
 mode["locked"] = True; r.token = None; r.push(dict(job, state="done")); r.step(); assert r.pending and states[-1][0] is False and "gesperrt" in states[-1][1]
 server.shutdown(); r.token = None; server.server_close(); r.step(); assert r.pending and states[-1] == (False, "Kein Internet")
 
+# APFS: which volumes count, the packing methods of macOS, and a real image made by this Mac
+vol = lambda name, role="", locked=False: dict(name=name, role=role, encrypted=locked)
+assert [v["name"] for v in c.user_volumes([vol("Macintosh HD", "System"), vol("Daten", "Data"), vol("Preboot", "Preboot"), vol("Fotos", "", True)])] == ["Daten", "Fotos"]
+assert [v["name"] for v in c.user_volumes([vol("Macintosh HD", "System")])] == ["Macintosh HD"]
+if sys.platform == "darwin":
+    import ctypes, io, random, subprocess, unicodedata, zlib
+    lib = ctypes.CDLL("/usr/lib/libcompression.dylib"); pack = lib.compression_encode_buffer; pack.restype = ctypes.c_size_t; pack.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
+    def packed(data, kind): room = ctypes.create_string_buffer(2 * len(data) + 4096); n = pack(room, len(room), data, len(data), None, kind); return room.raw[:n]
+    text, program = open(c.__file__, "rb").read()[:65536], open("/bin/ls", "rb").read()[:65536]; noise = random.Random(1).randbytes(65536)
+    for data in (text, program, noise, bytes(65536), b"abc" * 5000, text[:300]):
+        assert c.unpack_chunk(12, packed(data, 0x801), len(data)) == data and c.unpack_chunk(8, packed(data, 0x900), len(data)) == data and c.unpack_chunk(4, zlib.compress(data), len(data)) == data
+    assert c.unpack_chunk(4, b"\xff" + noise, 65536) == c.unpack_chunk(8, b"\x06" + noise, 65536) == c.unpack_chunk(12, b"\xff" + noise, 65536) == noise
+    with tempfile.TemporaryDirectory() as t:
+        files = {"Users/jürgen/leer.txt": b"", "Users/jürgen/groß.bin": noise * 20, "Users/jürgen/Was? Ja: a.txt": b"hallo", **{f"viele/{i}.txt": str(i).encode() * i for i in range(400)}}
+        for name, data in files.items(): f = os.path.join(t, "q", name); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "wb").write(data)
+        subprocess.run(["hdiutil", "create", "-quiet", "-fs", "APFS", "-volname", "Kunde", "-srcfolder", t + "/q", "-format", "UDRO", t + "/a.dmg"], check=True)
+        subprocess.run(["hdiutil", "convert", "-quiet", t + "/a.dmg", "-format", "UDTO", "-o", t + "/a.cdr"], check=True)
+        raw = bytearray(open(t + "/a.cdr", "rb").read()); raw = raw[raw.index(b"NXSB") - 32:]
+        def read(data):
+            open(t + "/roh", "wb").write(data); found = {}
+            with c.Apfs(t + "/roh") as box:
+                assert [v["name"] for v in box.volumes] == ["Kunde"]; box.open(box.volumes[0])
+                for f in box.files():
+                    out = io.BytesIO()
+                    try:
+                        if box.copy(f, out): found[unicodedata.normalize("NFC", f[0])] = out.getvalue()
+                    except ValueError: pass
+                return found, box.broken
+        found, broken = read(raw); assert not broken and all(found.get(n) == d for n, d in files.items()), [n for n in files if found.get(n) != files[n]][:3]
+        # one destroyed node of the file tree: the rest is still found and the damage is reported
+        for at in range(4096, len(raw), 4096):
+            if raw[at + 24:at + 32] == bytes((3, 0, 0, 0, 14, 0, 0, 0)) and raw[at + 34:at + 36] == b"\0\0" and int.from_bytes(raw[at + 36:at + 40], "little") > 20: raw[at + 200:at + 240] = bytes(40); break
+        found, broken = read(raw); assert broken and 50 < len(found) < len(files) + 5, (broken, len(found))
+assert c.safe_name("/Users/../Was? Ja: 1.txt/a. ") == "Users/Was_ Ja_ 1.txt/a"
+
+# all ways to read a disk: which ones run, when they repeat, what happens when the disk disappears
+class FakeTarget:
+    name = "Ziel"; free = 10**13; part = type("P", (), {"fstype": "exfat"})
+    def __init__(self, root): self.root = root
+def rescue(gains, code=lambda n: 0, mode="image", **patch):
+    """`gains`: bytes each reading attempt adds. Returns (job, options of every attempt)."""
+    with tempfile.TemporaryDirectory() as root:
+        disk = c.parse_disks(lsblk)[0]; job = c.Job(disk, FakeTarget(root), mode, "4711", lambda j: None); seen = []; left = list(gains)
+        def watch(cmd, update):
+            seen.append(cmd); job.report["rescued_bytes"] += left.pop(0) if left and cmd[0] == "ddrescue" else 0; return code(len(seen)), patch.get("error", "")
+        job._watch, job.protect, job._read_map, job._patient = watch, lambda: None, lambda m: None, lambda: None
+        job._restart, job._target_gone, job._single_files = lambda: seen.append("restart"), lambda e: False, lambda i: ""
+        job._connected = patch.get("connected", lambda: True); job._find_again = patch.get("find", lambda: seen.append("again")); job._mount = lambda *a: False
+        c.SOURCE_MOUNT = os.path.join(root, "quelle"); job._run(); return job, [x if isinstance(x, str) else x for x in seen]
+full = int(500e9)
+job, seen = rescue([full]); assert job.report["state"] == "done" and len(seen) == 1 and job.report["message"] == "Vollständig gerettet.", "a healthy disk needs one way"
+job, seen = rescue([full - 512]); assert len(seen) == len(c.WAYS) + 1 and "restart" in seen and "512 Byte" in job.report["message"] and "Alle 6 Wege" in job.report["message"] and job.report["bad_bytes"] == 512
+job, seen = rescue([full - 9000, 0, 0, 1000]); assert len([x for x in seen if x != "restart"]) == 6 + 4, "a successful round is followed by another one"
+job, seen = rescue([]); assert job.report["state"] == "failed" and "Labor" not in job.report["message"] and "labor" in job.report["message"]
+job, seen = rescue([1000, 5000, full - 6000], code=lambda n: 1 if n == 1 else 0, connected=lambda: False); assert seen[1] == "again" and "-R" in seen[2] and job.report["state"] == "done", "goes on by itself, from the other side"
+job, seen = rescue([1000], code=lambda n: 1, connected=lambda: False); assert job.report["state"] == "done" and seen.count("again") == 6 * 4, "a disk that keeps disappearing does not loop forever"
+job, seen = rescue([1000], code=lambda n: 1, error="kaputt"); assert job.report["state"] == "failed" and len(seen) == 1, "a real error of ddrescue is shown at once"
+job, seen = rescue([full], mode="files"); assert job.mode == "image" and job.report["state"] == "done", "an APFS container that cannot be read leads to the whole disk"
+ntfs = json.loads(lsblk); ntfs["blockdevices"][3]["children"][1]["fstype"] = "ntfs"; keep, lsblk = lsblk, json.dumps(ntfs)
+job, seen = rescue([full], mode="files"); assert job.mode == job.report["mode"] == "image" and job.report["state"] == "done", "a damaged file system leads to the whole disk"
+lsblk = keep
+
 # setup assistant: displays, resolutions, remembered settings
 x = c.parse_screens("""Screen 0: minimum 320 x 200, current 2560 x 1600, maximum 8192 x 8192
 HDMI-1 disconnected (normal left inverted right x axis y axis)
@@ -84,4 +147,27 @@ with tempfile.TemporaryDirectory() as d:
     s = c.load_settings(d); assert (s["theme"], s["keyboard"], s["size"], s["screens"]) == ("light", 0, None, {"Mac · eDP-1": [1920, 1200]}), "wrong values are ignored"
     assert c.save_settings(d, s, boot=os.path.join(d, "none")) is False and c.load_settings(d) == s
     open(os.path.join(d, c.SETTINGS), "w").write("[]"); assert c.load_settings(d) == c.DEFAULTS
+
+# remote control: only exactly the chosen disks, orders of an earlier start are refused, every order is carried out once
+class Part2:
+    def __init__(s, disk, path, fstype, size): s.disk, s.path, s.fstype, s.bytes, s.label = disk, path, fstype, size, "Ziel"
+class Disk2:
+    usb = True; kind = "SSD"; formats = "exFAT"
+    def __init__(s, path, serial, fstype): s.path, s.serial, s.name, s.bytes = path, serial, "Platte " + serial, 10**12; s.parts = [Part2(s, path + "1", fstype, 10**12)]; s.readable_parts = s.parts
+two = [Disk2("/dev/sda", "A", "apfs"), Disk2("/dev/sdb", "B", "exfat")]
+view = c.overview(two, {"/dev/sda": ("bad", "defekt")}, None); assert view["job"] is None and [d["health"] for d in view["disks"]] == ["bad", "unknown"] and [t["path"] for t in view["targets"]] == ["/dev/sdb1"]
+want = dict(source=view["disks"][0], target=view["targets"][0]); assert c.chosen(want, two)[1].path == "/dev/sdb1"
+for wrong in (dict(want, source=dict(view["disks"][0], serial="X")), dict(want, target=dict(view["targets"][0], bytes=1)), dict(want, source=view["disks"][1])):
+    try: c.chosen(wrong, two); assert False, "wrong disk accepted"
+    except RuntimeError: pass
+class Link:
+    token, stick, location = "t", "s", "l"; log = []; orders = []
+    def call(s, method, path, body=None):
+        s.log.append((method, path.split("?")[0].split("/api/collections/")[1], body))
+        if method == "GET": return {"items": s.orders if "commands" in path else []}
+        return {"id": "m"}
+link = Link(); acted = []; far = c.Remote(link, lambda: view, lambda *order: acted.append(order)); link.orders = [dict(id="1", session="alt", action="poweroff"), dict(id="2", session=far.session, action="stop", data=None)]
+assert far.step() == 4 and far.step() == 4 and [o[0] for o in acted] == ["stop"]; acted[0][2](True, "gut"); time.sleep(.3)
+assert {x[2]["state"] for x in link.log if x[0] == "PATCH" and "commands" in x[1]} == {"failed", "done"} and sum(x[0] == "PATCH" and "machines" in x[1] for x in link.log) == 1, "unchanged state is not sent again at once"
+
 print("Rettungsprogramm: alle Prüfungen bestanden")

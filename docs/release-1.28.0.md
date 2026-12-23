@@ -4,9 +4,11 @@
 
 - **Rettungs-Stick mit OSStudio Revive:** OS Studio erstellt einen USB-Stick, der Intel-Macs und PCs (mit UEFI) direkt in ein einfaches Rettungsprogramm startet. Die kaputte Festplatte wird nur gelesen, unterbrochene Rettungen lassen sich fortsetzen.
 - **Startet wie eine eigene App:** eigene Startanimation, ein Einrichtungsassistent (Auflösung, Schriftgröße, Tastatur, Internet) und danach nur das Rettungsprogramm, kein Desktop.
+- **Fern retten:** Bei defektem Bildschirm oder defekter Tastatur steuerst du die Rettung komplett von OS Studio aus. Ein WLAN dafür lässt sich beim Erstellen auf den Stick legen.
+- **Sechs Rettungswege und alle gängigen Formate:** liest APFS, HFS+, FAT32, ExFAT, NTFS, ext, XFS, Btrfs und weitere. Ziel ist eine ExFAT-Festplatte.
 - **Tab „Datenrettung“ in der Werkstatt:** alle Rettungen des Standorts mit Fortschritt und Ergebnis. „Daten öffnen“ zeigt die geretteten Dateien.
-- **Eigener Zugang je Stick:** Sticks können nur Berichte senden und lassen sich sperren.
+- **Eigener Zugang je Stick:** Sticks sehen nur ihre eigenen Berichte und Aufträge und lassen sich sperren.
 
-Für die Berichte braucht der Werkstatt-Server einmal die Migration `server/pb_migrations/1766400000_rescue.js`. Grundlage des Sticks ist [SystemRescue](https://www.system-rescue.org/).
+Der Werkstatt-Server braucht einmal die Migrationen `1766400000_rescue.js` (Berichte) und `1766500000_rescue_remote.js` (Fern retten) aus `server/pb_migrations`. Grundlage des Sticks ist [SystemRescue](https://www.system-rescue.org/).
 
 Universal für Intel und Apple Silicon, ab macOS 13. Build 112.

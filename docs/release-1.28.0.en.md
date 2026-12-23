@@ -4,9 +4,11 @@
 
 - **Rescue stick with OSStudio Revive:** OS Studio creates a USB stick that starts Intel Macs and PCs (with UEFI) straight into a simple rescue program (in German). The faulty drive is only read, and interrupted rescues can be continued.
 - **Starts like its own app:** its own start animation, a setup assistant (resolution, text size, keyboard, internet) and then only the rescue program, no desktop.
+- **Remote rescue:** if the screen or keyboard is broken, control the whole rescue from OS Studio. A Wi-Fi network for this can be stored on the stick when creating it.
+- **Six rescue methods and all common formats:** reads APFS, HFS+, FAT32, ExFAT, NTFS, ext, XFS, Btrfs and more. The target is an ExFAT drive.
 - **“Data rescue” tab in the workshop:** all rescues of the location with progress and result. “Open data” shows the rescued files.
-- **Own login per stick:** sticks can only send reports and can be locked.
+- **Own login per stick:** sticks only see their own reports and orders and can be locked.
 
-For the reports, the workshop server needs the migration `server/pb_migrations/1766400000_rescue.js` once. The stick is based on [SystemRescue](https://www.system-rescue.org/).
+The workshop server needs the migrations `1766400000_rescue.js` (reports) and `1766500000_rescue_remote.js` (remote rescue) from `server/pb_migrations` once. The stick is based on [SystemRescue](https://www.system-rescue.org/).
 
 Universal for Intel and Apple Silicon, macOS 13 or later. Build 112.

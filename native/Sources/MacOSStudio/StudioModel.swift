@@ -1155,7 +1155,7 @@ import StudioCore
     }
     /// Creates a stick with SystemRescue, our rescue program and an own login. Needs no administrator password:
     /// the stick is formatted as FAT32 and files are copied onto it.
-    func createRescueStick(_ item: SystemRescue, file: URL, target: ImageTarget, label: String, store: WorkshopStore) async {
+    func createRescueStick(_ item: SystemRescue, file: URL, target: ImageTarget, label: String, wifi: RescueStick.Wifi?, store: WorkshopStore) async {
         guard !busy, !loading, !scanning, let sha256 = item.sha256 else { return }
         busy = true; flashing = true; progress = nil; amount = nil; mbits = nil; total = 0
         privacyPane = nil; completedPath = ""
@@ -1212,7 +1212,7 @@ import StudioCore
             }
             defer { watcher.cancel() }
             try await tool("/usr/bin/bsdtar", ["-xf", file.path, "-C", root.path, "--no-same-permissions", "--no-same-owner"], timeout: 7200, String(localized: "Das Kopieren auf den USB-Stick ist fehlgeschlagen."))
-            try await Task.detached(priority: .userInitiated) { try RescueStick.addProgram(to: root, from: resources, access: access.file) }.value
+            try await Task.detached(priority: .userInitiated) { try RescueStick.addProgram(to: root, from: resources, access: access.file, wifi: wifi) }.value
             // Unmounting writes everything out; the check then reads from the stick itself.
             try await tool("/usr/sbin/diskutil", ["unmount", partition], timeout: 1800, String(localized: "Der USB-Stick wird noch von einem anderen Programm benutzt."))
             watcher.cancel()

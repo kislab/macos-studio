@@ -1,36 +1,42 @@
 import AppKit
 import CoreText
-// Renders the Revive logo (own drawing) and the word mark; output as raw bytes for the splash and PNG for GRUB and the program.
+// Pictures for the start animation, as raw bytes (RGBA, premultiplied): the icon of OS Studio, name and the row of steps.
+// art <output folder> <AdwaitaSans.ttf> <AppIcon 1024 px>
 let out = CommandLine.arguments[1]
 CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: CommandLine.arguments[2]) as CFURL, .process, nil)
-let blue = (CGColor(srgbRed: 0.16, green: 0.52, blue: 1, alpha: 1), CGColor(srgbRed: 0.03, green: 0.16, blue: 0.50, alpha: 1))
-func context(_ w: Int, _ h: Int) -> CGContext { CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
-/// Logo in a 168 x 168 design box, y down.
-func logo(_ c: CGContext, pulse: Bool) {
-    let box = CGPath(roundedRect: CGRect(x: 4, y: 4, width: 160, height: 160), cornerWidth: 38, cornerHeight: 38, transform: nil)
-    c.saveGState(); c.addPath(box); c.clip()
-    c.drawLinearGradient(CGGradient(colorsSpace: nil, colors: [blue.0, blue.1] as CFArray, locations: [0, 1])!, start: CGPoint(x: 30, y: 0), end: CGPoint(x: 138, y: 168), options: [])
-    c.setBlendMode(.screen); c.drawRadialGradient(CGGradient(colorsSpace: nil, colors: [CGColor(srgbRed: 1, green: 0.62, blue: 0.32, alpha: 0.85), CGColor(srgbRed: 1, green: 0.55, blue: 0.3, alpha: 0)] as CFArray, locations: [0, 1])!, startCenter: CGPoint(x: 128, y: 14), startRadius: 0, endCenter: CGPoint(x: 128, y: 14), endRadius: 92, options: [])
-    c.restoreGState()
-    c.addPath(CGPath(roundedRect: CGRect(x: 4.75, y: 4.75, width: 158.5, height: 158.5), cornerWidth: 37.3, cornerHeight: 37.3, transform: nil)); c.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.22)); c.setLineWidth(1.5); c.strokePath()
-    // drive
-    c.setStrokeColor(.white); c.setLineWidth(7); c.setLineJoin(.round)
-    c.addPath(CGPath(roundedRect: CGRect(x: 34, y: 46, width: 100, height: 76), cornerWidth: 15, cornerHeight: 15, transform: nil)); c.strokePath()
-    c.setFillColor(CGColor(srgbRed: 0.36, green: 0.95, blue: 0.52, alpha: 1)); c.fillEllipse(in: CGRect(x: 113, y: 101, width: 9, height: 9))
-    if pulse { c.setLineCap(.round); c.setLineWidth(6); c.addLines(between: [(47,84),(63,84),(72,66),(85,103),(94,84),(121,84)].map { CGPoint(x: $0.0, y: $0.1) }); c.strokePath() }
-}
+let icon = NSImage(contentsOfFile: CommandLine.arguments[3])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+func context(_ w: Int, _ h: Int) -> CGContext { let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.interpolationQuality = .high; return c }
 func write(_ c: CGContext, _ name: String) { try! NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out + "/" + name)) }
-func bytes(_ c: CGContext) -> UnsafeBufferPointer<UInt8> { UnsafeBufferPointer(start: c.data!.assumingMemoryBound(to: UInt8.self), count: c.width * c.height * 4) }
-func text(_ size: CGFloat) -> CTLine {
-    let d = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "Adwaita Sans", kCTFontTraitsAttribute: [kCTFontWeightTrait: 0.4]] as CFDictionary)
-    return CTLineCreateWithAttributedString(NSAttributedString(string: "OSStudio Revive", attributes: [.font: CTFontCreateWithFontDescriptor(d, size, nil), .foregroundColor: NSColor.white, .kern: -0.4 * size / 26]))
+func bytes(_ c: CGContext) -> Data { Data(bytes: c.data!, count: c.width * c.height * 4) }
+func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> CGColor { CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a) }
+func text(_ s: String, _ size: CGFloat, _ weight: CGFloat, _ color: CGColor) -> (CTLine, Double) {
+    let d = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "Adwaita Sans", kCTFontTraitsAttribute: [kCTFontWeightTrait: weight]] as CFDictionary)
+    let l = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: CTFontCreateWithFontDescriptor(d, size, nil), .foregroundColor: NSColor(cgColor: color)!, .kern: -0.014 * size]))
+    return (l, CTLineGetTypographicBounds(l, nil, nil, nil))
 }
+let names = ["System", "Geräte", "Bereit"], green = (48.0, 209.0, 88.0), blue = (10.0, 132.0, 255.0), gray = (152.0, 152.0, 157.0)
 for k in [1, 2] {
-    let c = context(112 * k, 112 * k); c.translateBy(x: 0, y: CGFloat(112 * k)); c.scaleBy(x: CGFloat(k) * 112 / 168, y: -CGFloat(k) * 112 / 168); logo(c, pulse: false)
-    try! Data(bytes(c)).write(to: URL(fileURLWithPath: "\(out)/logo\(k).raw"))
-    let t = context(260 * k, 40 * k), line = text(26 * CGFloat(k)); let w = CTLineGetTypographicBounds(line, nil, nil, nil)
-    t.textPosition = CGPoint(x: (Double(260 * k) - w) / 2, y: Double(11 * k)); CTLineDraw(line, t)
-    let b = bytes(t); try! Data(stride(from: 3, to: b.count, by: 4).map { b[$0] }).write(to: URL(fileURLWithPath: "\(out)/text\(k).raw"))
-    write(t, "text\(k).png")
+    let c = context(112 * k, 112 * k); c.draw(icon, in: CGRect(x: 0, y: 0, width: 112 * k, height: 112 * k)); try! bytes(c).write(to: URL(fileURLWithPath: "\(out)/logo\(k).raw"))
+    let t = context(440 * k, 90 * k); t.scaleBy(x: CGFloat(k), y: CGFloat(k))
+    for (s, size, weight, y, white) in [("OSStudio Revive", 34.0, 0.4, 50.0, 0.95), ("Festplatten retten & sichern", 15.0, 0.0, 18.0, 0.58)] { let (l, w) = text(s, size, weight, color(255, 255, 255, white)); t.textPosition = CGPoint(x: 220 - w / 2, y: y); CTLineDraw(l, t) }
+    try! bytes(t).write(to: URL(fileURLWithPath: "\(out)/text\(k).raw")); write(t, "text\(k).png")
+    var all = Data()
+    for state in 0..<3 {
+        let s = context(440 * k, 30 * k); s.scaleBy(x: CGFloat(k), y: CGFloat(k))
+        let widths = names.map { text($0, 11.5, 0.23, .white).1 + 44 }; var x = 220 - (widths.reduce(0, +) + 2 * 38) / 2
+        for (i, name) in names.enumerated() {
+            let done = i < state, (r, g, b) = done ? green : i == state ? blue : gray
+            s.addPath(CGPath(roundedRect: CGRect(x: x, y: 2, width: widths[i], height: 26), cornerWidth: 13, cornerHeight: 13, transform: nil)); s.setFillColor(color(r, g, b, i <= state ? 0.18 : 0.10)); s.fillPath()
+            let dot = CGRect(x: x + 12, y: 8.5, width: 13, height: 13); s.setFillColor(color(r, g, b, 1)); s.setStrokeColor(color(r, g, b, 1)); s.setLineCap(.round); s.setLineJoin(.round)
+            if done { s.fillEllipse(in: dot); s.setStrokeColor(color(30, 34, 40, 1)); s.setLineWidth(1.7); s.addLines(between: [CGPoint(x: x + 15.6, y: 14.8), CGPoint(x: x + 17.8, y: 12.6), CGPoint(x: x + 21.6, y: 17.4)]); s.strokePath() }
+            else { s.setLineWidth(1.6); s.strokeEllipse(in: dot.insetBy(dx: 1, dy: 1)); if i == state { s.fillEllipse(in: dot.insetBy(dx: 4, dy: 4)) } }
+            let (l, _) = text(name, 11.5, 0.23, color(r, g, b, 1)); s.textPosition = CGPoint(x: x + 31, y: 11); CTLineDraw(l, s)
+            x += widths[i]
+            if i < 2 { s.addPath(CGPath(roundedRect: CGRect(x: x + 10, y: 14, width: 18, height: 2), cornerWidth: 1, cornerHeight: 1, transform: nil)); s.setFillColor(done ? color(48, 209, 88, 0.5) : color(152, 152, 157, 0.25)); s.fillPath(); x += 38 }
+        }
+        all += bytes(s); write(s, "steps\(state)-\(k).png")
+    }
+    try! all.write(to: URL(fileURLWithPath: "\(out)/steps\(k).raw"))
 }
-let big = context(512, 512); big.translateBy(x: 0, y: 512); big.scaleBy(x: 512/168, y: -512/168); logo(big, pulse: true); write(big, "logo.png")
+// for the program: the icon without the empty edge around it
+let edge = CGFloat(icon.width) * 0.08, big = context(256, 256); big.draw(icon.cropping(to: CGRect(x: edge, y: edge, width: CGFloat(icon.width) - 2 * edge, height: CGFloat(icon.height) - 2 * edge))!, in: CGRect(x: 0, y: 0, width: 256, height: 256)); write(big, "logo.png")

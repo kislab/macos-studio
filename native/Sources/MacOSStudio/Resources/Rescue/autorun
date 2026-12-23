@@ -2,6 +2,10 @@
 # Runs once while the system starts, before the graphics. Replaces the desktop by the rescue program.
 mkdir -p /root/osstudio && cp -r /run/archiso/bootmnt/osstudio/. /root/osstudio/ && chmod 700 /root/osstudio && rm -f /root/osstudio/osstudio.img
 echo 'exec bash /root/osstudio/start.sh' > /root/.xprofile
+touch /dev/osstudio-geraete                                  # second step of the loading screen
+# The loading screen goes on inside the graphics until the program has drawn its first page (only local connections).
+cp "/proc/$(pgrep -x -o osstudio-revive)/exe" /root/osstudio/osstudio-revive
+printf '#!/bin/sh\nexec /usr/bin/X -nolisten tcp -ac -background none "$@"\n' > /root/.xserverrc && chmod 755 /root/.xserverrc
 # No login text over the start animation.
 : > /etc/issue
 mkdir -p /etc/systemd/system/getty@tty1.service.d

@@ -24,7 +24,7 @@ public enum RescueStick {
         var text = text.replacingOccurrences(of: "set timeout=30", with: "set timeout_style=hidden\n\tset timeout=1")
             .replacingOccurrences(of: "set color_normal=black/cyan", with: "set color_normal=black/black")
             .replacingOccurrences(of: "echo \"Switching to gfxterm\"", with: "insmod png\n\t\tinsmod gfxterm_background")
-            .replacingOccurrences(of: "\t\tterminal_output gfxterm\n", with: "\t\tterminal_output gfxterm\n\t\tbackground_image /osstudio/start.png\n\t\techo\n")
+            .replacingOccurrences(of: "\t\tterminal_output gfxterm\n", with: "\t\tterminal_output gfxterm\n\t\tset color_normal=dark-gray/black\n\t\tbackground_image /osstudio/start.png\n\t\techo\n")
             .replacingOccurrences(of: "set menu_color_normal=black/cyan", with: "set menu_color_normal=light-gray/black")
             .replacingOccurrences(of: "set menu_color_highlight=black/light-gray", with: "set menu_color_highlight=white/blue")
             .replacingOccurrences(of: "set gfxmode=640x480", with: "set gfxmode=auto")
@@ -70,14 +70,24 @@ public enum RescueStick {
             ["username": username, "password": password, "passwordConfirm": password, "location": location, "label": String(label.prefix(80))]
         }
     }
+    /// Wi-Fi the stick joins by itself, for computers without a working screen or keyboard. Stored on the stick in plain text.
+    public struct Wifi: Equatable, Sendable {
+        public let name: String, password: String
+        /// nil without a name; WPA passwords have 8 to 63 characters, an open network has none.
+        public init?(name: String, password: String) {
+            guard !name.isEmpty, name.utf8.count <= 32, password.isEmpty || (8...63).contains(password.count) else { return nil }
+            self.name = name; self.password = password
+        }
+    }
     /// Copies our program, configuration and login next to SystemRescue and removes the "._" files macOS leaves on FAT
     /// (SystemRescue would read them as broken configuration).
-    public static func addProgram(to volume: URL, from resources: URL, access: Data) throws {
+    public static func addProgram(to volume: URL, from resources: URL, access: Data, wifi: Wifi? = nil) throws {
         let fm = FileManager.default
         let own = volume.appendingPathComponent(folder)
         try fm.createDirectory(at: own, withIntermediateDirectories: true)
         for name in programFiles { try Data(contentsOf: resources.appendingPathComponent(name)).write(to: own.appendingPathComponent(name)) }
         try access.write(to: own.appendingPathComponent("zugang.json"))
+        if let wifi { try JSONSerialization.data(withJSONObject: ["name": wifi.name, "password": wifi.password], options: [.sortedKeys]).write(to: own.appendingPathComponent("wlan.json")) }
         try Data(contentsOf: resources.appendingPathComponent(configFile)).write(to: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml"))
         try fm.createDirectory(at: volume.appendingPathComponent("autorun"), withIntermediateDirectories: true)
         try Data(contentsOf: resources.appendingPathComponent(autorun)).write(to: volume.appendingPathComponent("autorun/autorun"))
@@ -142,4 +152,46 @@ public extension Workshop {
             created = Workshop.date(((try? c.decodeIfPresent(String.self, forKey: .created)) ?? nil) ?? "")
         }
     }
+    /// A computer started from a rescue stick, as it describes itself every few seconds.
+    struct RescueMachine: Codable, Identifiable, Equatable, Sendable {
+        public struct Disk: Codable, Identifiable, Equatable, Hashable, Sendable {
+            public var path, name, serial: String, bytes: Int64, usb: Bool, kind, formats: String, files: Bool, health, detail: String
+            public var id: String { path + serial }
+        }
+        public struct Target: Codable, Identifiable, Equatable, Hashable, Sendable {
+            public var path, disk, serial, name: String, bytes: Int64
+            public var id: String { path + serial }
+        }
+        public struct Job: Codable, Equatable, Sendable {
+            public var key, title, state, mode, step: String, way, ways: Int, progress, rescued, bad, speed: Double
+            public var running: Bool { state == "running" }
+        }
+        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job? }
+        public var id = "", stick = "", session = "", machine = ""
+        public var disks: [Disk] = [], targets: [Target] = [], job: Job?
+        public var updated: Date?
+        enum CodingKeys: String, CodingKey { case id, stick, session, machine, data, updated }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id); stick = try c.decode(String.self, forKey: .stick); session = try c.decode(String.self, forKey: .session)
+            machine = (try? c.decode(String.self, forKey: .machine)) ?? ""
+            updated = Workshop.date((try? c.decode(String.self, forKey: .updated)) ?? "")
+            if let content = try? c.decode(Content.self, forKey: .data) { disks = content.disks; targets = content.targets; job = content.job }
+        }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id); try c.encode(stick, forKey: .stick); try c.encode(session, forKey: .session); try c.encode(machine, forKey: .machine)
+            try c.encode(Content(disks: disks, targets: targets, job: job), forKey: .data)
+        }
+        /// It reports at least every 15 seconds.
+        public func isOnline(now: Date = Date()) -> Bool { updated.map { now.timeIntervalSince($0) < 75 } ?? false }
+        /// Never the disk that is being rescued itself.
+        public func targets(for disk: Disk) -> [Target] { targets.filter { $0.disk != disk.path } }
+        /// Content of a start order; the stick checks that both disks are still the same ones.
+        public static func order(source: Disk, target: Target, mode: String, title: String, resume: Bool) -> [String: Any] {
+            ["source": ["path": source.path, "serial": source.serial, "bytes": source.bytes], "target": ["path": target.path, "serial": target.serial, "bytes": target.bytes],
+             "mode": mode, "title": title, "resume": resume]
+        }
+    }
+    struct RescueCommand: Decodable, Sendable { public var id: String, state: String, answer: String }
 }

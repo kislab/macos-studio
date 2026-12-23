@@ -56,6 +56,8 @@ enum WorkshopKeychain {
     @Published private(set) var notes: [Workshop.Note] = []
     @Published private(set) var rescues: [Workshop.Rescue] = []
     @Published private(set) var sticks: [Workshop.StickAccess] = []
+    /// Computers started from a rescue stick that are reachable right now.
+    @Published private(set) var machines: [Workshop.RescueMachine] = []
     /// The server has no rescue collections yet (its update has not been installed).
     @Published private(set) var rescueMissing = false
     @Published private(set) var loading = false
@@ -113,7 +115,7 @@ enum WorkshopKeychain {
     }
     func signOut() {
         WorkshopKeychain.store(nil, for: account)
-        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; rescues = []; sticks = []; loaded = nil
+        client = nil; userName = ""; locationId = ""; loaners = []; notes = []; rescues = []; sticks = []; machines = []; loaded = nil
     }
 
     func reload() async {
@@ -139,7 +141,31 @@ enum WorkshopKeychain {
             async let s: [Workshop.StickAccess] = client.list(.rescueSticks, sort: "-created")
             (rescues, sticks) = try await (r, s)
             rescueMissing = false
+            await loadMachines()
         } catch Workshop.Failure.http(404, _) { rescueMissing = true } catch {}
+    }
+    /// Also while the tab is open, every few seconds. Without the server update there is simply no remote rescue.
+    func loadMachines() async {
+        guard let client, let found: [Workshop.RescueMachine] = try? await client.list(.rescueMachines, sort: "-updated") else { return }
+        let online = found.filter { $0.isOnline() }
+        if online != machines { machines = online }
+    }
+    /// Sends an order to a rescue computer and waits for its answer. Returns nil on success, otherwise what went wrong.
+    func order(_ action: String, _ data: [String: Any] = [:], to machine: Workshop.RescueMachine) async -> String? {
+        guard let client else { return String(localized: "Bitte zuerst anmelden.") }
+        do {
+            var command: Workshop.RescueCommand = try await client.save(.rescueCommands, id: "", fields: ["location": locationId, "stick": machine.stick, "session": machine.session, "action": action, "data": data, "state": "new"])
+            let end = Date().addingTimeInterval(45)
+            while command.state == "new", Date() < end {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if let now: Workshop.RescueCommand = try? await client.find(.rescueCommands, filter: "id='\(command.id)'").first { command = now }
+            }
+            // Withdrawn or finished: an order never stays behind and starts something later.
+            try? await client.delete(.rescueCommands, id: command.id)
+            await loadMachines()
+            if command.state == "new" { return String(localized: "Der Rettungs-Rechner hat nicht geantwortet. Ist er noch an und mit dem Internet verbunden?") }
+            return command.state == "done" ? nil : command.answer
+        } catch { return Self.describe(error) }
     }
     func delete(_ rescue: Workshop.Rescue) async {
         await change { client in try await client.delete(.rescues, id: rescue.id); rescues.removeAll { $0.id == rescue.id } }

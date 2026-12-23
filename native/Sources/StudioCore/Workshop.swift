@@ -206,6 +206,8 @@ public enum Workshop {
         case macStatus = "mac_status"
         /// Data rescue: reports from the rescue sticks and the sticks' own logins.
         case rescues = "rescue_jobs", rescueSticks = "rescue_sticks"
+        /// Remote rescue: computers started from a stick, and orders to them.
+        case rescueMachines = "rescue_machines", rescueCommands = "rescue_commands"
     }
 
     /// Any saved record, when only its id matters.

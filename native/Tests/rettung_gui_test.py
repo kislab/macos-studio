@@ -25,6 +25,7 @@ class W:
     def set_sensitive(self, on): self.on = on
     def get_sensitive(self): return self.on
     def get_allocated_width(self): return W.width
+    def get_allocated_height(self): return 800
     def get_width(self): return W.width
     def set_property(self, *a): pass
     def new_from_icon_name(self, *a): return W()
@@ -80,7 +81,8 @@ r.threading.Thread = Now
 def settle(limit=60):
     for _ in range(limit):
         if not later: return
-        for f in [later.pop(0) for _ in range(len(later))]: f()
+        for f in [later.pop(0) for _ in range(len(later))]:
+            if f() is True and f.__name__ != "tick": later.append(f)      # like GTK timers; the clock never ends
 def tree(w):
     yield w
     for k in w.kids: yield from tree(k)
@@ -108,11 +110,12 @@ class Target:
     def unmount(self): return True
 class Job:
     active = property(lambda s: s.report["state"] == "running")
-    def __init__(self, d, t, mode, title, changed, health, resume): self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
+    def __init__(self, d, t, mode, title, changed, health, resume): self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.way = 3; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
     def start(self): self.changed(self)
     def stop(self): self.report.update(state="paused", message="Angehalten"); self.changed(self)
 core.Target, core.Job = Target, Job; core.saved_reports = lambda root: []; core.resumable = lambda root, d: ("x", {"progress": .3}); r.time.sleep = lambda s: None
-Dialog.answers = [2]; press(a, "Rettung starten"); assert a.job.resume and "42 %" in texts(a) and "420 GB" in texts(a)
+Dialog.answers = [2]; press(a, "Rettung starten"); assert a.job.resume and "Weg 3 von 6" in texts(a) and "42 %" in texts(a) and "420 GB" in texts(a)
+Dialog.answers = [2]; skipped = []; Job.skip = lambda s: skipped.append(1); press(a, "Nächsten Weg versuchen"); assert skipped
 a.go("home"); settle(); assert "Rettung läuft · 42 %" in texts(a) and a.badge.text == "42 %"; a.go("rescue"); settle()
 Dialog.answers = [2]; press(a, "Anhalten"); assert "Angehalten" in texts(a) and "Die Zielfestplatte kann jetzt abgezogen werden." in texts(a)
 a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festplatte"); assert a.job is None and a.source is None and a.title_text == ""
