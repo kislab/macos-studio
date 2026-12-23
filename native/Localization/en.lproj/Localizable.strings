@@ -1311,3 +1311,35 @@
 "Nur SystemRescue auf USB schreiben …" = "Write only SystemRescue to USB …";
 "Rettungssystem für Intel-Macs und PCs, startet vom USB-Stick." = "Rescue system for Intel Macs and PCs, starts from a USB stick.";
 "Stick erstellen …" = "Create stick …";
+
+/* Werkstatt – Software-Probleme (cable software check) */
+"Am Kundenmac einmal das Terminal öffnen und den Befehl einfügen. Kein Dienst nötig." = "On the customer Mac, open Terminal once and paste the command. No service needed.";
+"Am Kundenmac: Terminal öffnen, einfügen, Return – dann das Kundenpasswort." = "On the customer Mac: open Terminal, paste, Return – then the customer's password.";
+"Befehl auf den Kundenmac bringen" = "Get the command onto the customer Mac";
+"Befehl kopieren" = "Copy command";
+"Bildschirm des Kundenmac öffnen" = "Open the customer Mac's screen";
+"Bildschirmfreigabe" = "Screen Sharing";
+"Das Prüfprogramm fehlt in OS Studio." = "The check program is missing in OS Studio.";
+"Der Kabel-Server ließ sich nicht starten: %@" = "The cable server could not start: %@";
+"Die Prüfung läuft auf dem Kundenmac …" = "The check is running on the customer Mac …";
+"Ein paar Hinweise – siehe unten." = "A few notes – see below.";
+"Entfernte Anmeldung (SSH)" = "Remote Login (SSH)";
+"Es wurden Probleme gefunden." = "Problems were found.";
+"Info" = "Info";
+"Keine Probleme gefunden." = "No problems found.";
+"Kunde startet selbst" = "Customer starts it";
+"Kundenmac über das Kabel" = "Customer Mac over the cable";
+"Neue Prüfung" = "New check";
+"OS Studio führt den Befehl direkt über das Kabel aus. Am Kundenmac muss „Entfernte Anmeldung“ an sein." = "OS Studio runs the command directly over the cable. “Remote Login” must be on on the customer Mac.";
+"OS Studio öffnet den Bildschirm des Kundenmac und du fügst den Befehl dort ins Terminal ein. Am Kundenmac muss „Bildschirmfreigabe“ an sein." = "OS Studio opens the customer Mac's screen and you paste the command into Terminal there. “Screen Sharing” must be on on the customer Mac.";
+"Problem" = "Problem";
+"Prüft die komplette macOS-Installation eines Kundenmac, der per Kabel (Thunderbolt/USB) angeschlossen ist – Festplatte & Speicher, System & Updates, Apps & Schadsoftware, Dienste & Logs. Es wird nur gelesen, nichts verändert, und nichts am Kundenmac installiert. Nur das Passwort des Kunden wird gebraucht." = "Checks the complete macOS installation of a customer Mac connected by cable (Thunderbolt/USB) – storage, system & updates, apps & malware, services & logs. It only reads, changes nothing, and installs nothing on the customer Mac. Only the customer's password is needed.";
+"Prüfung vorbereiten" = "Prepare check";
+"Software-Probleme" = "Software Problems";
+"Software-Probleme prüfen" = "Check for software problems";
+"Steckbrief" = "Profile";
+"Warte auf das Ergebnis vom Kundenmac …" = "Waiting for the result from the customer Mac …";
+"Weg" = "Method";
+"z. B. 169.254.0.2" = "e.g. 169.254.0.2";
+"z. B. 4711" = "e.g. 4711";
+"Über SSH ausführen" = "Run over SSH";

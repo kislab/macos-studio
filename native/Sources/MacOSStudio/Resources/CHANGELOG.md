@@ -54,6 +54,8 @@ Version 1.28.0
 
 • Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür, für das Fernretten und für die Prüfungen je einmal ein Update.
 
+• Software-Probleme prüfen: Der neue Tab „Software-Probleme“ in der Werkstatt testet die komplette macOS-Installation eines Kundenmac, der per Kabel (Thunderbolt/USB) angeschlossen ist – Festplatte & Speicher, System & Updates, Apps & Schadsoftware sowie Dienste & Logs. Am Kundenmac läuft ein kleines Programm, das nur liest und nichts verändert; dort erscheint sofort ein Vollbild im OS-Studio-Look („macOS wird vom Support geprüft"), das sich von selbst zum Ergebnis wird. Den Weg wählst du: Bildschirmfreigabe, SSH oder der Kunde startet es einmal selbst. Nur das Passwort des Kunden wird gebraucht, nichts wird installiert, und das Ergebnis kommt über das Kabel zurück in OS Studio.
+
 Version 1.27.0
 
 • SystemRescue als Alternative: Unter „Installer laden“ gibt es jetzt auch das Linux-Rettungssystem SystemRescue, zum Beispiel um Daten zu sichern oder Festplatten zu prüfen. OS Studio lädt die neueste Version von system-rescue.org und vergleicht die Prüfsumme. Es startet auf Intel-Macs und PCs, nicht auf Macs mit Apple-Chip.

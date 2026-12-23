@@ -522,22 +522,26 @@ struct WorkshopView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen"), String(localized: "Datenrettung")], selection: $tab)
+                FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen"), String(localized: "Datenrettung"), String(localized: "Software-Probleme")], selection: $tab)
                 Spacer()
-                // "Datenrettung" has its own actions; its stick is created from the card on top.
-                if tab != 2 {
+                // "Datenrettung" and "Software-Probleme" have their own actions.
+                if tab != 2 && tab != 3 {
                     Button {
                         if tab == 0 { editLoaner = Workshop.Loaner() } else { editNote = Workshop.Note(model: currentModel ?? "") }
                     } label: { Label(tab == 0 ? "Leihgerät verleihen" : "Notiz schreiben", systemImage: "plus") }.buttonStyle(.borderedProminent)
                 }
             }
-            SearchField(prompt: tab == 2 ? String(localized: "Auftrag, Festplatte oder Rechner suchen") : String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, studio: studio, query: query) { creatingStick = true } } else { notesList }
-                    if tab != 2 { RemoteStatusCard().padding(.top, 6) }
+            if tab == 3 {
+                SoftwareCheckView()
+            } else {
+                SearchField(prompt: tab == 2 ? String(localized: "Auftrag, Festplatte oder Rechner suchen") : String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, studio: studio, query: query) { creatingStick = true } } else { notesList }
+                        if tab != 2 { RemoteStatusCard().padding(.top, 6) }
+                    }
+                    .padding(.bottom, 12)
                 }
-                .padding(.bottom, 12)
             }
         }
     }
