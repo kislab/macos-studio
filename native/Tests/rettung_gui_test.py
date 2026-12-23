@@ -104,7 +104,7 @@ assert a.section == "home" and "3 Festplatten" in texts(a) and "WLAN „Laden“
 for W.width in (2560, 1280, 800):                               # wide, normal, stacked
     for page in ("home", "wifi", "settings", "rescue"): a.go(page); settle()
 W.width = 1280; assert "Defekt" in texts(a) and not a.go_button.on
-press(a, "KAPUTT"); assert a.source is stock[0] and a.target.path == "/dev/sdb1" and a.go_button.on and any("APFS" in t for t in texts(a)); press(a, "Nur Dateien"); assert a.mode == "files"; press(a, "Ganze Festplatte")
+press(a, "KAPUTT"); assert a.source is stock[0] and a.target.path == "/dev/sdb1" and a.go_button.on and any("APFS" in t for t in texts(a)) and any("Netzlaufwerk" in t for t in texts(a)); press(a, "Nur Dateien"); assert a.mode == "files"; press(a, "Ganze Festplatte")
 Dialog.seen.clear(); press(a, "Rettung starten"); assert Dialog.seen, "a name is needed"
 a.entry.text = a.title_text = "4711"
 class Target:
@@ -122,6 +122,11 @@ Dialog.answers = [2]; press(a, "Rettung starten"); assert a.job.resume and "Weg 
 Dialog.answers = [2]; skipped = []; Job.skip = lambda s: skipped.append(1); press(a, "Nächsten Weg versuchen"); assert skipped
 a.go("home"); settle(); assert "Rettung · 42 %" in texts(a) and "Läuft" in texts(a) and a.badge.text == "42 %"; a.job.report["progress"] = .5; a.update(); assert "Rettung · 50 %" in texts(a) and a.badge.text == "50 %"; a.job.report["progress"] = .42; a.go("rescue"); settle()
 Dialog.answers = [2]; press(a, "Anhalten"); assert "Angehalten" in texts(a) and "Die Zielfestplatte kann jetzt abgezogen werden." in texts(a)
+# rescue onto a network share instead of a target disk
+paused = a.job; nt = core.NetworkTarget("smb", "10.0.0.1", "teile", "", "u", "p"); nt.mount = lambda: None; nt.root = "/nonexistent"
+a.job = None; a.target = nt; a.mode = "files"; a.show_rescue(); settle(); assert "10.0.0.1/teile" in texts(a) and a.go_button.on and a.tname(nt) == "10.0.0.1/teile"
+a.entry.text = a.title_text = "4799"; press(a, "Rettung starten"); settle(); assert a.job and a.job.target is nt and a.job.mode == "files"
+a.job = paused; a.title_text = ""      # back to the paused rescue for the next step
 a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festplatte"); assert a.job is None and a.source is None and a.title_text == ""
 stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
 def broken(): raise RuntimeError("lsblk fehlt")
@@ -173,14 +178,14 @@ def tool(kind, base=Task):
 real = core.Windows; core.Erase, core.VirusScan = tool("erase"), tool("virus"); core.Windows = tool("windows"); core.Windows.FIXES = real.FIXES; core.VirusScan.ready = staticmethod(lambda: False); problem = core.Clone.problem; core.Clone = tool("clone"); core.Clone.problem = staticmethod(problem)
 a.job = a.task = None; core.Target = Target; core.Job = lambda d, t, mode, title, changed, health, resume, pick=None, search=None: (jobs.append(search), Job(d, t, mode, title, changed, health, resume, pick))[1]; jobs = []; Job.search = "photos"
 for W.width in (2560, 1280, 800):
-    for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "profile", "stress", "restore", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
+    for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "intake", "profile", "stress", "restore", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
 W.width = 1280; a.go("home"); settle(); assert any("Intel i5" in x for x in texts(a)) and "Akku 82 %" in texts(a); a.title_text = "4711"
 a.go("erase"); settle(); assert not [w for w in tree(a) if "Endgültig löschen …" in texts(w) and w.click][0].on; press(a, "KAPUTT"); Dialog.answers = [1]; press(a, "Endgültig löschen …"); assert a.task is None, "without the word nothing starts"
 a.confirm = lambda *k: asked.append(k[0].name) or True; asked = []; press(a, "Endgültig löschen …"); assert asked == ["KAPUTT"] and a.task.active and a.busy() and a.section == "erase"
 a.go("home"); settle(); assert any("erase · 0 %" in t for t in texts(a)); a.go("clone"); settle(); assert a.section == "erase", "while it runs the running tool is shown"
 said = []; a.order("start", {"title": "x", "mode": "image"}, lambda ok, t: said.append((ok, t))); assert not said[0][0]
 a.task.add("Prüfung", "good", "leer"); a.task.finish("done", "Gelöscht."); settle(); assert "Gelöscht." in texts(a) and "leer" in texts(a); press(a, "Fertig"); assert a.task is None and a.section == "home"
-a.title_text = "4711"; a.go("clone"); settle(); press(a, "KAPUTT"); [w for w in tree(a) if w.click and "ZIEL" in texts(w)][-1].click(a); settle(); asked.clear(); press(a, "Klonen starten …"); assert asked == ["ZIEL"] and a.task.args[1].name == "ZIEL"; a.task.finish("failed", "x"); settle(); a.close_task(); settle()
+a.title_text = "4711"; a.go("clone"); settle(); press(a, "KAPUTT"); [w for w in tree(a) if w.click and "ZIEL" in texts(w)][-1].click(a); settle(); asked.clear(); press(a, "Klonen starten …"); assert asked == ["ZIEL"] and a.task.args[1].name == "ZIEL" and a.task.args[4] is False; a.task.finish("failed", "x"); settle(); a.close_task(); settle()
 a.title_text = "4711"; a.go("virus"); settle(); press(a, "KAPUTT"); Dialog.answers = [2]; press(a, "Scan starten"); a.task.finish("done", "1"); settle(); assert "/x/y" in texts(a); a.close_task(); settle()
 a.title_text = "4711"; a.go("windows"); settle(); press(a, "KAPUTT"); press(a, "Untersuchen"); a.task.finish("done", "1"); settle(); assert "Ausgewähltes reparieren …" in texts(a); a.close_task(); settle()
 a.title_text = "4711"; a.go("undelete"); settle(); press(a, "KAPUTT"); press(a, "Suche starten"); assert jobs == ["photos"] and a.job.active; a.job.stop(); settle(); a.next(); settle()
@@ -188,6 +193,7 @@ core.HardwareTest = tool("test", core.HardwareTest); core.HardwareTest.start = T
 press(a, "Testen"); assert a.keytest; [a.key_pressed(a, Space(hardware_keycode=k)) for k in list(a.keytest)[:40]]; assert "40 von 77 Tasten" in texts(a) or a.key_count.text.startswith("40 von"), a.key_count.text; Dialog.answers = [2]; [a.key_pressed(a, Space(hardware_keycode=9)) for _ in range(3)]; settle(); assert a.task.report["data"]["results"][-1][:2] == ["Tastatur", "bad"]
 press(a, "Ansehen"); Dialog.answers = [3]; [a.key_pressed(a, None) for _ in range(5)]; settle(); assert a.task.report["data"]["results"][-1][:2] == ["Bildschirm", "good"] and not a.painting
 core.play_test_tone = lambda: True; Dialog.answers = [3]; press(a, "Abspielen"); press(a, "Test abschließen"); assert a.task.report["message"] == "1 Fehler gefunden."; press(a, "Fertig")
+core.Intake = tool("intake"); a.title_text = "4711"; a.go("intake"); settle(); press(a, "Annahme-Check starten"); settle(); assert a.task.kind == "intake"; a.task.report["data"]["facts"] = [["Modell", "Mac"]]; a.task.add("Festplatte", "good", "ok"); a.task.finish("done", "Alles in Ordnung."); settle(); assert "Modell" in texts(a) and "Alles in Ordnung." in texts(a); press(a, "Fertig")
 core.Profile = tool("profile"); a.title_text = "4711"; a.go("profile"); settle(); press(a, "In die Werkstatt übernehmen"); a.task.finish("done", "ok"); settle(); press(a, "Fertig")
 core.Stress = tool("stress", core.Stress); core.Stress.start = Task.start; core.Stress.finish = core.Task.finish; core.Stress.warm = []; a.go("stress"); settle(); press(a, "4 Stunden"); press(a, "Test starten"); settle(); assert a.task is None or a.task.kind != "stress", "needs a name"
 a.title_text = "4711"; a.go("stress"); settle(); press(a, "Test starten"); assert a.task.args[3] == 4 * 3600; a.task.warm = [(0, 50), (60, 96)]; a.task.changed(a.task); settle(); assert "Temperatur · 96 °C" in texts(a); a.task.finish("done", "ok"); settle(); assert "Temperatur · 96 °C" in texts(a); press(a, "Fertig")
@@ -201,4 +207,16 @@ a.title_text = ""; a.choice.clear(); a.go("restore"); settle(); go = lambda: [w 
 press(a, "Meier"); settle(); assert "anna" in texts(a) and a.title_text == "Meier" and not go().on; press(a, "NEU"); settle(); assert "Neuer Benutzer" in texts(a) and go().on and a.choice["restore"]["groups"] == {"desktop"}, a.choice
 Dialog.answers = [1]; go().click(a); assert a.task is None; Dialog.answers = [2]; go().click(a); assert a.task.kind == "restore" and a.task.args[1] == "k1" and a.task.args[4] == {"/Users/anna"}; a.task.finish("done", "ok"); settle(); assert "alt/kaputt.jpg" in texts(a); press(a, "Fertig")
 a.go("saved"); settle(); press(a, "Zurückspielen …"); settle(); assert a.section == "restore" and a.choice["restore"]["rescue"]["key"] == "k1"; a.go("home"); settle()
+# a whole backup image onto a disk
+wi_problem = core.WriteImage.problem; core.WriteImage = tool("backup"); core.WriteImage.problem = staticmethod(wi_problem); core.image_backups = lambda disks: [dict(key="img1", title="Sicherung A", disk="KAPUTT", disk_bytes=10**11, disk_serial="s", started=0, bytes=10**11, target="Sicherung", part=again[1].parts[0], complete=True)]
+a.title_text = ""; a.choice.pop("backup", None); a.go("backup"); settle(); assert "Sicherung A" in texts(a)
+press(a, "Sicherung A"); settle(); assert a.choice["backup"]["backup"]["key"] == "img1"; assert not [w for w in tree(a) if w.click and "ZIEL" in texts(w) and w.on]
+[w for w in tree(a) if w.click and "NEU" in texts(w)][-1].click(a); settle(); asked = []; a.confirm = lambda *k: asked.append(k[0].name) or True; a.title_text = "4712"
+press(a, "Zurückspielen …"); assert asked == ["NEU"] and a.task.kind == "backup" and a.task.args[2].name == "NEU"; a.task.finish("done", "ok"); settle(); press(a, "Fertig"); a.go("home"); settle()
+# resetting a local Windows password
+core.Password = tool("password"); core.windows_accounts = lambda d: ("/dev/sda1", [dict(name="Max", admin=True, disabled=False)])
+a.title_text = ""; a.choice.pop("password", None); a.go("password"); settle(); press(a, "NEU"); settle(); assert "Max" in texts(a)
+pw = lambda: [w for w in tree(a) if w.click and "Passwort zurücksetzen …" in texts(w)][-1]; press(a, "Max"); settle(); assert not pw().on
+press(a, "Der Kunde ist mit dem Zurücksetzen einverstanden"); settle(); assert pw().on
+a.title_text = "4713"; Dialog.answers = [2]; pw().click(a); assert a.task.kind == "password" and a.task.args[2] == "Max"; a.task.finish("done", "ok"); settle(); press(a, "Fertig"); a.go("home"); settle()
 print("Oberfläche der Werkzeuge: alle Prüfungen bestanden")

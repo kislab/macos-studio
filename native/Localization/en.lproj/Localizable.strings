@@ -1299,8 +1299,11 @@
 "Sicher löschen" = "Secure Erase";
 "Virenscan" = "Virus Scan";
 "Windows-Hilfe" = "Windows Help";
+"Annahme-Check" = "Intake Check";
 "Belastungstest" = "Load Test";
 "Daten zurückspielen" = "Put Files Back";
+"Abbild zurückspielen" = "Restore Image";
+"Windows-Passwort" = "Windows Password";
 "Image geladen" = "Image downloaded";
 "Image im Finder zeigen" = "Show image in Finder";
 "Image laden" = "Download image";

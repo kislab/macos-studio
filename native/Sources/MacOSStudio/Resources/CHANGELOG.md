@@ -36,6 +36,18 @@ Version 1.28.0
 
 • Prüfungen: Unter „Werkstatt“ → „Datenrettung“ → „Prüfungen“ stehen die Berichte dieser Werkzeuge. Jeder lässt sich als PDF sichern, beim sicheren Löschen als Löschnachweis.
 
+• Annahme-Check: Ein Knopf bei der Annahme – Steckbrief, Schnelltest und Zustand aller Festplatten in einem Bericht. So steht schwarz auf weiß, was schon bei der Annahme defekt war. Läuft von allein, nichts wird verändert, und der Bericht lässt sich in OS Studio als PDF sichern.
+
+• Nach dem Klonen vergrößern: Ist die neue Festplatte größer als die alte, nimmt der Stick den freien Platz nach dem Klonen von selbst dazu und vergrößert die große Datenpartition (NTFS, ext, Btrfs, XFS) auf die volle Größe. Partitionen werden nicht verschoben; liegt dahinter noch eine Wiederherstellungs-Partition, bleibt alles unangetastet und der Hinweis steht im Bericht.
+
+• Sicherung zurückspielen: Eine früher angelegte Sicherung (ganzes Abbild einer Festplatte) spielst du mit „Abbild zurückspielen“ als Ganzes wieder auf eine Festplatte – praktisch, um vor einer Reparatur zu sichern und es danach bei Bedarf zurückzuholen. Das Ziel wird vollständig überschrieben, erst nach Bestätigung.
+
+• Windows-Passwort zurücksetzen: Hat der Kunde sein Windows-Passwort vergessen, leert der Stick das Passwort eines lokalen Kontos, nur mit seinem Einverständnis. Die Kontendatei wird vorher gesichert, das Einverständnis kommt in den Bericht, der Kontoname nicht. Microsoft-Konten gehen so nicht – die nur online zurücksetzen.
+
+• Übers Netzwerk retten: Die geretteten Daten gehen direkt auf einen Server oder ein NAS im Netzwerk (SMB oder NFS), ganz ohne Zielfestplatte am kaputten Rechner. Adresse, Freigabe und Passwort gibst du am Stick ein; das Passwort wird nur zum Verbinden genutzt und danach vergessen.
+
+• Stick aktualisiert sich selbst: Mit Internet holt sich der Stick neue Versionen von der Werkstatt-Datenbank, statt ihn neu zu erstellen. Vor dem Einspielen prüft er eine Prüfsumme und fragt nach; ändert sich etwas, ist es nach einem Neustart aktiv. Die Virenliste bleibt wie bisher über das Internet aktuell.
+
 • Neues Aussehen: OSStudio Revive hat einen neuen Hintergrund, eine Menüleiste mit Uhr, Internet und Akku, farbige App-Symbole und eine neue Startseite.
 
 • Zentral-Datenbank: Ein Rettungs-PC und seine Berichte gehören keinem Standort, bis ihn einer zuordnet.

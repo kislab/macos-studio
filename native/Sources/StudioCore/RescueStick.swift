@@ -178,7 +178,7 @@ public extension Workshop {
     }
     /// Report of one of the stick's other tools. `facts` and `results` come ready to read from the stick.
     struct Check: Decodable, Identifiable, Equatable, Sendable {
-        public enum Kind: String, Sendable, CaseIterable { case test, profile, clone, erase, virus, windows, stress, restore }
+        public enum Kind: String, Sendable, CaseIterable { case test, profile, clone, erase, virus, windows, stress, restore, intake, backup, password }
         public struct Fact: Equatable, Sendable { public var name, value: String }
         /// level: good, warning, bad or unknown
         public struct Result: Equatable, Sendable { public var name, level, detail: String }

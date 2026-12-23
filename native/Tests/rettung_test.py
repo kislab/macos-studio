@@ -301,4 +301,31 @@ try:
 finally: c.Stress._call, c.temperature, c.throttled, c.hardware_errors, c.charge, c.plugged_in = keep
 assert c.span(59) == "59 Sekunden" and c.span(3600) == "60 Minuten" and c.span(4 * 3600) == "4 Std." and c.span(7500) == "2 Std. 5 Min."
 
+# network target: name and paths, and refusing an incomplete address without touching the system
+nt = c.NetworkTarget("smb", "10.0.0.1/", "backups/", "Werkstatt", "ute", "geheim")
+assert nt.name == "10.0.0.1/backups/Werkstatt" and nt.root.endswith("/netz/Werkstatt") and nt.base.endswith("/netz")
+nt2 = c.NetworkTarget("smb", "", "", "", "", "");
+try: nt2.mount(); raise SystemExit("mount should refuse an empty address")
+except RuntimeError as e: assert "Adresse" in str(e)
+
+# self-update: newer version is offered, a wrong checksum is refused, a good one is written to the stick
+import base64 as _b64
+assert c.version_newer("1.29.0", "1.28.0") and not c.version_newer("1.28.0", "1.28.0") and c.version_newer("1.28.1", "1.28.0")
+files = {"rettung.py": _b64.b64encode(b"print(1)").decode(), "rettung_core.py": _b64.b64encode(b"x=1").decode()}
+good = {"version": "1.29.0", "files": files, "sha256": c.update_checksum(files)}
+with tempfile.TemporaryDirectory() as boot:
+    os.makedirs(os.path.join(boot, "osstudio"))
+    real = c.run; c.run = lambda *a, **k: (0, "", "")      # pretend remount succeeds; writable_stick then just writes files
+    try:
+        assert c.apply_program_update(good, boot) == "1.29.0"
+        assert open(os.path.join(boot, "osstudio", "rettung.py"), "rb").read() == b"print(1)"
+        try: c.apply_program_update(dict(good, sha256="0" * 64), boot); raise SystemExit("bad checksum should be refused")
+        except RuntimeError as e: assert "Prüfsumme" in str(e)
+        try: c.apply_program_update({"version": "1.29", "files": {"evil.sh": _b64.b64encode(b"x").decode(), "rettung.py": files["rettung.py"], "rettung_core.py": files["rettung_core.py"]}, "sha256": ""}, boot); raise SystemExit("unexpected file should be refused")
+        except RuntimeError as e: assert "unerwartete" in str(e) or "Prüfsumme" in str(e)
+    finally: c.run = real
+calls2 = []
+up = c.program_update(lambda m, p: (calls2.append(p), {"items": [good]})[1], "1.28.0"); assert up and up["version"] == "1.29.0"
+none = c.program_update(lambda m, p: {"items": [good]}, "1.29.0"); assert none is None
+
 print("Rettungsprogramm: alle Prüfungen bestanden")

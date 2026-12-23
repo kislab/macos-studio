@@ -217,6 +217,53 @@ def targets(all_disks, source):
     return usable, hints
 
 
+class NetworkTarget:
+    """A share on a NAS or server the rescued data goes to – no target disk at the broken computer. Same role as Target. The password is only held until the share is mounted, then forgotten; it never stands on a command line."""
+    def __init__(self, kind, server, share, sub, user, secret):
+        self.kind, self.server, self.share = kind, (server or "").strip().rstrip("/"), (share or "").strip().strip("/")
+        self.sub, self.user, self.secret = (sub or "").strip().strip("/"), (user or "").strip(), secret or ""
+        self.name = f"{self.server}/{self.share}" + (f"/{self.sub}" if self.sub else "")
+        self.part = None; self.base = os.path.join(TARGET_MOUNT, "netz")
+        self.root = os.path.join(self.base, self.sub) if self.sub else self.base
+    def mount(self):
+        if not self.server or not self.share: raise RuntimeError("Bitte Adresse und Freigabe des Netzlaufwerks eingeben.")
+        os.makedirs(self.base, exist_ok=True)
+        if not os.path.ismount(self.base): (self._mount_smb if self.kind == "smb" else self._mount_nfs)()
+        self.secret = ""                                        # from here on the mount holds it, the program no longer needs it
+        if self.sub:
+            try: os.makedirs(self.root, exist_ok=True)
+            except OSError as e: raise RuntimeError(f"Der Unterordner „{self.sub}“ ließ sich auf „{self.name}“ nicht anlegen. ({e.strerror})")
+        probe = os.path.join(self.root, ".osstudio-test")
+        try:
+            with open(probe, "w") as f: f.write("x")
+            os.remove(probe)
+        except OSError as e: raise RuntimeError(f"Auf „{self.name}“ lässt sich nicht schreiben. ({e.strerror})")
+    def _mount_smb(self):
+        src = f"//{self.server}/{self.share}"; creds = os.path.join("/run", f"osstudio-smb-{secrets.token_hex(4)}"); err = ""
+        try:
+            with os.fdopen(os.open(creds, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: f.write(f"username={self.user}\npassword={self.secret}\ndomain=\n")
+            for vers in ("3.1.1", "3.0", "2.1", "1.0"):
+                base = f"rw,vers={vers},iocharset=utf8,uid=0,gid=0,file_mode=0660,dir_mode=0770,nounix"
+                code, _, err = run("mount", "-t", "cifs", src, self.base, "-o", base + (f",credentials={creds}" if self.user else ",guest"), timeout=40)
+                if code == 0: return
+            raise RuntimeError(f"„{src}“ ließ sich nicht verbinden. Bitte Adresse, Freigabe, Benutzer und Passwort prüfen.\n{err.strip()[-200:]}")
+        finally:
+            try: os.remove(creds)
+            except OSError: pass
+    def _mount_nfs(self):
+        src = f"{self.server}:/{self.share}"
+        code, _, err = run("mount", "-t", "nfs", src, self.base, "-o", "rw,soft,timeo=100,retrans=2", timeout=40)
+        if code != 0: raise RuntimeError(f"„{src}“ ließ sich nicht verbinden. Bitte Adresse und Freigabe prüfen.\n{err.strip()[-200:]}")
+    @property
+    def free(self):
+        try: s = os.statvfs(self.root); return s.f_bavail * s.f_frsize
+        except OSError: return 0
+    def unmount(self):
+        run("sync", timeout=600)
+        if os.path.ismount(self.base): return run("umount", self.base, timeout=120)[0] == 0 or run("umount", "-l", self.base, timeout=30)[0] == 0
+        return True
+
+
 def write_json(path, value):
     with open(path + ".neu", "w", encoding="utf-8") as f:
         json.dump(value, f, ensure_ascii=False, indent=1); f.flush(); os.fsync(f.fileno())
@@ -1339,6 +1386,8 @@ class Reporter:
         self.records, self.queue = {}, {}
         self.lock, self.wake = threading.Lock(), threading.Event()
         self.on_sent = lambda report: None
+        self.on_update = lambda record: None                    # a newer program version is on the server
+        self.update_check = False; self.checked_update = False
 
     @staticmethod
     def load(folder):
@@ -1410,6 +1459,12 @@ class Reporter:
                     if self.queue.get(report["key"]) == report: del self.queue[report["key"]]
                 self.on_sent(report)
             self.status(True, "Verbunden mit " + ("der Zentral-Datenbank" if not self.owner else self.owner == self.location and self.access.get("location") or "dem zugeordneten Standort"))
+            if self.update_check and not self.checked_update:
+                self.checked_update = True
+                try:
+                    record = program_update(self.call)
+                    if record: self.on_update(record)
+                except Exception: pass
             return 10
         except urllib.error.HTTPError as e:
             self.token = None
@@ -1634,6 +1689,16 @@ class HardwareTest(Task):
         self.finish("done", ("1 Fehler gefunden." if bad == 1 else f"{bad} Fehler gefunden.") if bad else "Keine Fehler, aber Auffälligkeiten." if odd else "Alles in Ordnung.")
 
 
+class Intake(HardwareTest):
+    """Annahme-Check: Steckbrief, Schnelltest und der Zustand aller Festplatten in einem Bericht. Der Beweis, was bei der Annahme schon defekt war. Läuft ganz von allein, nichts wird verändert."""
+    kind, name = "intake", "Annahme-Check"
+    SECONDS = 20
+    def _work(self):
+        steps = [self._memory, self._processor, self._disks, self._battery, self._connections]
+        for i, step in enumerate(steps): self.check(); self.at((0, .4, .62, .85, .92)[i]); step()
+        self.complete()
+
+
 def temperature():
     """Hottest processor sensor in °C, 0 if there is none."""
     best = 0
@@ -1656,7 +1721,8 @@ def play_test_tone():
 class Clone(Task):
     """Old disk → new disk, sector by sector. The new one is overwritten completely."""
     kind, name = "clone", "Platte klonen"
-    def __init__(self, source, target, title, changed): super().__init__(title, changed, source); self.target = target
+    GROWABLE = {"ntfs": "NTFS", "ext2": "ext2", "ext3": "ext3", "ext4": "ext4", "btrfs": "Btrfs", "xfs": "XFS"}
+    def __init__(self, source, target, title, changed, grow=False): super().__init__(title, changed, source); self.target, self.grow = target, grow
     @staticmethod
     def problem(source, target):
         if source.path == target.path: return "Alte und neue Festplatte müssen verschieden sein."
@@ -1690,7 +1756,113 @@ class Clone(Task):
             if wrong: raise RuntimeError(f"Die Kopie stimmt an {wrong} geprüften Stellen nicht mit dem Original überein. Die neue Festplatte ist vermutlich defekt.")
         if run("blkid", "-p", "-o", "value", "-s", "PTTYPE", target.path)[1].strip() == "gpt" and target.bytes > total: run("sgdisk", "-e", target.path)
         run("partprobe", target.path); self.fact("Kopiert", size(good)); self.add("Kopie", "warning" if lost else "good", f"{size(lost)} waren nicht lesbar" if lost else "Vollständig, Stichproben stimmen überein")
-        self.finish("done", (f"Kopiert bis auf {size(lost)}, die nicht lesbar waren." if lost else "Vollständig kopiert und geprüft.") + (f" Auf der neuen Festplatte sind {size(target.bytes - total)} noch frei und lassen sich in Windows oder macOS dazunehmen." if target.bytes - total > 5e9 else ""))
+        extra = self._grow(target) if self.grow and target.bytes - total > 5e9 and not lost else (f"Auf der neuen Festplatte sind {size(target.bytes - total)} noch frei und lassen sich in Windows oder macOS dazunehmen." if target.bytes - total > 5e9 else "")
+        self.finish("done", (f"Kopiert bis auf {size(lost)}, die nicht lesbar waren." if lost else "Vollständig kopiert und geprüft.") + (" " + extra if extra else ""))
+
+    def _grow(self, target):
+        """Nutzt den freien Platz am Ende einer größeren neuen Platte: vergrößert die letzte Datenpartition auf die volle Größe. Partitionen werden nicht verschoben, es wird nichts gelöscht."""
+        self.at(.99, "Freier Platz wird genutzt"); self.changed(self)
+        try:
+            base = os.path.basename(target.path); total_sectors = target.bytes // 512; parts = []
+            for name in sorted(os.listdir(f"/sys/block/{base}")):
+                place = f"/sys/block/{base}/{name}"
+                if not name.startswith(base) or not os.path.exists(place + "/start"): continue
+                start, length, num = int(read_file(place + "/start") or 0), int(read_file(place + "/size") or 0), int(read_file(place + "/partition") or 0)
+                path = "/dev/" + name; fs = run("blkid", "-p", "-o", "value", "-s", "TYPE", path)[1].strip()
+                if num: parts.append(dict(path=path, start=start, end=start + length, fs=fs, num=num))
+            if not parts: return "Die Partitionen der neuen Festplatte waren nicht lesbar, der freie Platz wurde nicht dazugenommen."
+            data = [p for p in parts if p["fs"] in self.GROWABLE]
+            if not data: return f"Auf der neuen Festplatte sind {size(target.bytes - total)} frei. Das Dateisystem lässt sich hier nicht automatisch vergrößern; in Windows oder macOS geht es von Hand."
+            last = max(data, key=lambda p: p["end"])
+            if any(p["end"] > last["end"] for p in parts):
+                return f"Auf der neuen Festplatte sind {size(target.bytes - total)} frei. Dahinter liegt noch eine weitere Partition (z. B. eine Windows-Wiederherstellung), darum wurde der Platz nicht automatisch dazugenommen. In Windows per Datenträgerverwaltung geht es von Hand."
+            if (total_sectors - last["end"]) * 512 < 300_000_000: return "Vollständig kopiert und geprüft."
+            code, _, err = run("parted", "-s", target.path, "resizepart", str(last["num"]), "100%", timeout=120)
+            if code != 0: return f"Die Partition ließ sich nicht erweitern, der freie Platz blieb ungenutzt. ({err.strip()[-120:]})"
+            run("partprobe", target.path, timeout=120); run("udevadm", "settle", timeout=20)
+            fs, dev = last["fs"], last["path"]
+            if fs == "ntfs": ok = run("ntfsresize", "-f", "-b", dev, timeout=3600)[0] == 0
+            elif fs in ("ext2", "ext3", "ext4"): run("e2fsck", "-f", "-y", dev, timeout=3600); ok = run("resize2fs", dev, timeout=3600)[0] == 0
+            else: ok = self._grow_mounted(fs, dev)
+            run("sync", timeout=300)
+            if not ok: return f"Die Partition wurde vergrößert, aber das Dateisystem ({self.GROWABLE[fs]}) ließ sich nicht erweitern. Das lässt sich im Betriebssystem nachholen."
+            self.fact("Vergrößert", f"{self.GROWABLE[fs]} auf {size(target.bytes - last['start'] * 512)}"); self.add("Freier Platz", "good", "Der freie Platz der neuen Festplatte wurde dazugenommen")
+            return "Der freie Platz der neuen Festplatte wurde automatisch dazugenommen."
+        except (OSError, ValueError) as e:
+            return f"Auf der neuen Festplatte sind {size(target.bytes - total)} frei; sie ließen sich nicht automatisch dazunehmen ({e})."
+
+    def _grow_mounted(self, fs, dev):
+        """Btrfs und XFS lassen sich nur im eingehängten Zustand vergrößern."""
+        place = os.path.join(NEW, "wachsen"); os.makedirs(place, exist_ok=True)
+        if run("mount", "-t", fs, dev, place)[0] != 0: return False
+        try: return run(*(["btrfs", "filesystem", "resize", "max", place] if fs == "btrfs" else ["xfs_growfs", place]), timeout=3600)[0] == 0
+        finally: run("umount", place, timeout=300)
+
+
+def image_backups(all_disks):
+    """Full-disk images saved earlier (rescue mode „Ganze Festplatte“) that can be written back: [{key, title, disk, disk_bytes, started, bytes, target, part, complete}], newest first."""
+    found = []
+    def use(t):
+        rows = []
+        for folder, r in saved_reports(t.root):
+            if r.get("mode") != "image" or not os.path.exists(os.path.join(folder, IMAGE)) or not r.get("disk_bytes"): continue
+            rows.append(dict(key=r["key"], title=str(r.get("title") or ""), disk=str(r.get("disk") or ""), disk_bytes=int(r.get("disk_bytes") or 0), disk_serial=str(r.get("disk_serial") or ""),
+                             started=r.get("started") or 0, bytes=os.path.getsize(os.path.join(folder, IMAGE)), target=t.name, part=t.part, complete=not r.get("bad_bytes")))
+        return rows
+    for d in all_disks:
+        for p in d.parts:
+            if p.fstype in WRITABLE: found += _look_inside(p, use) or []
+    return sorted(found, key=lambda x: -x["started"])
+
+
+class WriteImage(Task):
+    """Writes a saved full-disk image back onto a disk, sector by sector. The disk is overwritten completely. The drive that holds the image is only read."""
+    kind, name = "backup", "Abbild zurückspielen"
+    def __init__(self, source_part, backup, disk, title, changed): super().__init__(title, changed, disk); self.source_part, self.backup = source_part, backup
+    @staticmethod
+    def problem(disk, source_part, disk_bytes):
+        if any(p.label.startswith("RESCUE") for p in disk.parts): return "Das ist der Rettungs-Stick."
+        if disk.path == source_part.disk.path: return "Auf dieser Festplatte liegt das Abbild selbst."
+        if disk.bytes < disk_bytes: return f"Zu klein für dieses Abbild: Es braucht mindestens {size(disk_bytes)}."
+    def stopped(self): return "Abgebrochen. Die Festplatte ist unvollständig beschrieben und so nicht benutzbar."
+    def _work(self):
+        self.about(self.disk); self.step = "Abbild und Festplatte werden vorbereitet"; self.changed(self)
+        src = next((p for p in same_disk(self.source_part.disk).parts if p.path == self.source_part.path), None)
+        if not src: raise RuntimeError("Die Festplatte mit dem Abbild ist nicht mehr angeschlossen.")
+        root = os.path.join(TARGET_MOUNT, os.path.basename(src.path)); own = not os.path.ismount(root)
+        if own:
+            os.makedirs(root, exist_ok=True)
+            if run("mount", "-t", src.fstype, "-o", "ro,noatime", src.path, root)[0] != 0: raise RuntimeError("Die Festplatte mit dem Abbild lässt sich nicht lesen.")
+        try:
+            folder = next((f for f, r in saved_reports(root) if r.get("key") == self.backup["key"]), None)
+            image = os.path.join(folder or "", IMAGE); total = self.backup["disk_bytes"]
+            if not folder or not os.path.exists(image): raise RuntimeError("Das Abbild ist nicht mehr da. Bitte neu auswählen.")
+            why = self.problem(same_disk(self.disk), src, total)
+            if why: raise RuntimeError(why)
+            target = writable(self.disk); self.fact("Abbild von", " · ".join(x for x in (self.backup["disk"], size(total)) if x)); self.fact("Zurückgespielt auf", " · ".join(x for x in (target.name, size(target.bytes), target.serial) if x))
+            with tempfile.TemporaryDirectory() as place:
+                mapfile = os.path.join(place, "karte"); history = []; done = [0]
+                def update():
+                    try:
+                        with open(mapfile) as f: good, _, _ = parse_map(f.read())
+                    except OSError: return
+                    done[0] = good; now = time.monotonic(); history.append((now, good)); del history[:-30]
+                    self.speed = max(0, (good - history[0][1]) / max(1, now - history[0][0])); self.left = (total - good) / self.speed if self.speed > 1 else None; self.at(.95 * min(1, good / max(1, total)))
+                self.step = "Abbild wird auf die Festplatte geschrieben"
+                code, text = self._call(["ddrescue", "--force", "--mapfile-interval=2,10", image, target.path, mapfile], update, pause=2); update(); self.check()
+                if code != 0: raise RuntimeError(text.strip()[-500:] or "Das Zurückspielen wurde abgebrochen.")
+            self.speed, self.left = 0, None; run("blockdev", "--flushbufs", target.path, timeout=300)
+            self.at(.97, "Ergebnis wird mit Stichproben geprüft")
+            try: wrong = different(image, target.path, total, self.check)
+            except OSError: wrong = -1
+            if wrong > 0: raise RuntimeError(f"Das Ergebnis stimmt an {wrong} geprüften Stellen nicht mit dem Abbild überein. Die Festplatte ist vermutlich defekt.")
+            if run("blkid", "-p", "-o", "value", "-s", "PTTYPE", target.path)[1].strip() == "gpt" and target.bytes > total: run("sgdisk", "-e", target.path)
+            run("partprobe", target.path, timeout=120)
+            self.add("Zurückspielen", "good", "Vollständig geschrieben" + ("" if wrong == 0 else ", Stichproben nicht prüfbar"))
+            if not self.backup.get("complete"): self.add("Abbild", "warning", "Das Abbild war unvollständig (einzelne Bereiche waren beim Sichern nicht lesbar). Diese Stellen fehlen auch jetzt.")
+            self.finish("done", "Das Abbild ist auf der Festplatte." + (f" Es sind noch {size(target.bytes - total)} frei, die sich in Windows oder macOS dazunehmen lassen." if target.bytes - total > 5e9 else ""))
+        finally:
+            if own: run("umount", root, timeout=600)
 
 
 BLOCK = 4 << 20
@@ -1956,6 +2128,66 @@ def asleep(path):
 
 
 def filled(path): return bool(path and os.path.isfile(path) and os.path.getsize(path) > 0)
+
+
+# ---- resetting a local Windows password
+
+WIN_SAM = "Windows/System32/config/SAM"
+
+
+def windows_ntfs(disk):
+    """(partition with the Windows accounts, None) or (None, reason). Reads only."""
+    for p in disk.parts:
+        if p.fstype != "ntfs": continue
+        root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+        if not mount_source("ntfs", p.path, root): continue
+        try: has = bool(find_path(root, WIN_SAM))
+        finally: run("umount", root, timeout=300)
+        if has: return p, None
+    if any(p.fstype == "BitLocker" for p in disk.parts): return None, "Windows ist mit BitLocker verschlüsselt. Ein Passwort lässt sich hier nicht zurücksetzen."
+    return None, "Auf dieser Festplatte wurde kein Windows gefunden."
+
+
+def windows_accounts(disk):
+    """(partition path, [{name, admin, disabled}]) of the local Windows accounts. Reads only. Microsoft- und Domänen-Konten stehen hier nicht oder lassen sich so nicht öffnen."""
+    disk = same_disk(disk); p, why = windows_ntfs(disk)
+    if why: raise RuntimeError(why)
+    root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+    if not mount_source("ntfs", p.path, root): raise RuntimeError("Das Windows-Dateisystem lässt sich nicht lesen.")
+    try:
+        out = run("chntpw", "-l", find_path(root, WIN_SAM), timeout=60)[1]; users = []
+        for line in out.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 4 and re.fullmatch(r"[0-9a-fA-F]{4}", cells[0]) and cells[1]:
+                users.append(dict(name=cells[1], admin="ADMIN" in cells[2], disabled="dis" in cells[3] or "lock" in cells[3]))
+        return p.path, users
+    finally: run("umount", root, timeout=300)
+
+
+class Password(Task):
+    """Leert das Passwort eines lokalen Windows-Kontos, damit der Kunde sich wieder anmelden kann. Nur mit seinem Einverständnis. Die Kontendatei wird vorher gesichert, der Kontoname kommt nicht in den Bericht."""
+    kind, name = "password", "Windows-Passwort"
+    def __init__(self, disk, part_path, user, title, changed): super().__init__(title, changed, disk); self.part_path, self.user = part_path, user
+    def _work(self):
+        self.about(self.disk); self.at(.1, "Windows wird vorbereitet"); disk = writable(self.disk)
+        p = next((x for x in disk.parts if x.path == self.part_path and x.fstype == "ntfs"), None)
+        if not p:
+            p, why = windows_ntfs(disk)
+            if why: raise RuntimeError(why)
+        root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+        self.at(.3, "Kontendatei wird geöffnet")
+        if run("mount", "-t", "ntfs-3g", "-o", "rw", p.path, root)[0] != 0:
+            raise RuntimeError(ASLEEP + " Oder das Dateisystem ist beschädigt – dann hilft zuerst „Windows-Hilfe“.")
+        try:
+            sam = find_path(root, WIN_SAM)
+            if not sam: raise RuntimeError("Die Kontendatei von Windows wurde nicht gefunden.")
+            shutil.copyfile(sam, sam + ".osstudio-" + time.strftime("%Y%m%d%H%M")); self.at(.6, "Passwort wird zurückgesetzt")
+            code, out = run("chntpw", "-u", self.user, sam, timeout=120, data="1\nq\ny\n"); ok = code == 0 and re.search(r"cleared|blank|written|hive", out, re.I)
+            self.fact("Einverständnis des Kunden", "Ja, lag vor"); self.fact("Konto", "Ein lokales Windows-Konto")
+            self.add("Passwort", "good" if ok else "bad", "Zurückgesetzt. Beim nächsten Start ohne Passwort anmelden und sofort ein neues vergeben." if ok else "Ließ sich nicht zurücksetzen – vermutlich ein Microsoft-Konto. Das geht nur online über account.microsoft.com.")
+            run("sync", timeout=120)
+            self.finish("done" if ok else "failed", "Erledigt. Jetzt ohne Stick neu starten und ohne Passwort anmelden." if ok else "Nicht möglich. Bei einem Microsoft-Konto hilft nur das Zurücksetzen über das Microsoft-Konto im Internet.")
+        finally: run("umount", root, timeout=300)
 
 
 # ---- long test under load
@@ -2340,6 +2572,51 @@ def writable_stick(boot=BOOT):
     try: yield stick if ok else None
     finally:
         if ok: run("sync", "-f", boot); run("mount", "-o", "remount,ro", boot)
+
+
+# ---- the stick keeps itself up to date over the internet, instead of being made anew
+
+VERSION = "1.28.0"                                              # the program version on this stick
+PROGRAM_FILES = ("rettung.py", "rettung_core.py", "start.sh", "osstudio.yaml", "logo.png", "start.png", "autorun")      # files an update may replace; nothing outside osstudio/, no system files
+
+
+def version_newer(a, b):
+    def parts(v): return [int(x) for x in re.findall(r"\d+", v or "")]
+    return parts(a) > parts(b)
+
+
+def update_checksum(files):
+    """One checksum over all files, so a half-downloaded or tampered update is refused."""
+    h = hashlib.sha256()
+    for name in sorted(files): h.update(name.encode()); h.update(b"\0"); h.update(base64.b64decode(files[name]))
+    return h.hexdigest()
+
+
+def program_update(call, version=VERSION):
+    """The newest program update on the server that is newer than this stick, or None. `call(method, path)` like the reporter's; only a logged-in stick may read it."""
+    items = call("GET", "/api/collections/rescue_update/records?" + urllib.parse.urlencode({"sort": "-created", "perPage": 1}))["items"]
+    if not items: return None
+    record = items[0]
+    return record if version_newer(record.get("version", ""), version) else None
+
+
+def apply_program_update(record, boot=BOOT):
+    """Checks the downloaded update and writes it onto the stick. The computer has to be restarted afterwards; only then is the new version used. Returns the new version or raises; on any doubt nothing is changed."""
+    files = record.get("files")
+    if not isinstance(files, dict) or not files.get("rettung.py") or not files.get("rettung_core.py"): raise RuntimeError("Das Update ist unvollständig. Es wurde nichts verändert.")
+    if update_checksum(files) != record.get("sha256"): raise RuntimeError("Das Update ist beschädigt (die Prüfsumme stimmt nicht). Es wurde nichts verändert.")
+    decoded = {}
+    for name, blob in files.items():
+        if name not in PROGRAM_FILES: raise RuntimeError(f"Das Update enthält eine unerwartete Datei ({name}). Es wurde nichts verändert.")
+        try: decoded[name] = base64.b64decode(blob, validate=True)
+        except (ValueError, TypeError): raise RuntimeError("Das Update ist beschädigt. Es wurde nichts verändert.")
+    with writable_stick(boot) as stick:
+        if not stick: raise RuntimeError("Der Stick ist schreibgeschützt, das Update lässt sich nicht speichern.")
+        for name, data in decoded.items():
+            tmp = os.path.join(stick, name + ".neu")
+            with open(tmp, "wb") as f: f.write(data); f.flush(); os.fsync(f.fileno())
+            os.replace(tmp, os.path.join(stick, name))          # each file in one step; a power cut never leaves half a file
+    return record.get("version", "")
 
 def keep_report(report, boot=BOOT):
     with writable_stick(boot) as stick:

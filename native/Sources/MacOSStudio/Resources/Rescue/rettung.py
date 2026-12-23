@@ -29,6 +29,9 @@ GLYPHS = {
     "virus": '<path d="M12 3l7.5 2.8v5.7c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V5.8zM8.8 12l2.3 2.3 4.2-4.3"/>',
     "windows": '<path d="M4 4h7v7H4zM13.5 4h7v7h-7zM4 13.5h7v7H4zM13.5 13.5h7v7h-7z" fill="#fff" stroke="none"/>',
     "profile": '<rect x="2.8" y="4.8" width="18.4" height="14.4" rx="2.6"/><circle cx="8.3" cy="10.5" r="2"/><path d="M5.5 15.8c.5-1.6 1.5-2.3 2.8-2.3s2.3.7 2.8 2.3M14 10h4M14 14h4"/>',
+    "intake": '<rect x="5" y="4.5" width="14" height="16" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.6 12l2.2 2.2 4.4-4.4"/>',
+    "backup": '<rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M12 7.5v6M9.3 10.8l2.7 2.7 2.7-2.7M16.5 16h1.5"/>',
+    "password": '<circle cx="8" cy="12" r="4.3"/><path d="M12.3 12H21M18 12v3M21 12v2.6"/><circle cx="8" cy="12" r="1.1" fill="#fff" stroke="none"/>',
     "saved": '<path d="M3 4.5h18v4H3zM4.5 8.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V8.5M10 12.5h4"/>',
     "disk": '<rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M3 13.5h18M16.5 16h1.5"/>',
     "wifi": '<path d="M2.5 9.3a14 14 0 0 1 19 0M5.7 12.7a9.4 9.4 0 0 1 12.6 0M8.9 16a4.8 4.8 0 0 1 6.2 0"/><circle cx="12" cy="19.3" r=".8" fill="#fff"/>',
@@ -39,9 +42,9 @@ GLYPHS = {
 # section: (name, colour, what it does)
 APPS = {"home": ("Übersicht", "accent", ""), "rescue": ("Festplatte retten", "accent", "Daten von kaputten Festplatten holen"), "undelete": ("Gelöschte Dateien", "accent", "Auch von Speicherkarten und USB-Sticks"),
         "clone": ("Platte klonen", "accent", "Alte Festplatte direkt auf eine neue kopieren"), "erase": ("Sicher löschen", "red", "Vor Verkauf oder Entsorgung, mit Nachweis"),
-        "restore": ("Daten zurückspielen", "accent", "Gerettete Dateien auf den neuen Rechner"), "stress": ("Belastungstest", "accent", "Über Stunden, bei seltenen Abstürzen"),
-        "test": ("Hardware-Test", "accent", "Speicher, Festplatte, Akku, Tastatur, Bild, Ton"), "virus": ("Virenscan", "accent", "Prüfen, ohne Windows zu starten"), "windows": ("Windows-Hilfe", "accent", "Startprobleme finden und beheben"),
-        "profile": ("Geräte-Steckbrief", "accent", "Modell, Seriennummer und Ausstattung"), "wifi": ("Internet", "accent", ""), "settings": ("Einstellungen", "accent", "Bildschirm, Größe, Tastatur und Aussehen"), "saved": ("Frühere Rettungen", "accent", "Ansehen, zurückspielen oder löschen"), "assistant": ("Einrichtung", "accent", "")}
+        "restore": ("Daten zurückspielen", "accent", "Gerettete Dateien auf den neuen Rechner"), "backup": ("Abbild zurückspielen", "accent", "Eine Sicherung als Ganzes auf eine Festplatte zurückspielen"), "stress": ("Belastungstest", "accent", "Über Stunden, bei seltenen Abstürzen"),
+        "test": ("Hardware-Test", "accent", "Speicher, Festplatte, Akku, Tastatur, Bild, Ton"), "virus": ("Virenscan", "accent", "Prüfen, ohne Windows zu starten"), "windows": ("Windows-Hilfe", "accent", "Startprobleme finden und beheben"), "password": ("Windows-Passwort", "accent", "Passwort eines lokalen Windows-Kontos zurücksetzen"),
+        "profile": ("Geräte-Steckbrief", "accent", "Modell, Seriennummer und Ausstattung"), "intake": ("Annahme-Check", "accent", "Steckbrief, Schnelltest und Zustand bei der Annahme"), "wifi": ("Internet", "accent", ""), "settings": ("Einstellungen", "accent", "Bildschirm, Größe, Tastatur und Aussehen"), "saved": ("Frühere Rettungen", "accent", "Ansehen, zurückspielen oder löschen"), "assistant": ("Einrichtung", "accent", "")}
 KEYS = [[(9, "esc", 2)] + [(66 + i, f"F{i}", 2) for i in range(1, 11)] + [(95, "F11", 2), (96, "F12", 2)],
         [(49, "^", 2)] + [(9 + i, str(i % 10), 2) for i in range(1, 11)] + [(20, "ß", 2), (21, "´", 2), (22, "⌫", 4)],
         [(23, "Tab", 3)] + [(24 + i, c, 2) for i, c in enumerate("QWERTZUIOPÜ+")] + [(36, "Enter", 3)],
@@ -150,7 +153,7 @@ class App(Gtk.Window):
         self.apply_look()
         access = core.Reporter.load(HERE); self.kept = core.kept_reports()
         self.reporter = core.Reporter(access, lambda ok, text: GLib.idle_add(self.show_link, ok, text)) if access else None
-        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.start(); [self.reporter.push(r) for r in self.kept]; self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job, self.crypt, self.task, self.facts), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1]), lambda on: GLib.idle_add(lambda: (self.remote_control(on), False)[1])).start()
+        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.update_check = True; self.reporter.on_update = lambda record: GLib.idle_add(lambda: (self.offer_update(record), False)[1]); self.reporter.start(); [self.reporter.push(r) for r in self.kept]; self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job, self.crypt, self.task, self.facts), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1]), lambda on: GLib.idle_add(lambda: (self.remote_control(on), False)[1])).start()
         else: self.show_link(None, "Ohne Werkstatt-Datenbank")
         self.connect("delete-event", lambda *_: True)              # nothing behind this window
         self.set_default_size(1100, 760); self.fullscreen()
@@ -334,9 +337,9 @@ class App(Gtk.Window):
         def app(key): name, color, _ = APPS[key]; item(key, name, color, lambda: self.go(key), key)
         carrier = "rescue" if not self.task or self.job and self.job.active else self.task.kind; room = self.room_size()[0]; roomy = room >= self.px(960)
         app("home"); gap()
-        for k in ("rescue", "restore", "undelete", "clone", "erase") if roomy else ("rescue",): app(k)
+        for k in ("rescue", "restore", "backup", "undelete", "clone", "erase") if roomy else ("rescue",): app(k)
         gap()
-        if roomy: [app(k) for k in ("test", "stress", "virus", "windows", "profile")]; gap()
+        if roomy: [app(k) for k in ("intake", "test", "stress", "virus", "windows", "password", "profile")]; gap()
         app("wifi"); app("settings"); item("restart", "Neu starten", "grey", lambda: self.power_off(restart=True)); item("power", "Ausschalten", "red", self.power_off)
         middle = column(self.px(8)); middle.pack_start(name, False, False, 0); middle.pack_start(line, False, False, 0); bottom = Gtk.Box(); bottom.set_center_widget(middle); bottom.set_margin_top(self.px(2)); bottom.set_margin_bottom(self.px(12))
         note = label("Licensed by kislab", "licence"); note.set_valign(Gtk.Align.END); note.set_margin_end(self.px(12)); bottom.pack_end(note, False, False, 0)
@@ -448,9 +451,12 @@ class App(Gtk.Window):
         elif section == "saved": self.saved_page()
         elif self.task and (self.task.kind == section or self.task.active and section != "rescue"): self.show_task()
         elif section == "test": self.test_page()
+        elif section == "intake": self.intake_page()
         elif section == "profile": self.profile_page()
         elif section == "stress": self.stress_page()
         elif section == "restore": self.restore_page()
+        elif section == "backup": self.backup_page()
+        elif section == "password": self.password_page()
         elif section in ("undelete", "clone", "erase", "virus", "windows"): self.tool_page(section)
         elif self.job: self.show_progress()
         elif self.disks: self.show_rescue()
@@ -488,7 +494,7 @@ class App(Gtk.Window):
             line = row(self.px(13)); text = column(self.px(2)); text.set_valign(Gtk.Align.CENTER); title, detail = label(APPS[key][0], "h2"), label(APPS[key][2], "dim")
             for w in (title, detail): w.set_ellipsize(Pango.EllipsizeMode.END); text.pack_start(w, False, False, 0)
             line.pack_start(self.tile(key, "red" if key == "erase" else "accent", 38), False, False, 0); line.pack_start(text, True, True, 0); arrow = self.icon("go-next", 13); mark(arrow, True, "chevron"); line.pack_end(arrow, False, False, 0); return self.button("", lambda: self.go(key), "card", line)
-        for name, keys in (("Daten", ("rescue", "restore", "saved", "undelete", "clone", "erase")), ("Rechner", ("test", "stress", "virus", "windows", "profile", "settings"))):
+        for name, keys in (("Daten", ("rescue", "restore", "backup", "saved", "undelete", "clone", "erase")), ("Rechner", ("intake", "test", "stress", "virus", "windows", "password", "profile", "settings"))):
             title = label(name, "section"); title.set_margin_top(self.px(4)); self.add_all(title, self.grid([action(k) for k in keys], 3 if self.columns3 else 2 if self.wide else 1))
         self.shown()
         def found(result, error):
@@ -665,7 +671,39 @@ class App(Gtk.Window):
         cards = self.keyboards(4 if self.wide else 2); self.add_all(self.card(self.titled("input-keyboard", "accent", "Tastatur"), cards, self.test_field))
     def settings_page(self):
         self.frame(); self.app_header("settings", "Werden auf dem Stick gespeichert. Die Auflösung merkt er sich für jedes Computermodell."); self.display_cards(both=True); self.keyboard_cards()
-        self.add_all(self.card(self.titled("preferences-system", "accent", "Einrichtung", "Alle Schritte noch einmal durchgehen.", self.button("Einrichtung starten", lambda: self.assistant(0))))); self.shown()
+        self.add_all(self.card(self.titled("preferences-system", "accent", "Einrichtung", "Alle Schritte noch einmal durchgehen.", self.button("Einrichtung starten", lambda: self.assistant(0)))))
+        self.add_all(self.software_card()); self.shown()
+    def software_card(self):
+        box = column(self.px(10)); box.pack_start(self.titled("system-software-update", "accent", "Software", f"OSStudio Revive {core.VERSION}", chars=60), False, False, 0)
+        if self.reporter and not self.remote:
+            status = label("", "dim", wrap=True, chars=60); btn = self.button("Nach Updates suchen", None, icon="view-refresh")
+            btn.connect("clicked", lambda *_: self.check_update(status, btn)); box.pack_start(btn, False, False, 0); box.pack_start(status, False, False, 0)
+        else: box.pack_start(label("Updates kommen über die Werkstatt-Datenbank, sobald der Rechner im Internet ist. Ohne Verbindung einen neuen Stick mit „USB erstellen“ aufspielen.", "dim", wrap=True, chars=60), False, False, 0)
+        return self.card(box)
+    def check_update(self, status, btn):
+        if not self.reporter or self.busy(): return
+        btn.set_sensitive(False); status.set_text("Es wird nach Updates gesucht …")
+        def look():
+            if not self.reporter.token: self.reporter.login()
+            return core.program_update(self.reporter.call)
+        def done(record, error):
+            btn.set_sensitive(True)
+            if error: status.set_text("Keine Verbindung zum Server. Bitte das Internet prüfen.")
+            elif record: status.set_text(""); self.offer_update(record)
+            else: status.set_text(f"OSStudio Revive {core.VERSION} ist aktuell.")
+        self.work(look, done)
+    def offer_update(self, record):
+        if getattr(self, "updating", False) or self.busy(): return
+        version = record.get("version", ""); notes = (record.get("notes") or "").strip()
+        if not self.dialog(f"Neue Version {version} verfügbar", (notes + "\n\n" if notes else "") + "Jetzt herunterladen und installieren? Danach einmal neu starten, dann ist sie aktiv.", [("Später", False, "plain"), ("Aktualisieren", True, "go")], "system-software-update", "accent"): return
+        self.updating = True; self.waiting(f"Version {version} wird installiert …", dock=False)
+        def go(): return core.apply_program_update(record)
+        def done(new, error):
+            self.updating = False
+            if error: self.go("settings"); self.message("Update nicht möglich", error); return
+            if self.dialog("Update installiert", f"Version {new} ist installiert. Beim nächsten Start ist sie aktiv. Jetzt neu starten?", [("Später", False, "plain"), ("Neu starten", True, "go")], "system-software-update", "accent", power=True): self.end(True)
+            else: self.go("settings")
+        self.work(go, done)
 
     # ---------------------------------------------------------------- internet
     def wifi_page(self):
@@ -770,7 +808,8 @@ class App(Gtk.Window):
         for name, value in lines: area.pack_start(self.fact_line(name, value, 84), False, False, 0)
     def show_rescue(self, error=None):
         self.section = "rescue"; self.frame(); d = self.source; usable, hints = core.targets(self.disks, d) if d else ([], [])
-        if self.target not in usable:
+        net = isinstance(self.target, core.NetworkTarget)
+        if not net and self.target not in usable:
             old = [t for t in usable if self.target and t.path == self.target.path]; self.target = old[0] if old else usable[0] if len(usable) == 1 else None
         files = bool(d and d.readable_parts)
         if self.mode != "image" and not files: self.mode = "image"
@@ -787,9 +826,11 @@ class App(Gtk.Window):
         # 2 – target and kind
         two = self.step_card(2, "Ziel", bool(d) and not self.target, bool(self.target)); d and self.hero(two, "hero2", "saved")
         if not d: self.empty(two, "saved", "Wähle zuerst die Festplatte, die gerettet werden soll.")
+        if net: two.pack_start(self.item(self.target.name, "Netzlaufwerk (NAS oder Server)", lambda: self.pick_target(self.target), True, icon="wifi"), False, False, 0)
         for t in usable: two.pack_start(self.item(t.label or t.disk.name, f"{t.disk.name} · {core.size(t.bytes)} · {core.WRITABLE[t.fstype]}", lambda t=t: self.pick_target(t), t is self.target, icon="saved"), False, False, 0)
-        if d and not usable: two.pack_start(label("Bitte eine Zielfestplatte im Format ExFAT anschließen, die größer ist als die kaputte, und neu suchen. Andere Formate gehen als Ziel nicht.", "warntext", wrap=True, chars=30), False, False, 0)
+        if d and not usable and not net: two.pack_start(label("Eine Zielfestplatte im Format ExFAT anschließen (größer als die kaputte) und neu suchen – oder unten ein Netzlaufwerk wählen.", "warntext", wrap=True, chars=30), False, False, 0)
         for h in hints: two.pack_start(label(h, "dim", wrap=True, chars=30), False, False, 0)
+        if d and not self.remote: two.pack_start(self.button("Netzlaufwerk (NAS oder Server) …", self.network_dialog, icon="network-server"), False, False, 0)
         if d:
             two.pack_start(label("Was soll gerettet werden?", "name"), False, False, 0)
             for mode, name, text in (("image", "Ganze Festplatte", "Empfohlen, auch bei Defekten. Das Abbild öffnest du am Mac."), ("files", "Nur Dateien", "Schneller, für lesbare Festplatten. Klappt es nicht, folgt die ganze Festplatte." if files else "Hier nicht möglich (verschlüsselt oder beschädigt)."),
@@ -798,12 +839,14 @@ class App(Gtk.Window):
                 b = self.item(name, text, lambda m=mode: self.pick_mode(m), self.mode == mode); b.set_sensitive(mode == "image" or files); two.pack_start(b, False, False, 0)
             self.unlock_row = column(self.px(8)); two.pack_start(self.unlock_row, False, False, 0)
         # 3 – name and start
-        ready = bool(d and self.target and (self.mode != "pick" or self.pick)); three = self.step_card(3, "Retten", ready); self.summary(three, ("Von", d.name if d else ""), ("Nach", self.target.label or self.target.disk.name if self.target else ""), ("Umfang", {"image": "Ganze Festplatte", "files": "Nur Dateien", "pick": "Bestimmte Ordner"}[self.mode]))
+        ready = bool(d and self.target and (self.mode != "pick" or self.pick)); three = self.step_card(3, "Retten", ready); self.summary(three, ("Von", d.name if d else ""), ("Nach", self.tname(self.target) if self.target else ""), ("Umfang", {"image": "Ganze Festplatte", "files": "Nur Dateien", "pick": "Bestimmte Ordner"}[self.mode]))
+        if net and self.mode == "image": three.pack_start(label("Übers Netzwerk ist „Nur Dateien“ meist besser – ein ganzes Abbild braucht dort sehr viel Platz und Zeit.", "dim", wrap=True, chars=40), False, False, 0)
         self.go_button = self.button("Rettung starten", self.start, "go", icon="media-playback-start"); self.go_button.set_sensitive(ready)
         self.launch(three, lambda: self.go_button.get_sensitive() and self.start(), self.go_button, "Unter diesem Namen findest du die Rettung in OS Studio. Du kannst jederzeit anhalten und später weitermachen.")
         self.fill([one, two, three])
         hint = self.icon("dialog-information", 16); box = row(self.px(12)); mark(box, True, "card"); box.pack_start(hint, False, False, 0)
-        box.pack_start(label("Danach: Zielfestplatte an den Mac anschließen und in OS Studio unter Werkstatt → Datenrettung „Daten öffnen“ wählen.", "dim", wrap=True, chars=120), True, True, 0); self.add_all(box)
+        after = "Danach: Die geretteten Daten liegen im Netzlaufwerk im Ordner „OS-Studio-Rettung“." if net else "Danach: Zielfestplatte an den Mac anschließen und in OS Studio unter Werkstatt → Datenrettung „Daten öffnen“ wählen."
+        box.pack_start(label(after, "dim", wrap=True, chars=120), True, True, 0); self.add_all(box)
         self.shown()
         if d: self.show_lock(d)
         if ready: self.entry.grab_focus(); self.entry.set_position(-1)
@@ -824,6 +867,43 @@ class App(Gtk.Window):
         if self.source is not d: self.pick = None; self.mode = "image" if self.mode == "pick" else self.mode
         self.source = d; self.target = None; self.show_rescue()
     def pick_target(self, t): self.target = t; self.show_rescue()
+    def tname(self, t): return t.name if isinstance(t, core.NetworkTarget) else (t.label or t.disk.name)
+    def network_dialog(self):
+        """Asks for a NAS or server share, mounts it and makes it the rescue target. The password is only used to connect, then dropped."""
+        if self.remote: return
+        d, box = self.pane("Netzlaufwerk"); fields = {}; kind = ["smb"]
+        box.pack_start(self.titled("network-server", "accent", label("Netzlaufwerk (NAS oder Server)", "h2"), label("Die geretteten Daten gehen direkt auf einen Server oder ein NAS im Netzwerk. Es braucht keine Zielfestplatte am Rechner.", "sub", wrap=True, chars=44), size=46), False, False, 0)
+        def kinds():
+            line = row(self.px(8))
+            for k, n in (("smb", "Windows / NAS (SMB)"), ("nfs", "NFS")):
+                b = self.button(n, lambda: None, "option"); mark(b, kind[0] == k); b.connect("clicked", lambda _w, k=k, b=b: (kind.__setitem__(0, k), [mark(x, x is b) for x in line.get_children()], user.set_sensitive(k == "smb"), secret.set_sensitive(k == "smb"))); line.pack_start(b, True, True, 0)
+            return line
+        def field(key, caption, placeholder="", hidden=False):
+            box.pack_start(label(caption, "name"), False, False, 0); e = Gtk.Entry(); e.set_width_chars(32)
+            if placeholder: e.set_placeholder_text(placeholder)
+            if hidden: e.set_visibility(False)
+            box.pack_start(e, False, False, 0); fields[key] = e; return e
+        box.pack_start(kinds(), False, False, 0)
+        field("server", "Adresse", "z. B. 192.168.178.20 oder nas.local")
+        field("share", "Freigabe", "z. B. backups")
+        field("sub", "Unterordner (freiwillig)", "z. B. Werkstatt")
+        user = field("user", "Benutzer", "bei SMB")
+        secret = field("secret", "Passwort", hidden=True)
+        eye = Gtk.CheckButton(label="Passwort anzeigen"); eye.connect("toggled", lambda c: secret.set_visibility(c.get_active())); box.pack_start(eye, False, False, 0)
+        info = label("", "warntext", wrap=True, chars=42); info.set_no_show_all(True); box.pack_start(info, False, False, 0); state = {"open": True}
+        def connect():
+            t = core.NetworkTarget(kind[0], fields["server"].get_text(), fields["share"].get_text(), fields["sub"].get_text(), user.get_text(), secret.get_text())
+            if not t.server or not t.share: info.set_text("Bitte Adresse und Freigabe eingeben."); info.show(); return
+            go.set_sensitive(False); info.set_text("Wird verbunden …"); info.show()
+            def done(_, error):
+                if not state["open"]: return
+                if error: go.set_sensitive(True); info.set_text(error)
+                else: self.target = t; d.response(1)
+            self.work(lambda: (t.mount(), t)[1], done)
+        go = self.button("Verbinden", connect, "go"); foot = row(self.px(10)); foot.set_halign(Gtk.Align.END); foot.pack_start(self.button("Abbrechen", lambda: d.response(0)), False, False, 0); foot.pack_start(go, False, False, 0)
+        secret.connect("activate", lambda *_: go.get_sensitive() and connect()); box.pack_start(foot, False, False, 0)
+        d.show_all(); fields["server"].grab_focus(); self.asking = True; self.asked = d; ok = d.run() == 1; state["open"] = False; self.asking = False; self.asked = None; d.destroy()
+        if ok: self.show_rescue()
     def pick_mode(self, mode):
         if mode == "pick": self.folders_page()
         else: self.mode = mode; self.show_rescue()
@@ -916,8 +996,8 @@ class App(Gtk.Window):
         self.begin(self.source, self.target, "files" if self.mode == "pick" else self.mode, title, again, failed, lambda: None, self.pick if self.mode == "pick" else None)
     def begin(self, d, part, mode, title, again, failed, started, pick=None, search=None):
         """Prepares the target disk and starts; the same for orders on this screen and from OS Studio."""
-        target = core.Target(part); self.preparing = True
-        self.waiting("Zielfestplatte wird vorbereitet …", dock=False)          # no way to start a second one meanwhile
+        target = part if isinstance(part, core.NetworkTarget) else core.Target(part); self.preparing = True
+        self.waiting("Netzlaufwerk wird vorbereitet …" if isinstance(part, core.NetworkTarget) else "Zielfestplatte wird vorbereitet …", dock=False)          # no way to start a second one meanwhile
         def prepare():
             self.close_folders(); target.mount()
             for _, r in core.saved_reports(target.root):         # reports from a rescue without internet
@@ -1128,6 +1208,11 @@ class App(Gtk.Window):
             for x in self.disks if d else ():
                 if x is not d: two.pack_start(disk_item(x, "target", core.Clone.problem(d, x)), False, False, 0)
             if d and len(self.disks) < 2: two.pack_start(text("Bitte die neue Festplatte anschließen und neu suchen.", "warntext"), False, False, 0)
+            if d and c.get("target") and c["target"].bytes - d.bytes > 5e9:
+                if "grow" not in c: c["grow"] = True
+                two.pack_start(label("Nach dem Klonen", "name"), False, False, 0)
+                two.pack_start(self.switch("Freien Platz der neuen Festplatte nutzen", c["grow"], lambda on: c.update(grow=on)), False, False, 0)
+                two.pack_start(text("Die große Datenpartition wird danach auf die volle Größe der neuen Festplatte vergrößert. Partitionen werden nicht verschoben."), False, False, 0)
             two.pack_end(text("Alles, was auf der neuen Festplatte ist, wird überschrieben.", "warntext"), False, False, 0); ready = bool(d and c.get("target"))
         if key == "undelete":
             usable, hints = core.targets(self.disks, d) if d else ([], []); old = [t for t in usable if c.get("target") and t.path == c["target"].path]; c["target"] = old[0] if old else usable[0] if len(usable) == 1 else None; ready = bool(c["target"])
@@ -1163,7 +1248,7 @@ class App(Gtk.Window):
         if key == "clone" and not self.confirm(c["target"], f"Alles auf dieser Festplatte wird durch die Kopie von „{d.name}“ ersetzt.", "Überschreiben"): return
         if key == "erase" and not self.confirm(d, "Alle Daten darauf werden unwiederbringlich gelöscht.", "Löschen"): return
         if key == "virus" and not core.VirusScan.ready() and not self.ask("Virenscanner laden?", "Auf diesem Stick ist er noch nicht. ClamAV und die Virenliste werden aus dem Internet geladen, etwa 150 MB. Ein neu erstellter Stick bringt beides mit.", "Laden"): return
-        self.run_task({"clone": lambda: core.Clone(d, c["target"], title, self.task_changed), "erase": lambda: core.Erase(d, c["option"], title, self.task_changed), "virus": lambda: core.VirusScan(d, c["option"], title, self.task_changed), "windows": lambda: core.Windows(d, title, self.task_changed)}[key]())
+        self.run_task({"clone": lambda: core.Clone(d, c["target"], title, self.task_changed, c.get("grow", False)), "erase": lambda: core.Erase(d, c["option"], title, self.task_changed), "virus": lambda: core.VirusScan(d, c["option"], title, self.task_changed), "windows": lambda: core.Windows(d, title, self.task_changed)}[key]())
     def confirm(self, d, text, yes):
         """For everything that destroys data: shows exactly which disk, and the word has to be typed."""
         if self.remote: return False
@@ -1240,6 +1325,19 @@ class App(Gtk.Window):
     # ---- hardware test and device profile
     def start_card(self, text, verb, begin):
         box = self.step_card(0, "Start", True); self.empty(box, self.section, APPS[self.section][2]); self.launch(box, begin, self.button(verb, begin, "go", icon="media-playback-start"), text); return box
+    def intake_page(self):
+        self.section = "intake"; self.frame(); self.app_header("intake", "Steckbrief, Schnelltest und der Zustand jeder Festplatte – in einem Bericht. Zeigt schwarz auf weiß, was bei der Annahme schon defekt war. Läuft von allein, nichts wird verändert.")
+        def begin():
+            if not self.allowed(): return
+            title = self.title_text; self.waiting("Annahme-Check wird vorbereitet …", dock=False); self.preparing = True
+            def ready(found, error):
+                self.preparing = False
+                if error: self.go("intake"); self.message("Nicht möglich", error); return
+                self.disks, self.facts = found; self.run_task(core.Intake(title, self.task_changed, self.facts, self.disks))
+            def look(): disks = core.disks(); return disks, core.profile(disks, self.health)
+            self.work(look, ready)
+        names = (("intake", "accent", "Steckbrief", "Modell, Prozessor, Speicher, Seriennummer"), ("disk", "accent", "Festplatten", "Zustand (SMART) und Lesetempo jeder Platte"), ("test", "accent", "Schnelltest", "Speicher, Prozessor, Akku und Anschlüsse"))
+        self.fill([self.card(label("Das wird geprüft", "h2"), *[self.titled(*x, chars=44) for x in names], spacing=18), self.start_card("Etwa eine Minute. Der Bericht erscheint in OS Studio und lässt sich dort als PDF sichern.", "Annahme-Check starten", begin)]); self.shown()
     def test_page(self):
         self.section = "test"; self.frame(); self.app_header("test", "Etwa zwei Minuten von allein, danach drei kurze Prüfungen von Hand.")
         def begin():
@@ -1346,6 +1444,95 @@ class App(Gtk.Window):
             if self.ask("Dateien zurückspielen?", f"Sie kommen auf „{d.name}“ zu „{c['place']['name']}“. Gibt es dort schon eine andere Datei mit gleichem Namen, bekommt die neue den Zusatz „(gerettet)“.", "Zurückspielen"): self.run_task(core.Restore(x["part"], x["key"], d, c["place"], c["wanted"], c["groups"], self.title_text, self.task_changed))
         go = self.button("Zurückspielen …", begin, "go", icon="media-playback-start"); go.set_sensitive(ready()); self.launch(three, begin, go, "Programme und deren Einstellungen kommen nicht mit. E-Mail-Daten landen in einem eigenen Ordner.")
         if not offered: self.empty(three, "restore", "Hier wählst du gleich, welche Ordner mitkommen.")
+        self.fill([one, two, three]); self.shown()
+    # ---- a whole backup image onto a disk
+    def backup_page(self, error=None):
+        self.section = "backup"; self.frame(); c = self.choice.setdefault("backup", {}); visit = self.visit
+        self.app_header("backup", "Spielt eine früher angelegte Sicherung (ganzes Abbild) wieder auf eine Festplatte. Die Festplatte wird dabei vollständig überschrieben. Eine Sicherung legst du unter „Festplatte retten“ an („Ganze Festplatte“).")
+        if error: self.add_all(self.note(error))
+        def text(words, kind="dim"): return label(words, kind, wrap=True, chars=30)
+        def choose(**new): c.update(new); self.backup_page()
+        def search(): self.choice["backup"] = {}; self.backup_page()
+        def wait(box, words): line = row(self.px(10)); spin = Gtk.Spinner(); spin.start(); line.pack_start(spin, False, False, 0); line.pack_start(text(words), True, True, 0); box.pack_start(line, False, False, 0)
+        fresh = self.button("", search, "icon", self.icon("view-refresh", 16)); fresh.set_tooltip_text("Neu suchen"); fresh.set_sensitive(not c.get("reading"))
+        if "items" not in c and not c.get("reading"):
+            c["reading"] = True
+            def done(result, error):
+                c["reading"] = False; c["items"] = (result[1] if result else []); c["disks"] = (result[0] if result else []); c["error"] = error
+                if self.section == "backup" and visit == self.visit: self.backup_page()
+            self.work(lambda: (lambda h: (h, core.image_backups(h)))(core.disks()), done)
+        items = c.get("items"); x = c.get("backup")
+        if x and items is not None: x = c["backup"] = next((i for i in items if i["key"] == x["key"]), None)
+        one = self.step_card(1, "Sicherung", not x, bool(x), fresh)
+        if items is None: wait(one, "Sicherungen werden gesucht …")
+        elif c.get("error"): one.pack_start(text(c["error"], "warntext"), False, False, 0)
+        elif not items: self.empty(one, "saved", "Keine Sicherung gefunden. Bitte die Festplatte mit dem Abbild anschließen und neu suchen.")
+        for i in items or []:
+            t = time.localtime(i["started"]); badge = None if i["complete"] else label("unvollständig", "badge", "warning")
+            one.pack_start(self.item(i["title"] or i["disk"], f"{i['disk']} · {core.size(i['disk_bytes'])} · {t.tm_mday}. {MONTHS[t.tm_mon - 1]} {t.tm_year} · auf „{i['target']}“", lambda i=i: choose(backup=i, disk=None), x is i, badge, icon="saved"), False, False, 0)
+        disks = c.get("disks") or []
+        two = self.step_card(2, "Ziel-Festplatte", bool(x) and not c.get("disk"), bool(c.get("disk")))
+        if not x: self.empty(two, "disk", "Wähle zuerst die Sicherung.")
+        for k in disks if x else ():
+            why = core.WriteImage.problem(k, x["part"], x["disk_bytes"]); detail = " · ".join(y for y in (core.size(k.bytes), "USB" if k.usb else "eingebaut", k.formats) if y)
+            b = self.item(k.name, f"{detail}\n{why}" if why else detail, lambda k=k: choose(disk=k), k is c.get("disk"), icon="disk"); b.set_sensitive(not why); two.pack_start(b, False, False, 0)
+        if x and not disks: two.pack_start(text("Keine andere Festplatte gefunden. Bitte die Ziel-Festplatte anschließen und neu suchen.", "warntext"), False, False, 0)
+        if x: two.pack_end(text("Alles, was auf der Ziel-Festplatte ist, wird überschrieben.", "warntext"), False, False, 0)
+        ready = bool(x and c.get("disk")); three = self.step_card(3, "Start", ready)
+        self.summary(three, ("Sicherung", (x["title"] or x["disk"]) if x else ""), ("Auf", c["disk"].name if c.get("disk") else ""))
+        def begin():
+            if not ready or not self.allowed(): return
+            if self.confirm(c["disk"], f"Alles auf dieser Festplatte wird durch die Sicherung „{x['title'] or x['disk']}“ ersetzt.", "Überschreiben"): self.run_task(core.WriteImage(x["part"], x, c["disk"], self.title_text, self.task_changed))
+        go = self.button("Zurückspielen …", begin, "stop", icon="media-playback-start"); go.set_sensitive(ready); self.launch(three, lambda: go.get_sensitive() and begin(), go, "Unter diesem Namen findest du den Bericht in OS Studio.")
+        self.fill([one, two, three]); self.shown()
+    # ---- resetting a local Windows password
+    def password_page(self, error=None):
+        self.section = "password"; self.frame(); c = self.choice.setdefault("password", {}); visit = self.visit
+        self.app_header("password", "Setzt das Passwort eines lokalen Windows-Kontos zurück, wenn es der Kunde vergessen hat. Nur mit seinem Einverständnis. Microsoft-Konten gehen so nicht – die lassen sich nur online zurücksetzen.")
+        if error: self.add_all(self.note(error))
+        def text(words, kind="dim"): return label(words, kind, wrap=True, chars=30)
+        def choose(**new): c.update(new); self.password_page()
+        def search(): self.choice["password"] = {}; self.password_page()
+        def wait(box, words): line = row(self.px(10)); spin = Gtk.Spinner(); spin.start(); line.pack_start(spin, False, False, 0); line.pack_start(text(words), True, True, 0); box.pack_start(line, False, False, 0)
+        fresh = self.button("", search, "icon", self.icon("view-refresh", 16)); fresh.set_tooltip_text("Neu suchen"); fresh.set_sensitive(not c.get("reading"))
+        if "disks" not in c and not c.get("reading"):
+            c["reading"] = True
+            def found(disks, error):
+                c["reading"] = False; c["disks"] = disks or []; c["error"] = error
+                if self.section == "password" and visit == self.visit: self.password_page()
+            self.work(core.disks, found)
+        disks = c.get("disks"); d = c.get("disk")
+        one = self.step_card(1, "Festplatte", not d, bool(d), fresh)
+        if disks is None: wait(one, "Festplatten werden gesucht …")
+        elif c.get("error"): one.pack_start(text(c["error"], "warntext"), False, False, 0)
+        elif not disks: self.empty(one, "disk", "Keine Festplatte gefunden. Bitte anschließen und neu suchen.")
+        for k in disks or []:
+            windowsy = k.kind == "Windows"; detail = " · ".join(y for y in (core.size(k.bytes), "USB" if k.usb else "eingebaut", k.formats) if y); why = None if windowsy else "Kein Windows auf dieser Festplatte"
+            b = self.item(k.name, f"{detail}\n{why}" if why else detail, lambda k=k: choose(disk=k, user=None, accounts=None, consent=False), k is d, icon="disk"); b.set_sensitive(windowsy); one.pack_start(b, False, False, 0)
+        if d and c.get("accounts") is None and not c.get("reading_acc"):
+            c["reading_acc"] = True
+            def got(res, error):
+                c["reading_acc"] = False; c["accounts"] = (res[1] if res else []); c["accounts_part"] = (res[0] if res else None); c["acc_error"] = error
+                if self.section == "password" and visit == self.visit: self.password_page()
+            self.work(lambda: core.windows_accounts(d), got)
+        accounts = c.get("accounts")
+        two = self.step_card(2, "Konto", bool(d) and not c.get("user"), bool(c.get("user")))
+        if not d: self.empty(two, "windows", "Wähle zuerst die Festplatte mit Windows.")
+        elif accounts is None: wait(two, "Windows-Konten werden gelesen …")
+        elif c.get("acc_error"): two.pack_start(text(c["acc_error"], "warntext"), False, False, 0)
+        elif not accounts: two.pack_start(text("Kein lokales Windows-Konto gefunden. Meldet sich der Kunde mit einem Microsoft-Konto an, geht das nur online über account.microsoft.com.", "warntext"), False, False, 0)
+        for u in accounts or []:
+            tag = " · ".join(y for y in ("Administrator" if u["admin"] else "", "deaktiviert" if u["disabled"] else "") if y) or "Benutzer"
+            two.pack_start(self.item(u["name"], tag, lambda u=u: choose(user=u["name"]), c.get("user") == u["name"], icon="profile"), False, False, 0)
+        if accounts: two.pack_end(text("Nur lokale Konten. Ein Microsoft-Konto erkennt man an der E-Mail-Adresse beim Anmelden.", "dim"), False, False, 0)
+        ready = bool(d and c.get("user") and c.get("consent")); three = self.step_card(3, "Einverständnis & Start", ready)
+        three.pack_start(self.switch("Der Kunde ist mit dem Zurücksetzen einverstanden", c.get("consent", False), lambda on: choose(consent=on)), False, False, 0)
+        three.pack_start(text("Das Einverständnis wird im Bericht vermerkt. Das alte Passwort wird dabei geleert, nicht ausgelesen."), False, False, 0)
+        self.summary(three, ("Festplatte", d.name if d else ""), ("Konto", c.get("user") or ""))
+        def begin():
+            if not ready or not self.allowed(): return
+            if self.ask("Windows-Passwort zurücksetzen?", f"Das Passwort des Kontos „{c['user']}“ auf „{d.name}“ wird geleert. Danach kann sich der Kunde ohne Passwort anmelden und sofort ein neues vergeben.", "Zurücksetzen"): self.run_task(core.Password(d, c.get("accounts_part"), c["user"], self.title_text, self.task_changed))
+        go = self.button("Passwort zurücksetzen …", begin, "stop", icon="media-playback-start"); go.set_sensitive(ready); self.launch(three, lambda: go.get_sensitive() and begin(), go, "Unter diesem Namen findest du den Bericht in OS Studio.")
         self.fill([one, two, three]); self.shown()
     def set_title(self, title): self.title_text = title; return title
     def hand_tests(self):

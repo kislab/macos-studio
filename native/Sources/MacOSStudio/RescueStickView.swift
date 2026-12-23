@@ -330,6 +330,9 @@ extension Workshop.Check.Kind {
         case .windows: String(localized: "Windows-Hilfe")
         case .stress: String(localized: "Belastungstest")
         case .restore: String(localized: "Daten zurückspielen")
+        case .intake: String(localized: "Annahme-Check")
+        case .backup: String(localized: "Abbild zurückspielen")
+        case .password: String(localized: "Windows-Passwort")
         }
     }
     var symbol: String {
@@ -342,6 +345,9 @@ extension Workshop.Check.Kind {
         case .windows: "macwindow"
         case .stress: "gauge.with.dots.needle.67percent"
         case .restore: "arrow.down.doc"
+        case .intake: "list.clipboard"
+        case .backup: "externaldrive.badge.plus"
+        case .password: "key"
         }
     }
 }
