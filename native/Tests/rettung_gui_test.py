@@ -60,10 +60,10 @@ class Css(W):
 class Pixbuf(W): new_from_file_at_scale = staticmethod(lambda *a: W())
 class Loader(W):
     def write(self, b): import xml.dom.minidom; xml.dom.minidom.parseString(b)
-Gtk = Space(Widget=W, Window=W, Label=W, Box=W, Button=W, Grid=W, FlowBox=W, Entry=W, CheckButton=W, Layout=W, Overlay=W, Popover=W, Spinner=W, ScrolledWindow=W, SizeGroup=W, Image=Image, Dialog=Dialog, CssProvider=Css, StyleContext=Style, Settings=Screen, STYLE_PROVIDER_PRIORITY_APPLICATION=1)
+Gtk = Space(Widget=W, Window=W, Label=W, Box=W, Button=W, Grid=W, FlowBox=W, Entry=W, CheckButton=W, Layout=W, ProgressBar=W, Overlay=W, Popover=W, Spinner=W, ScrolledWindow=W, SizeGroup=W, Image=Image, Dialog=Dialog, CssProvider=Css, StyleContext=Style, Settings=Screen, STYLE_PROVIDER_PRIORITY_APPLICATION=1)
 GLib = Space(idle_add=lambda f, *a: later.append(lambda: f(*a)), timeout_add=lambda ms, f: later.append(f), Error=type("Error", (Exception,), {}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *a: None; rep = types.ModuleType("gi.repository")
-for n, v in dict(Gtk=Gtk, GLib=GLib, Gdk=Space(Screen=Screen), GdkPixbuf=Space(Pixbuf=Pixbuf, PixbufLoader=Loader), Pango=Space()).items(): setattr(rep, n, v)
+for n, v in dict(Gtk=Gtk, GLib=GLib, Gdk=Space(Screen=Screen), GdkPixbuf=Space(Pixbuf=Pixbuf, PixbufLoader=Loader), Pango=Space(EllipsizeMode=E())).items(): setattr(rep, n, v)
 sys.modules.update({"gi": gi, "gi.repository": rep})
 import rettung as r, rettung_core as core
 
@@ -120,7 +120,7 @@ class Job:
 core.Target, core.Job = Target, Job; core.saved_reports = lambda root: []; core.resumable = lambda root, d: ("x", {"progress": .3}); r.time.sleep = lambda s: None
 Dialog.answers = [2]; press(a, "Rettung starten"); assert a.job.resume and "Weg 3 von 6" in texts(a) and "42 %" in texts(a) and "420 GB" in texts(a)
 Dialog.answers = [2]; skipped = []; Job.skip = lambda s: skipped.append(1); press(a, "Nächsten Weg versuchen"); assert skipped
-a.go("home"); settle(); assert "Rettung läuft · 42 %" in texts(a) and a.badge.text == "42 %"; a.go("rescue"); settle()
+a.go("home"); settle(); assert "Rettung · 42 %" in texts(a) and "Läuft" in texts(a) and a.badge.text == "42 %"; a.job.report["progress"] = .5; a.update(); assert "Rettung · 50 %" in texts(a) and a.badge.text == "50 %"; a.job.report["progress"] = .42; a.go("rescue"); settle()
 Dialog.answers = [2]; press(a, "Anhalten"); assert "Angehalten" in texts(a) and "Die Zielfestplatte kann jetzt abgezogen werden." in texts(a)
 a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festplatte"); assert a.job is None and a.source is None and a.title_text == ""
 stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
@@ -174,7 +174,7 @@ real = core.Windows; core.Erase, core.VirusScan = tool("erase"), tool("virus"); 
 a.job = a.task = None; core.Target = Target; core.Job = lambda d, t, mode, title, changed, health, resume, pick=None, search=None: (jobs.append(search), Job(d, t, mode, title, changed, health, resume, pick))[1]; jobs = []; Job.search = "photos"
 for W.width in (2560, 1280, 800):
     for page in ("home", "undelete", "clone", "erase", "virus", "windows", "test", "profile", "stress", "restore", "saved"): a.go(page); settle(); assert a.section == page, (page, a.section)
-W.width = 1280; a.go("home"); settle(); assert "Intel i5" in texts(a) and "Akku 82 %" in texts(a); a.title_text = "4711"
+W.width = 1280; a.go("home"); settle(); assert any("Intel i5" in x for x in texts(a)) and "Akku 82 %" in texts(a); a.title_text = "4711"
 a.go("erase"); settle(); assert not [w for w in tree(a) if "Endgültig löschen …" in texts(w) and w.click][0].on; press(a, "KAPUTT"); Dialog.answers = [1]; press(a, "Endgültig löschen …"); assert a.task is None, "without the word nothing starts"
 a.confirm = lambda *k: asked.append(k[0].name) or True; asked = []; press(a, "Endgültig löschen …"); assert asked == ["KAPUTT"] and a.task.active and a.busy() and a.section == "erase"
 a.go("home"); settle(); assert any("erase · 0 %" in t for t in texts(a)); a.go("clone"); settle(); assert a.section == "erase", "while it runs the running tool is shown"
