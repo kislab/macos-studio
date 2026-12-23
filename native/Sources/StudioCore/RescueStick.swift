@@ -23,6 +23,8 @@ public enum RescueStick {
     }
     /// The menu stays hidden and the first entry starts at once with OS Studio's own start animation (osstudio.img). Holding Esc or Shift shows the menu.
     public static func adaptedMenu(_ text: String) -> String {
+        // The OSStudio Revive image already carries the adapted menu; never process it twice.
+        if text.contains("menuentry 'OSStudio Revive'") { return text }
         var text = text.replacingOccurrences(of: "set timeout=30", with: "set timeout_style=hidden\n\tset timeout=1")
             .replacingOccurrences(of: "set color_normal=black/cyan", with: "set color_normal=black/black")
             .replacingOccurrences(of: "echo \"Switching to gfxterm\"", with: "insmod png\n\t\tinsmod gfxterm_background")

@@ -25,23 +25,10 @@ import SwiftUI
     }
     var canResume: Bool { file == nil && FileManager.default.fileExists(atPath: resumeFile(item).path) }
 
-    /// Newest version from the project's website; without a connection the known version stays.
+    /// The OSStudio Revive image is published with this app's GitHub release and its SHA-256 is fixed,
+    /// so nothing needs to be fetched: the compiled-in image stays.
     func load() async {
-        guard !loaded, !downloading else { return }
-        guard let html = await Self.text(SystemRescue.page), let version = SystemRescue.newestVersion(html: html) else { return }
-        let known = version == SystemRescue.fallback.version ? SystemRescue.fallback : SystemRescue(version: version, sha256: nil, bytes: nil)
-        let hash = await Self.text(known.checksumURL).flatMap { SystemRescue.checksum(text: $0, fileName: known.fileName) }
-        var request = URLRequest(url: known.url, timeoutInterval: 20); request.httpMethod = "HEAD"
-        let response = (try? await URLSession.shared.data(for: request))?.1 as? HTTPURLResponse
-        let size = response?.statusCode == 200 ? response.map(\.expectedContentLength).flatMap { $0 > 0 ? $0 : nil } : nil
-        guard !downloading else { return }
-        item = SystemRescue(version: version, sha256: hash ?? known.sha256, bytes: size ?? known.bytes)
-        loaded = hash != nil
-    }
-    private static func text(_ url: URL) async -> String? {
-        guard let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20)),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        loaded = true
     }
 
     func start() async {
@@ -69,7 +56,7 @@ import SwiftUI
             let actual = try await Task.detached(priority: .userInitiated) { try SystemRescue.sha256(of: partial) }.value
             if cancelled { throw URLError(.cancelled) }
             guard actual == expected else {
-                throw NSError(domain: "SystemRescue", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Die Prüfsumme stimmt nicht mit der Angabe von system-rescue.org überein. Die Datei wurde gelöscht; bitte erneut laden.")])
+                throw NSError(domain: "SystemRescue", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Die Prüfsumme des geladenen Images stimmt nicht. Die Datei wurde gelöscht; bitte erneut laden.")])
             }
             try? FileManager.default.removeItem(at: target)          // only an incomplete file can be here
             try FileManager.default.moveItem(at: partial, to: target)
@@ -137,7 +124,7 @@ struct RescueCard: View {
                     }
                 } else {
                     Button(store.canResume ? "Fortsetzen" : "Image laden", systemImage: store.canResume ? "arrow.clockwise" : "arrow.down") { Task { await store.start() } }
-                        .help("Lädt die ISO-Datei von system-rescue.org und prüft sie")
+                        .help("Lädt das Rettungssystem-Image und prüft die Prüfsumme")
                 }
                 if let createStick, !store.downloading {
                     Button("Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).buttonStyle(.borderedProminent).disabled(!idle || !canCreate)

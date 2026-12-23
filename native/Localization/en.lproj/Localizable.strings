@@ -1076,12 +1076,12 @@
 "Der USB-Stick ist zu klein für dieses Abbild." = "The USB stick is too small for this image.";
 "Der USB-Stick stimmt nach dem Schreiben nicht mit dem Abbild überein. Er ist vermutlich defekt – bitte einen anderen Stick verwenden." = "After writing, the USB stick does not match the image. It is probably faulty – please use another stick.";
 "Der USB-Stick wird noch von einem anderen Programm benutzt. Bitte offene Dateien schließen und erneut versuchen. Der USB-Stick wurde nicht verändert." = "The USB stick is still in use by another program. Please close open files and try again. The USB stick was not changed.";
-"Die Prüfsumme stimmt nicht mit der Angabe von system-rescue.org überein. Die Datei wurde gelöscht; bitte erneut laden." = "The checksum does not match the one from system-rescue.org. The file was deleted; please download it again.";
+"Die Prüfsumme des geladenen Images stimmt nicht. Die Datei wurde gelöscht; bitte erneut laden." = "The checksum of the downloaded image does not match. The file was deleted; please download it again.";
 "Die Prüfsumme von SystemRescue %@ ist gerade nicht abrufbar. Bitte später erneut versuchen." = "The checksum of SystemRescue %@ is not available right now. Please try again later.";
 "Geschrieben und geprüft · der USB-Stick kann abgezogen werden" = "Written and checked · you can unplug the USB stick";
 "Kein USB-Laufwerk gefunden. Stick anschließen und neu suchen." = "No USB drive found. Connect a stick and search again.";
 "Linux-Rettungssystem zum Daten sichern, Festplatten prüfen und Partitionen reparieren." = "Linux rescue system for saving data, checking drives and repairing partitions.";
-"Lädt die ISO-Datei von system-rescue.org und prüft sie" = "Downloads the ISO file from system-rescue.org and checks it";
+"Lädt das Rettungssystem-Image und prüft die Prüfsumme" = "Downloads the rescue-system image and verifies the checksum";
 "Löschen und schreiben" = "Erase and write";
 "OS Studio – %@ auf USB schreiben\nZiel: %@ (%@) – wird gelöscht" = "OS Studio – write %@ to USB\nTarget: %@ (%@) – will be erased";
 "Schreiben abgebrochen. Der USB-Stick ist unvollständig und muss neu beschrieben oder formatiert werden." = "Writing cancelled. The USB stick is incomplete and must be written again or formatted.";

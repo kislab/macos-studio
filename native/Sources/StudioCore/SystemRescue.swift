@@ -11,13 +11,17 @@ public struct SystemRescue: Equatable, Sendable {
         self.version = version; self.sha256 = sha256; self.bytes = bytes
     }
 
-    /// Used when the project's website cannot be read.
-    public static let fallback = SystemRescue(version: "13.04", sha256: "0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938", bytes: 1_451_065_344)
+    /// Version of the OSStudio Revive image, published with the matching OS Studio GitHub release.
+    public static let imageVersion = "1.28.0"
+    /// The image shipped with this app: SystemRescue 13.04 with OSStudio Revive already baked in
+    /// (rescue program, scanner and boot menu). Loaded from the OS Studio GitHub release and
+    /// verified against this fixed SHA-256 — the version string stays the SystemRescue base "13.04".
+    public static let fallback = SystemRescue(version: "13.04", sha256: "c55d90ccfbef201e049e7a5ca161ed161b57ea32f6765570f60405771e09d039", bytes: 1_598_357_504)
     public static let page = URL(string: "https://www.system-rescue.org/Download/")!
 
-    public var fileName: String { "systemrescue-\(version)-amd64.iso" }
-    public var url: URL { URL(string: "https://fastly-cdn.system-rescue.org/releases/\(version)/\(fileName)")! }
-    public var checksumURL: URL { URL(string: "https://www.system-rescue.org/releases/\(version)/\(fileName).sha256")! }
+    public var fileName: String { "osstudio-revive-\(Self.imageVersion)-amd64.iso" }
+    public var url: URL { URL(string: "https://github.com/kislab/macos-studio/releases/download/v\(Self.imageVersion)/\(fileName)")! }
+    public var checksumURL: URL { URL(string: "https://www.system-rescue.org/releases/\(version)/systemrescue-\(version)-amd64.iso.sha256")! }
 
     /// Newest version linked on the download page.
     public static func newestVersion(html: String) -> String? {
