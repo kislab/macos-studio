@@ -1491,7 +1491,7 @@ class Task:
         self.report.update(state=state, message=message[:1000], progress=1 if state == "done" else self.report["progress"]); self.changed(self)
     def stop(self):
         self.stopping = True; p = self.process
-        if p and p.poll() is None: p.send_signal(signal.SIGINT)
+        if p and p.poll() is None: p.send_signal(signal.SIGINT); threading.Timer(4, lambda: p.poll() is None and p.terminate()).start()      # for programs that do not listen
     def check(self):
         if self.stopping: raise Stopped()
     def _run(self):
@@ -1798,8 +1798,20 @@ class VirusScan(Task):
     kind, name = "virus", "Virenscan"
     PLACES = ["Users/*/Downloads", "Users/*/Desktop", "Users/*/Documents", "Users/*/AppData", "Users/*/Library/LaunchAgents", "ProgramData", "Windows/Temp", "Windows/System32/Tasks", "Library/LaunchAgents", "Library/LaunchDaemons", "Applications", "home/*"]
     def __init__(self, disk, everything, title, changed): super().__init__(title, changed, disk); self.everything, self.found = everything, []
+    SUPPLY, LISTS = os.path.join(BOOT, "osstudio", "scanner"), "/var/lib/clamav"      # on the stick, put there by OS Studio
     @staticmethod
-    def ready(): return shutil.which("clamscan") is not None
+    def installed(): return shutil.which("clamscan") is not None
+    @classmethod
+    def ready(cls): return cls.installed() or bool(glob.glob(f"{cls.SUPPLY}/pakete/clamav*.zst"))
+    @classmethod
+    def list_date(cls):
+        """Day the virus list was made, from its own header ("ClamAV-VDB:23 Dec 2026 06-28 +0000:..."), as time.struct_time or None."""
+        found = []
+        for path in glob.glob(f"{cls.LISTS}/daily.c*d"):
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                with open(path, "rb") as f: day, month, year = f.read(64).decode("ascii", "replace").split(":")[1].split()[:3]
+                found.append(time.struct_time((int(year), ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].index(month) + 1, int(day), 0, 0, 0, 0, 1, 0)))
+        return max(found) if found else None
     def _work(self):
         self.about(self.disk); self._scanner(); disk = same_disk(self.disk); protect(disk); mounted, count, places = [], 0, []
         parts = [p for p in disk.readable_parts if p.fstype != "apfs"]
@@ -1828,16 +1840,23 @@ class VirusScan(Task):
         self.add("Viren", "bad" if self.found else "good", (f"{len(self.found)} Funde: " + ", ".join(names))[:300] if self.found else "Nichts gefunden")
         self.finish("done", ("1 verdächtige Datei gefunden." if len(self.found) == 1 else f"{len(self.found)} verdächtige Dateien gefunden.") if self.found else "Keine Viren gefunden.")
     def _scanner(self):
-        """The scanner and its virus list come fresh from the internet and live in memory only."""
+        """The scanner and its virus list are on the stick and get installed into memory. With internet the list is brought up to date."""
         m = re.search(r"MemTotal:\s+(\d+)", read_file("/proc/meminfo"))
-        if m and int(m[1]) < 3_500_000: raise RuntimeError("Der Virenscanner braucht mindestens 4 GB Arbeitsspeicher.")
-        if not self.ready():
+        if m and int(m[1]) < 2_800_000: raise RuntimeError("Der Virenscanner braucht mindestens 3 GB Arbeitsspeicher.")
+        packages = sorted(glob.glob(f"{self.SUPPLY}/pakete/*.zst")); lists = glob.glob(f"{self.SUPPLY}/liste/*"); connected = bool(online())
+        if not self.installed() and packages: self.at(0, "Virenscanner wird vorbereitet"); self._call(["pacman", "-U", "--noconfirm", "--needed", *packages])
+        if not self.installed():      # a stick from before, or the stick is no longer plugged in
             self.at(0, "Virenscanner wird geladen"); code, text = self._call(["pacman", "-Sy", "--noconfirm", "--needed", "clamav"])
-            if code != 0 or not self.ready(): raise RuntimeError("Der Virenscanner ließ sich nicht laden. Bitte die Internetverbindung prüfen. " + text.strip()[-200:])
-        if not glob.glob("/var/lib/clamav/daily.c*d"):
-            self.at(0, "Aktuelle Virenliste wird geladen"); os.makedirs("/var/lib/clamav", exist_ok=True); run("chown", "clamav:clamav", "/var/lib/clamav"); code, text = self._call(["freshclam", "--stdout"])
-            if not glob.glob("/var/lib/clamav/daily.c*d"): raise RuntimeError("Die Virenliste ließ sich nicht laden. " + text.strip()[-200:])
-        self.fact("Virenliste vom", time.strftime("%d.%m.%Y"))
+            if code != 0 or not self.installed(): raise RuntimeError("Der Virenscanner ließ sich nicht laden. Bitte die Internetverbindung prüfen. " + text.strip()[-200:])
+        os.makedirs(self.LISTS, exist_ok=True); run("chown", "clamav:clamav", self.LISTS)
+        if not self.list_date():      # links save memory; an update replaces them by its own files
+            for path in lists: link = os.path.join(self.LISTS, os.path.basename(path)); os.path.lexists(link) or os.symlink(path, link)
+        text = ""
+        if connected or not self.list_date():
+            self.at(0, "Virenliste wird aktualisiert"); _, text = self._call(["timeout", "600", "freshclam", "--stdout"])
+            if not self.list_date(): raise RuntimeError("Die Virenliste ließ sich nicht laden. " + text.strip()[-200:])
+        made = self.list_date(); self.fact("Virenliste vom", time.strftime("%d.%m.%Y", made)); days = int((time.time() - time.mktime(made)) / 86400)
+        if days > 30: self.add("Virenliste", "warning", f"{days} Tage alt, neuere Viren fehlen darin. Mit Internet wird sie aktuell.")
 
 
 # ---- helping Windows to start

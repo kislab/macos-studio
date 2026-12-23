@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+bash fetch-scanner.sh
 swift build -c release --arch arm64 --arch x86_64 --product MacOSStudio
 BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 mkdir -p ../dist
@@ -15,6 +16,7 @@ ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/MacOSStudio"
 cp ../docs/licenses/AppleDB.txt "$APP/Contents/Resources/AppleDB-LICENSE.txt"
 cp ../docs/licenses/Sparkle.txt "$APP/Contents/Resources/Sparkle-LICENSE.txt"
+cp ../docs/licenses/ClamAV.txt "$APP/Contents/Resources/ClamAV-LICENSE.txt"
 cp ../assets/icons/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # German is the source language (texts are their own keys); English comes from Localization/en.lproj.
 for lproj in Localization/*.lproj; do

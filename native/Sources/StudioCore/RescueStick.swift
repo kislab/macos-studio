@@ -9,6 +9,8 @@ public enum RescueStick {
     public static let folder = "osstudio"
     public static let programFiles = ["rettung.py", "rettung_core.py", "start.sh", "logo.png", "start.png", "osstudio.img"]
     public static let autorun = "autorun"
+    /// Virus scanner and virus list, loaded by native/fetch-scanner.sh when OS Studio is built.
+    public static let scanner = "scanner"
     public static let configFile = "osstudio.yaml"
     public static let bootMenu = "boot/grub/grubsrcd.cfg"
     public static let system = "sysresccd/x86_64/airootfs.sfs"
@@ -86,6 +88,13 @@ public enum RescueStick {
         let own = volume.appendingPathComponent(folder)
         try fm.createDirectory(at: own, withIntermediateDirectories: true)
         for name in programFiles { try Data(contentsOf: resources.appendingPathComponent(name)).write(to: own.appendingPathComponent(name)) }
+        let supply = resources.appendingPathComponent(scanner)
+        for part in ["pakete", "liste"] {
+            let from = supply.appendingPathComponent(part), to = own.appendingPathComponent(scanner).appendingPathComponent(part)
+            guard let names = try? fm.contentsOfDirectory(atPath: from.path).filter({ !$0.hasPrefix(".") }) else { continue }
+            try fm.createDirectory(at: to, withIntermediateDirectories: true)
+            for name in names { try autoreleasepool { try Data(contentsOf: from.appendingPathComponent(name), options: .mappedIfSafe).write(to: to.appendingPathComponent(name)) } }
+        }
         try access.write(to: own.appendingPathComponent("zugang.json"))
         if let wifi { try JSONSerialization.data(withJSONObject: ["name": wifi.name, "password": wifi.password], options: [.sortedKeys]).write(to: own.appendingPathComponent("wlan.json")) }
         try Data(contentsOf: resources.appendingPathComponent(configFile)).write(to: volume.appendingPathComponent("sysrescue.d/500-osstudio.yaml"))

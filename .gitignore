@@ -15,3 +15,6 @@ dist/
 *.zip
 *.zip.sha256
 *.signature
+
+# Virus scanner, loaded by native/fetch-scanner.sh
+native/Sources/MacOSStudio/Resources/Rescue/scanner/

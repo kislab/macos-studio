@@ -221,4 +221,22 @@ with tempfile.TemporaryDirectory() as root:
     mounts.clear(); assert c.delete_earlier(drives, "Sicherung", ["fehlt"]) == set() and mounts == [("/dev/sdb1", "ro")]
     c.run, os.path.ismount = real_run, real_ismount
 
+# Virus scanner: comes from the stick, works without internet, and says honestly how old its list is
+with tempfile.TemporaryDirectory() as root:
+    V = c.VirusScan; keep = V.SUPPLY, V.LISTS, V.installed, V._call, c.online, c.run, c.read_file; calls, here = [], [False]; V.SUPPLY, V.LISTS = root + "/s", root + "/l"
+    try:
+        V.installed = staticmethod(lambda: here[0]); assert not V.ready() and V.list_date() is None
+        os.makedirs(root + "/s/pakete"); os.makedirs(root + "/s/liste"); open(root + "/s/pakete/clamav.pkg.tar.zst", "w").close(); assert V.ready()
+        def made(days): open(root + "/s/liste/daily.cvd", "w").write(time.strftime("ClamAV-VDB:%d ", time.localtime(time.time() - days * 86400)) + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][time.localtime(time.time() - days * 86400).tm_mon - 1] + time.strftime(" %Y 06-28 +0000:28220:1", time.localtime(time.time() - days * 86400)))
+        def call(self, cmd, **k): calls.append(cmd); here[0] = here[0] or cmd[0] == "pacman"; return 0, ""
+        V._call, c.run, c.read_file = call, lambda *a, **k: (0, "", ""), lambda *a: "MemTotal: 2963000 kB"
+        def scan(internet): calls.clear(); c.online = lambda: internet; t = V(None, False, "t", lambda t: None); t._scanner(); return t.report["data"]
+        made(2); d = scan(None); assert [x[:2] for x in calls] == [["pacman", "-U"]] and not d["results"] and d["facts"] == [["Virenliste vom", time.strftime("%d.%m.%Y", time.localtime(time.time() - 2 * 86400))]], (calls, d)
+        assert os.path.islink(root + "/l/daily.cvd"); made(45); d = scan(None); assert not calls and d["results"][0][1] == "warning"
+        scan("WLAN"); assert calls == [["timeout", "600", "freshclam", "--stdout"]]
+    finally: V.SUPPLY, V.LISTS, V.installed, V._call, c.online, c.run, c.read_file = keep[0], keep[1], staticmethod(keep[2]), keep[3], keep[4], keep[5], keep[6]
+# A program that ignores the polite stop still ends
+t = c.Task("t", lambda t: None); t._work = lambda: t._call([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('da', flush=True); time.sleep(60)"], line=lambda x: t.stop()); a = time.time(); t._run()
+assert t.report["state"] == "stopped" and time.time() - a < 15
+
 print("Rettungsprogramm: alle Prüfungen bestanden")

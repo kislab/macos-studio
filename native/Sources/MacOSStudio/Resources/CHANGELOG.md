@@ -28,6 +28,8 @@ Version 1.28.0
 
 • Mehr Werkzeuge auf dem Stick: Hardware-Test (Speicher, Prozessor, Festplatten, Akku, Tastatur, Bildschirm, Ton), Platte klonen, sicher löschen, gelöschte Dateien suchen, Virenscan, Windows-Startprobleme beheben und Geräte-Steckbrief. Klonen und Löschen überschreiben eine Festplatte und starten erst, wenn du es am Rettungs-PC ausdrücklich bestätigst. Aus der Ferne geht beides nicht.
 
+• Virenscanner schon dabei: ClamAV und die Virenliste liegen mit auf dem Stick, der Scan geht also auch ohne Internet. Mit Internet wird die Liste vorher aktualisiert. Sticks von früher laden beides wie bisher nach.
+
 • Prüfungen: Unter „Werkstatt“ → „Datenrettung“ → „Prüfungen“ stehen die Berichte dieser Werkzeuge. Jeder lässt sich als PDF sichern, beim sicheren Löschen als Löschnachweis.
 
 • Neues Aussehen: OSStudio Revive hat einen neuen Hintergrund, eine Menüleiste mit Uhr, Internet und Akku, farbige App-Symbole und eine neue Startseite.

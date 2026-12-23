@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs once while the system starts, before the graphics. Replaces the desktop by the rescue program.
-mkdir -p /root/osstudio && cp -r /run/archiso/bootmnt/osstudio/. /root/osstudio/ && chmod 700 /root/osstudio && rm -f /root/osstudio/osstudio.img
+# Everything but the start picture and the virus scanner, which would only fill the memory.
+mkdir -p /root/osstudio && chmod 700 /root/osstudio
+for f in /run/archiso/bootmnt/osstudio/*; do case "${f##*/}" in scanner|osstudio.img) ;; *) cp -r "$f" /root/osstudio/ ;; esac; done
 echo 'exec bash /root/osstudio/start.sh' > /root/.xprofile
 touch /dev/osstudio-geraete                                  # second step of the loading screen
 # The loading screen goes on inside the graphics until the program has drawn its first page (only local connections).

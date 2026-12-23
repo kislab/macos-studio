@@ -1,0 +1,12 @@
+OSStudio Revive (the rescue stick made by OS Studio) carries unmodified copies of these programs. They run on their
+own on the stick and are not linked into OS Studio.
+
+ClamAV 1.5.5 and its virus lists - Copyright (C) Cisco Systems, Inc. and/or its affiliates - GNU GPL, version 2
+  Source: https://www.clamav.net/downloads and https://github.com/Cisco-Talos/clamav
+libmspack 1.12 - Copyright (C) Stuart Caie - GNU LGPL, version 2.1
+  Source: https://www.cabextract.org.uk/libmspack/
+libmilter 8.18.2 - Copyright (C) Proofpoint, Inc. - Sendmail License
+  Source: https://www.proofpoint.com/us/products/email-protection/open-source-email-solution
+
+Built by Arch Linux (https://archive.archlinux.org/repos/2026/12/18/, build files: https://gitlab.archlinux.org/archlinux/packaging).
+The full license texts are inside the packages and at https://www.gnu.org/licenses/. ABSOLUTELY NO WARRANTY.

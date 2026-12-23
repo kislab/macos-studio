@@ -1114,7 +1114,7 @@ class App(Gtk.Window):
             two.pack_start(label(name, "name"), False, False, 0)
         for value, title, detail in options: two.pack_start(self.item(title, detail, lambda v=value: choose(option=v), c["option"] == value), False, False, 0)
         if key == "windows": two.pack_start(text("Geprüft werden Festplatte, Dateisystem, Windows-Dateien, Startbereich und der Eintrag im Rechner. Danach siehst du, was sich reparieren lässt."), False, False, 0)
-        if key == "virus": two.pack_start(text("Beim ersten Mal werden Scanner und aktuelle Virenliste aus dem Internet geladen, zusammen etwa 400 MB. APFS vom Mac geht nicht."), False, False, 0)
+        if key == "virus": two.pack_start(text("Geht auch ohne Internet. Mit Internet wird die Virenliste vorher aktualisiert. APFS vom Mac geht nicht."), False, False, 0)
         verb, icon, style = {"clone": ("Klonen starten …", "media-playback-start", "go"), "erase": ("Endgültig löschen …", "user-trash", "stop"), "undelete": ("Suche starten", "system-search", "go"), "virus": ("Scan starten", "media-playback-start", "go"), "windows": ("Untersuchen", "system-search", "go")}[key]
         three = self.step_card(3, "Start", ready); self.title_field(three, lambda: go.get_sensitive() and begin()); begin = lambda: self.begin_tool(key); go = self.button(verb, begin, style, icon=icon); go.set_sensitive(ready); three.pack_start(go, False, False, 0)
         three.pack_start(text("Unter diesem Namen findest du den Bericht in OS Studio."), False, False, 0)
@@ -1139,7 +1139,7 @@ class App(Gtk.Window):
             return self.begin(d, c["target"], "files", title, lambda _: False, lambda text: self.tool_page(key, text), lambda: None, None, c["option"])
         if key == "clone" and not self.confirm(c["target"], f"Alles auf dieser Festplatte wird durch die Kopie von „{d.name}“ ersetzt.", "Überschreiben"): return
         if key == "erase" and not self.confirm(d, "Alle Daten darauf werden unwiederbringlich gelöscht.", "Löschen"): return
-        if key == "virus" and not core.VirusScan.ready() and not self.ask("Virenscanner laden?", "ClamAV und die aktuelle Virenliste werden aus dem Internet geladen, etwa 400 MB. Nach dem Ausschalten sind sie wieder weg.", "Laden"): return
+        if key == "virus" and not core.VirusScan.ready() and not self.ask("Virenscanner laden?", "Auf diesem Stick ist er noch nicht. ClamAV und die Virenliste werden aus dem Internet geladen, etwa 150 MB. Ein neu erstellter Stick bringt beides mit.", "Laden"): return
         self.run_task({"clone": lambda: core.Clone(d, c["target"], title, self.task_changed), "erase": lambda: core.Erase(d, c["option"], title, self.task_changed), "virus": lambda: core.VirusScan(d, c["option"], title, self.task_changed), "windows": lambda: core.Windows(d, title, self.task_changed)}[key]())
     def confirm(self, d, text, yes):
         """For everything that destroys data: shows exactly which disk, and the word has to be typed."""
