@@ -141,9 +141,33 @@ enum WorkshopKeychain {
             async let s: [Workshop.StickAccess] = client.list(.rescueSticks, sort: "-created")
             (rescues, sticks) = try await (r, s)
             rescueMissing = false
+            remindOfOldRescues()
             await loadMachines()
         } catch Workshop.Failure.http(404, _) { rescueMissing = true } catch {}
     }
+    // MARK: Old customer data
+    @Published private var keepUntil = UserDefaults.standard.dictionary(forKey: "rescueKeepUntil") as? [String: Double] ?? [:]
+    @Published var reminderDays = UserDefaults.standard.object(forKey: AppSettings.rescueReminderKey) as? Int ?? 30 {
+        didSet { UserDefaults.standard.set(reminderDays, forKey: AppSettings.rescueReminderKey) }
+    }
+    /// Rescued data that is older than the chosen number of days. Nothing is ever deleted without a click.
+    var outdatedRescues: [Workshop.Rescue] {
+        let now = Date()
+        return rescues.filter { $0.isOutdated(days: reminderDays, now: now) && (keepUntil[$0.id] ?? 0) < now.timeIntervalSince1970 }
+    }
+    func keep(_ list: [Workshop.Rescue], days: Int) {
+        let known = Set(rescues.map(\.id)), end = Date().addingTimeInterval(Double(days) * 86_400).timeIntervalSince1970
+        keepUntil = keepUntil.filter { known.contains($0.key) }.merging(list.map { ($0.id, end) }) { $1 }
+        UserDefaults.standard.set(keepUntil, forKey: "rescueKeepUntil")
+    }
+    /// At most once a day, and only while OS Studio is not in front.
+    private func remindOfOldRescues() {
+        let count = outdatedRescues.count, today = Date().formatted(.iso8601.year().month().day()), key = "rescueReminderShown"
+        guard count > 0, UserDefaults.standard.string(forKey: key) != today else { return }
+        UserDefaults.standard.set(today, forKey: key)
+        Notifier.shared.remind(String(localized: "Alte Kundendaten löschen?"), String(localized: "\(count) Rettungen sind älter als \(reminderDays) Tage."), id: "rescues")
+    }
+
     /// Also while the tab is open, every few seconds. Without the server update there is simply no remote rescue.
     func loadMachines() async {
         guard let client, let found: [Workshop.RescueMachine] = try? await client.list(.rescueMachines, sort: "-updated") else { return }
@@ -193,7 +217,15 @@ enum WorkshopKeychain {
             return command.state == "done" ? (nil, command.answer) : (command.answer, "")
         } catch { return (Self.describe(error), "") }
     }
+    /// Takes a report nobody has claimed for the signed-in location. The server allows nothing else.
+    func assign(_ rescue: Workshop.Rescue) async {
+        await change { client in
+            let saved: Workshop.Rescue = try await client.save(.rescues, id: rescue.id, fields: ["location": locationId])
+            if let i = rescues.firstIndex(where: { $0.id == saved.id }) { rescues[i] = saved }
+        }
+    }
     func delete(_ rescue: Workshop.Rescue) async {
+        if rescue.isFree { await assign(rescue) }                // only an own report can be deleted
         await change { client in try await client.delete(.rescues, id: rescue.id); rescues.removeAll { $0.id == rescue.id } }
     }
     /// Where the rescued data of a report can be reached right now.
@@ -255,6 +287,12 @@ enum WorkshopKeychain {
         return (saved.id, try access.file(server: client.server, location: userName))
     }
     func discardStickAccess(_ id: String) async { try? await client?.delete(.rescueSticks, id: id) }
+
+    /// Opens an encrypted disk on a rescue computer. The password leaves this Mac only encrypted.
+    func unlock(_ disk: Workshop.RescueMachine.Disk, password: String, on machine: Workshop.RescueMachine) async -> String? {
+        guard let data = try? machine.unlockOrder(disk, password: password) else { return String(localized: "Diese Version des Sticks kann keine Festplatten entsperren. Bitte den Stick neu erstellen.") }
+        return await ask("unlock", data, of: machine, wait: 90).problem
+    }
 
     /// Runs one change, then shows the server's answer; a rejected token signs out.
     private func change(_ work: (Workshop.Client) async throws -> Void) async {
@@ -386,7 +424,12 @@ struct WorkshopView: View {
                 Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading).card(radius: 10, tint: .orange)
             }
-            if store.connected { content } else { connectCard; Spacer() }
+            if store.connected { content } else {
+                connectCard
+                Text("Ohne Anmeldung").font(.headline).padding(.top, 6)
+                RescueCard(studio: studio)
+                Spacer()
+            }
         }
         .task(id: store.connected) {
             // Fresh numbers while the page is open (other Macs change them too).
@@ -464,16 +507,18 @@ struct WorkshopView: View {
             HStack {
                 FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen"), String(localized: "Datenrettung")], selection: $tab)
                 Spacer()
-                Button {
-                    if tab == 0 { editLoaner = Workshop.Loaner() } else if tab == 2 { creatingStick = true } else { editNote = Workshop.Note(model: currentModel ?? "") }
-                } label: { Label(tab == 0 ? "Leihgerät verleihen" : tab == 2 ? "Rettungs-Stick erstellen …" : "Notiz schreiben", systemImage: tab == 2 ? "externaldrive.badge.plus" : "plus") }
-                    .buttonStyle(.borderedProminent).disabled(tab == 2 && (store.rescueMissing || studio.busy || studio.loading || studio.scanning))
+                // "Datenrettung" has its own actions; the stick is created under "Stick und Image".
+                if tab != 2 {
+                    Button {
+                        if tab == 0 { editLoaner = Workshop.Loaner() } else { editNote = Workshop.Note(model: currentModel ?? "") }
+                    } label: { Label(tab == 0 ? "Leihgerät verleihen" : "Notiz schreiben", systemImage: "plus") }.buttonStyle(.borderedProminent)
+                }
             }
-            SearchField(prompt: String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
+            SearchField(prompt: tab == 2 ? String(localized: "Auftrag, Festplatte oder Rechner suchen") : String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
-                    if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, query: query) { creatingStick = true } } else { notesList }
-                    RemoteStatusCard().padding(.top, 6)
+                    if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, studio: studio, query: query) { creatingStick = true } } else { notesList }
+                    if tab != 2 { RemoteStatusCard().padding(.top, 6) }
                 }
                 .padding(.bottom, 12)
             }

@@ -99,6 +99,18 @@ import UserNotifications
         }
     }
 
+    /// Hint about something in the workshop; clicking it opens that page.
+    func remind(_ title: String, _ body: String, id: String) {
+        guard enabled, !windowInFront, let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title; content.body = body; content.sound = .default
+        let request = UNNotificationRequest(identifier: "workshop-" + id, content: content, trigger: nil)
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            try? await center.add(request)
+        }
+    }
+
     /// For the settings page: nil = not asked yet or unavailable.
     func authorization() async -> UNAuthorizationStatus? {
         guard let center else { return nil }

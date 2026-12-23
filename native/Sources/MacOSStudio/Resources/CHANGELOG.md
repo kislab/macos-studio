@@ -14,6 +14,20 @@ Version 1.28.0
 
 • Frühere Rettungen löschen: Unter „Datenrettung“ löschst du alte Rettungen einzeln oder zusammen, auf Wunsch samt den geretteten Daten. Das geht mit der Festplatte an deinem Mac, aus der Ferne am Rettungs-PC und direkt am Rettungs-PC in der Übersicht.
 
+• Verschlüsselte Festplatten: Mit dem Passwort oder Wiederherstellungsschlüssel des Kunden rettest du auch Dateien von Festplatten mit BitLocker, FileVault oder LUKS, am Rettungs-PC oder aus der Ferne. Das Passwort wird nicht gespeichert.
+
+• Nur bestimmte Ordner: Wähle zum Beispiel nur Bilder und Dokumente aus. Das geht schneller und schont eine sterbende Festplatte.
+
+• Kundenbericht: Zu jeder Rettung gibt es ein PDF mit Zustand der Festplatte, geretteter Menge, Lücken und Empfehlung.
+
+• Alte Kundendaten: OS Studio erinnert dich nach 30 Tagen (einstellbar) an gerettete Daten, die noch da sind. Gelöscht wird nur, was du bestätigst.
+
+• Übersichtlicher: Rettungen sind nach „Noch offen“, „Fertig“ und „Daten schon gelöscht“ sortiert, Einzelheiten klappst du bei Bedarf auf.
+
+• Stick und Image: Rettungs-Stick und SystemRescue-Image liegen jetzt zusammen unter „Werkstatt“ → „Datenrettung“ in einem eigenen Tab.
+
+• Zentral-Datenbank: Ein Rettungs-PC und seine Berichte gehören keinem Standort, bis ihn einer zuordnet.
+
 • Berichte kommen von selbst: Der Stick meldet sich mit einem eigenen Zugang bei der Werkstatt. Verlorene Sticks kannst du sperren. Der Werkstatt-Server braucht dafür und für das Fernretten je einmal ein Update.
 
 Version 1.27.0

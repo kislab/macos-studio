@@ -57,7 +57,7 @@ server = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=se
 states = []
 r = c.Reporter({"server": "http://127.0.0.1:%d" % server.server_port, "username": "u", "password": "p", "location": "Erlangen"}, lambda ok, text: states.append((ok, text)))
 job = dict(key="k" * 16, state="running", progress=.1, synced=False, started=1)
-r.push(job); r.step(); assert not r.pending and calls[-1][0] == "POST" and calls[-1][2]["location"] == "l" and "synced" not in calls[-1][2]
+r.push(job); r.step(); assert not r.pending and calls[-1][0] == "POST" and calls[-1][2]["location"] == "" and "synced" not in calls[-1][2]
 r.push(dict(job, progress=.2)); r.step(); assert calls[-1][0] == "PATCH" and "key" not in calls[-1][2]
 r.owner = "n"; r.push(dict(job, progress=.25)); r.step(); assert calls[-1][0] == "PATCH" and calls[-1][2]["location"] == "n", "the report moves to the location that took the computer"
 mode["gone"] = True; r.push(dict(job, progress=.3)); r.step(); r.step(); assert not r.pending and calls[-1][0] == "POST", "a deleted report is created again"
@@ -162,6 +162,7 @@ for wrong in (dict(want, source=dict(view["disks"][0], serial="X")), dict(want, 
     try: c.chosen(wrong, two); assert False, "wrong disk accepted"
     except RuntimeError: pass
 class Link:
+    central = {}
     token, stick, location, owner, label = "t", "s", "l", "", "Theke"; access = {"location": "Erlangen"}; wake = threading.Event(); log = []; orders = []
     def call(s, method, path, body=None):
         s.log.append((method, path.split("?")[0].split("/api/collections/")[1], body))
@@ -173,6 +174,31 @@ assert {x[2]["state"] for x in link.log if x[0] == "PATCH" and "commands" in x[1
 assert next(x[2] for x in link.log if x[0] == "PATCH" and "machines" in x[1])["location"] == "", "every start begins without a location"
 link.owner, view = "", dict(view, job=dict(key="k", title="Kunde", state="running")); link.log.clear(); far.show(); shown = link.log[-1][2]; assert shown["data"]["job"]["title"] == "" and "location" not in shown and shown["data"]["stick"] == "Theke"
 link.owner = "n"; far.sent = None; far.show(); assert link.log[-1][2]["data"]["job"]["title"] == "Kunde"
+
+# Encrypted disks: what a password opened is nested in lsblk; the outer area stays known and protected
+nested = {"blockdevices": [{"path": "/dev/sda", "type": "disk", "size": 10**12, "serial": "S", "model": "M", "children": [
+    {"path": "/dev/sda1", "type": "part", "fstype": "vfat", "size": 10**8}, {"path": "/dev/sda2", "type": "part", "fstype": "BitLocker", "size": 9 * 10**11, "children": [{"path": "/dev/mapper/osstudio-sda2", "type": "crypt", "fstype": "ntfs", "label": "Windows", "size": 9 * 10**11}]},
+    {"path": "/dev/sda3", "type": "part", "parttype": "53746F72-6167-11AA-AA11-00306543ECAC", "size": 5 * 10**10}]}]}
+d = c.parse_disks(json.dumps(nested))[0]; assert [p.path for p in d.readable_parts] == ["/dev/mapper/osstudio-sda2"] and d.parts[1].outer.path == "/dev/sda2" and d.parts[2].fstype == "CoreStorage" and c.locked(d) == ["FileVault"]
+calls = []; real_run = c.run
+def fake(*a, **k): calls.append((a, k.get("data"))); return (2 if k.get("data") == "falsch" else 0), "", ""
+c.run = fake; c.protect(d); assert [a[2] for a, _ in calls] == ["/dev/sda", "/dev/sda2", "/dev/sda1", "/dev/mapper/osstudio-sda2", "/dev/sda3"]
+calls.clear(); c.close_locks(d); assert calls[0][0] == ("cryptsetup", "close", "osstudio-sda2") and [p.fstype for p in d.parts] == ["vfat", "BitLocker", "CoreStorage"]
+calls.clear()
+try: c.unlock(d, "falsch"); assert False
+except RuntimeError as e: assert "stimmt nicht" in str(e) and not c.SECRETS
+assert calls[0][0][1] == "--setro", "protected before anything is opened"
+assert c.unlock(d, "123456" * 8) == 2 and c.SECRETS == ["-".join(["123456"] * 8)] and all("123456" not in " ".join(a) for a, _ in calls), "a password never appears in a command line"
+c.forget(); assert not c.SECRETS and not c.KEYS; c.run = real_run
+assert c.tidy("abcd-1234-efgh-5678-ijkl-9012") == "ABCD-1234-EFGH-5678-IJKL-9012" and c.tidy(" Mein Passwort ") == " Mein Passwort "
+
+# Only some folders: the usual ones of every user, and no folder twice
+with tempfile.TemporaryDirectory() as root:
+    for f in ("Users/Anna/Pictures/Urlaub", "Users/Anna/OneDrive - Firma/Bilder", "Users/Ben/Bilder", "Users/Ben/Documents/Pictures", "Users/Ben/AppData/Local/Microsoft/Outlook", "Windows/Pictures", "DCIM/100"): os.makedirs(os.path.join(root, f))
+    os.symlink(os.path.join(root, "Users/Anna"), os.path.join(root, "Users/Alle")); names = c.folders_in(root)
+    assert c.group_folders(names, {"pictures"}) == ["DCIM", "Users/Anna/OneDrive - Firma/Bilder", "Users/Anna/Pictures", "Users/Ben/Bilder"] and c.group_folders(names, {"mail"}) == ["Users/Ben/AppData/Local/Microsoft/Outlook"]
+    assert c.picked({"groups": ["documents"], "paths": [["v", "Users/Ben/Documents/Pictures"], ["andere", "Windows"]]}, "v", names) == ["Users/Ben/Documents"] and c.picked(None, "v", names) is None and c.picked({"paths": [["v", ""]]}, "v", names) == [""]
+    assert c.picked({"paths": [["v", ""], ["v", "Users"]]}, "v", names) == [""] and c.whole(["a b", "a", "a/b", "ab"]) == ["a", "a b", "ab"]
 
 # Deleting earlier rescues: only the chosen folders with the right key, only on the drive with that name; others are never opened for writing
 with tempfile.TemporaryDirectory() as root:

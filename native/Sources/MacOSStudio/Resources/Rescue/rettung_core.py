@@ -3,7 +3,7 @@
 Rules: the source disk is switched to read-only before anything touches it, nothing is ever formatted,
 and reports contain facts about the job only, never customer files or file names."""
 from __future__ import annotations
-import bisect, glob, itertools, json, os, re, secrets, shutil, signal, struct, subprocess, threading, time, zlib
+import array, base64, bisect, fnmatch, glob, hashlib, itertools, json, os, re, secrets, shutil, signal, struct, subprocess, threading, time, zlib
 import urllib.error, urllib.parse, urllib.request
 
 BOOT = "/run/archiso/bootmnt"
@@ -14,16 +14,16 @@ IMAGE, MAP, REPORT = "festplatte.dmg", "festplatte.map", "bericht.json"
 WRITABLE = {"exfat": "exFAT"}                              # targets: the one format that Mac, Windows and this system all write
 READABLE = {"ntfs", "hfsplus", "hfs", "exfat", "vfat", "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "jfs", "nilfs2", "udf", "iso9660", "apfs"}
 NAMES = {"apfs": "APFS", "hfsplus": "Mac OS Extended", "hfs": "Mac OS Standard", "vfat": "FAT32", "exfat": "exFAT", "ntfs": "NTFS", "btrfs": "Btrfs", "xfs": "XFS", "udf": "UDF", "iso9660": "CD/DVD",
-         "f2fs": "F2FS", "jfs": "JFS", "nilfs2": "NILFS", "BitLocker": "BitLocker, verschlüsselt", "crypto_LUKS": "LUKS, verschlüsselt", "LVM2_member": "Linux LVM"}
+         "f2fs": "F2FS", "jfs": "JFS", "nilfs2": "NILFS", "BitLocker": "BitLocker, verschlüsselt", "crypto_LUKS": "LUKS, verschlüsselt", "LVM2_member": "Linux LVM", "CoreStorage": "FileVault, verschlüsselt"}
 SKIP = ["/pagefile.sys", "/swapfile.sys", "/hiberfil.sys", "/$Recycle.Bin", "/System Volume Information", "/private/var/vm",
         "/.Trashes", "/.Spotlight-V100", "/.fseventsd", "/.DocumentRevisions-V100", "/proc", "/sys", "/dev", "/run", "/swapfile",
         "/.HFS+ Private Directory Data*", "/*HFS+ Private Data*", "/.journal", "/.journal_info_block"]
 
 
-def run(*cmd, timeout=60):
+def run(*cmd, timeout=60, data=None):
     env = dict(os.environ, LC_ALL="C.UTF-8")
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=env, **(dict(stdin=subprocess.DEVNULL) if data is None else dict(input=data)))
         return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         return 124, "", "Zeitlimit erreicht"
@@ -58,14 +58,14 @@ class Disk:
         self.bytes = int(d.get("size") or 0)
         self.usb = d.get("tran") == "usb"
         self.sector = int(d.get("log-sec") or 512)
-        self.parts = [Part(p, self) for p in (d.get("children") or []) if p.get("type") in ("part", "crypt", "lvm")]
+        self.parts = [x for p in (d.get("children") or []) if p.get("type") in ("part", "crypt", "lvm") for x in inside(p, self)]
         if d.get("fstype") and not self.parts:
-            self.parts = [Part(d, self)]
+            self.parts = inside(d, self)
 
     @property
     def kind(self):
         types = {p.fstype for p in self.parts}
-        if types & {"apfs", "hfsplus"}: return "Mac"
+        if types & {"apfs", "hfsplus", "CoreStorage"}: return "Mac"
         if types & {"ntfs", "BitLocker"}: return "Windows"
         if types & {"ext4", "btrfs", "xfs", "crypto_LUKS"}: return "Linux"
         return ""
@@ -88,7 +88,16 @@ class Part:
         self.label = (p.get("label") or "").strip()
         self.bytes = int(p.get("size") or 0)
         self.mounts = [m for m in (p.get("mountpoints") or []) if m]
+        if not self.fstype and (p.get("parttype") or "").lower() == "53746f72-6167-11aa-aa11-00306543ecac": self.fstype = "CoreStorage"
         self.disk = disk
+        self.outer = None                                       # the encrypted area this one was opened from
+
+
+def inside(p, disk, outer=None):
+    """A partition, or what was opened inside it with a password."""
+    this = Part(p, disk); this.outer = outer
+    deeper = [c for c in p.get("children") or [] if c.get("type") in ("crypt", "lvm")]
+    return [x for c in deeper for x in inside(c, disk, outer or this)] or [this]
 
 
 def parse_disks(text):
@@ -110,7 +119,7 @@ def parse_disks(text):
 
 
 def disks():
-    code, out, err = run("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,VENDOR,SERIAL,TRAN,FSTYPE,LABEL,MOUNTPOINTS,LOG-SEC")
+    code, out, err = run("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,VENDOR,SERIAL,TRAN,FSTYPE,LABEL,MOUNTPOINTS,LOG-SEC,PARTTYPE")
     if code != 0: raise RuntimeError(err or "Festplatten konnten nicht gelesen werden.")
     return parse_disks(out)
 
@@ -414,6 +423,45 @@ def unpack_chunk(kind, data, limit):
     raise ValueError(f"unknown compression {kind}")
 
 
+KEYS, SECRETS = {}, []                                                 # opened volumes and what opened them; in memory only, until the rescue ends
+
+
+def aes(key, data, encrypt=False):
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    c = Cipher(algorithms.AES(key), modes.ECB()); c = c.encryptor() if encrypt else c.decryptor()
+    return c.update(data) + c.finalize()
+
+
+def xts(key, sector, data):
+    """Decrypts AES-XTS with sectors of 512 bytes. All sectors at once, because one call per sector would be many times slower."""
+    half, n = len(key) // 2, len(data) // 512; lanes = int.from_bytes((b"\1" + bytes(15)) * n, "little"); top = lanes << 127
+    t = int.from_bytes(aes(key[half:], b"".join((sector + i).to_bytes(16, "little") for i in range(n)), True), "little"); mask = array.array("Q", bytes(n * 512))
+    for j in range(32):
+        words = array.array("Q", t.to_bytes(n * 16, "little")); mask[2 * j::64] = words[0::2]; mask[2 * j + 1::64] = words[1::2]
+        t = (t & ~top) << 1 ^ (t >> 127 & lanes) * 0x87
+    mask = int.from_bytes(mask.tobytes(), "little"); inner = (int.from_bytes(data, "little") ^ mask).to_bytes(n * 512, "little")
+    return (int.from_bytes(aes(key[:half], inner), "little") ^ mask).to_bytes(n * 512, "little")
+
+
+def unwrap(key, data):
+    """AES key unwrap (RFC 3394); None if the key is wrong."""
+    a, r = data[:8], [data[i:i + 8] for i in range(8, len(data), 8)]; n = len(r)
+    for t in range(6 * n, 0, -1):
+        i = (t - 1) % n; b = aes(key, (int.from_bytes(a, "big") ^ t).to_bytes(8, "big") + r[i]); a, r[i] = b[:8], b[8:]
+    return b"".join(r) if a == b"\xA6" * 8 else None
+
+
+def tlv(data):
+    """{tag: content} of one level of a DER structure."""
+    found, at = {}, 0
+    while at + 2 <= len(data):
+        tag, length = data[at], data[at + 1]; at += 2
+        if not tag: break
+        if length & 128: n = length & 127; length = int.from_bytes(data[at:at + n], "big"); at += n
+        found[tag] = data[at:at + length]; at += length
+    return found
+
+
 class Gone(Exception): pass                                            # the file's content was never on this disk (iCloud)
 
 
@@ -423,7 +471,7 @@ class Apfs:
     ROLES = {0: "", 1: "System", 2: "User", 4: "Recovery", 8: "VM", 0x10: "Preboot", 0x20: "Installer", 0x40: "Data", 0x80: "Baseband", 0xC0: "Update", 0x100: "xART", 0x140: "Hardware", 0x180: "Backup", 0x2C0: "Prelogin"}
 
     def __init__(self, path):
-        self.fd = os.open(path, os.O_RDONLY); self.block = 4096; self.broken = 0; self.nodes = {}; self.volumes = []
+        self.fd = os.open(path, os.O_RDONLY); self.block = 4096; self.broken = 0; self.nodes = {}; self.volumes = []; self.volume = None; self.uuid, self.locker = b"", (0, 0)
         try: self._open()
         except BaseException: self.close(); raise
     def close(self): os.close(self.fd)
@@ -435,13 +483,14 @@ class Apfs:
         if len(data) != self.block * count: raise OSError(5, "short read")
         return data
 
-    def object(self, number):
+    def object(self, number, key=None, count=1):
         """A block of the file system itself; its checksum must be right."""
         for attempt in (0, 1):
-            try: data = self.raw(number); break
+            try: data = self.raw(number, count); break
             except OSError:
                 if attempt: raise ValueError("unreadable")
-        total = second = 0; words = struct.unpack(f"<{self.block // 4 - 2}I", data[8:]); m = 0xFFFFFFFF
+        if key: data = xts(key, number * (self.block // 512), data)
+        total = second = 0; words = struct.unpack(f"<{len(data) // 4 - 2}I", data[8:]); m = 0xFFFFFFFF
         total = sum(words) % m; second = sum(itertools.accumulate(words)) % m
         low = m - (total + second) % m; high = m - (total + low) % m
         if struct.unpack_from("<Q", data)[0] != high << 32 | low: raise ValueError("checksum")
@@ -468,7 +517,7 @@ class Apfs:
             for n in wanted:
                 try: found.append(self._volume(places[n]))
                 except (ValueError, KeyError): pass
-            if len(found) > len(best): best = found
+            if len(found) > len(best): best = found; self.uuid = data[72:88]; self.locker = struct.unpack_from("<QQ", data, 1296)
             if len(found) == len(wanted): break
         self.volumes = best
 
@@ -476,7 +525,8 @@ class Apfs:
         d = self.object(number)
         if d[32:36] != b"APSB": raise ValueError("no volume")
         role = struct.unpack_from("<H", d, 964)[0]; features = struct.unpack_from("<Q", d, 56)[0]
-        return dict(name=d[704:960].split(b"\0")[0].decode("utf-8", "replace") or "Mac", role=self.ROLES.get(role, "Other"), encrypted=not struct.unpack_from("<Q", d, 264)[0] & 1, omap=struct.unpack_from("<Q", d, 128)[0],
+        encrypted = not struct.unpack_from("<Q", d, 264)[0] & 1; uuid = d[240:256]
+        return dict(name=d[704:960].split(b"\0")[0].decode("utf-8", "replace") or "Mac", role=self.ROLES.get(role, "Other"), encrypted=encrypted, uuid=uuid, locked=encrypted and uuid not in KEYS, omap=struct.unpack_from("<Q", d, 128)[0],
                     root=struct.unpack_from("<Q", d, 136)[0], hashed=bool(features & 9), sealed=bool(features & 0x20))
 
     def _entries(self, data):
@@ -489,8 +539,40 @@ class Apfs:
             else: k, kl, v, vl = struct.unpack_from("<4H", data, start + 8 * i); found.append((data[keys + k:keys + k + kl], data[end - v:end - v + vl]))
         return level, found
 
-    def _map(self, number):
-        """Object map: {object: block}, only the newest version of each."""
+    def _keybag(self, place, count, uuid):
+        """[(uuid, tag, data)] of a key store. It is only hidden with the public identifier of its container or volume."""
+        if not place or not 0 < count < 64: raise ValueError("no keys")
+        data = self.object(place, uuid + uuid, count); found, at = [], 48
+        for _ in range(struct.unpack_from("<H", data, 34)[0]):
+            tag, length = struct.unpack_from("<HH", data, at + 16); found.append((data[at:at + 16], tag, data[at + 24:at + 24 + length])); at += 24 + length + 15 & ~15
+        return found
+
+    def unlock(self, secret):
+        """Tries a password or recovery key on every encrypted volume; the keys stay in memory only. Returns the names of the opened volumes."""
+        opened = []
+        if not any(v["locked"] for v in self.volumes): return opened
+        keys = self._keybag(*self.locker, self.uuid)
+        for v in self.volumes:
+            if not v["locked"]: continue
+            wrapped = [d for u, tag, d in keys if u == v["uuid"] and tag == 2]; places = [struct.unpack_from("<QQ", d) for u, tag, d in keys if u == v["uuid"] and tag == 3]
+            if not wrapped or not places: continue
+            volume_key = tlv(tlv(tlv(wrapped[0])[0x30])[0xA3])
+            for _, tag, data in self._keybag(*places[0], v["uuid"]):
+                if tag != 3: continue
+                try:
+                    k = tlv(tlv(tlv(data)[0x30])[0xA3]); short = k[0x82][:1] == b"\x02"
+                    own = unwrap(hashlib.pbkdf2_hmac("sha256", secret.encode(), k[0x85], int.from_bytes(k[0x84], "big"), 16 if short else 32), k[0x83][:24 if short else 40])
+                    if own is None: continue
+                    # Volumes that came from the older FileVault 2 keep their 128-bit key; the second half is derived from it.
+                    short = volume_key[0x82][:1] == b"\x02"; key = unwrap(own[:16] if short else own, volume_key[0x83][:24 if short else 40])
+                except (KeyError, ValueError, IndexError): continue
+                if key is None: continue
+                KEYS[v["uuid"]] = key + hashlib.sha256(key + volume_key[0x81]).digest()[:16] if short else key
+                v["locked"] = False; opened.append(v["name"]); break
+        return opened
+
+    def _map(self, number, coded=None):
+        """Object map: {object: block}, only the newest version of each. Encrypted objects are added to `coded`."""
         newest, todo = {}, [struct.unpack_from("<Q", self.object(number), 48)[0]]; seen = set()
         while todo:
             n = todo.pop()
@@ -503,11 +585,12 @@ class Apfs:
             for key, value in entries:
                 if level: todo.append(struct.unpack_from("<Q", value)[0]); continue
                 oid, xid = struct.unpack_from("<QQ", key); flags, _, place = struct.unpack_from("<IIQ", value)
-                if oid not in newest or newest[oid][0] < xid: newest[oid] = (xid, None if flags & 1 else place)
+                if oid not in newest or newest[oid][0] < xid: newest[oid] = (xid, None if flags & 1 else place, flags)
+        if coded is not None: coded.update(k for k, v in newest.items() if v[2] & 4)
         return {k: v[1] for k, v in newest.items() if v[1] is not None}
 
     def open(self, volume):
-        self.volume = volume; self.nodes = {}; self.broken = 0; self.places = self._map(volume["omap"])
+        self.volume = volume; self.nodes = {}; self.broken = 0; self.coded = set(); self.places = self._map(volume["omap"], self.coded); self.key = KEYS.get(volume["uuid"]) if volume["encrypted"] else None
 
     def _node(self, oid):
         """(level, [(object, type)], entries) of a node of the file tree, the last ones are kept."""
@@ -515,7 +598,7 @@ class Apfs:
         if node is None:
             place = oid if self.volume["sealed"] else self.places.get(oid)
             if place is None: raise ValueError("missing node")
-            try: level, entries = self._entries(self.object(place))
+            try: level, entries = self._entries(self.object(place, self.key if oid in self.coded else None))
             except struct.error: raise ValueError("node")
             heads = [struct.unpack_from("<Q", k)[0] if len(k) >= 8 else 0 for k, _ in entries]
             node = (level, [(h & (1 << 60) - 1, h >> 60) for h in heads], entries)
@@ -537,6 +620,18 @@ class Apfs:
             except (ValueError, struct.error):
                 if wanted: raise ValueError("damaged")
                 self.broken += 1
+
+    def folders(self, path):
+        """Names of the folders in the folder `path` of the opened volume."""
+        here = 2
+        for part in [x for x in path.split("/") if x] + [None]:
+            inside = {}
+            for _, (key, value) in self.records((here, self.NAME)):
+                name = key[12:12 + (struct.unpack_from("<I", key, 8)[0] & 1023)] if self.volume["hashed"] else key[10:10 + struct.unpack_from("<H", key, 8)[0]]
+                if struct.unpack_from("<H", value, 16)[0] & 15 == 4: inside[name.split(b"\0")[0].decode("utf-8", "replace")] = struct.unpack_from("<Q", value)[0]
+            if part is None: return list(inside)
+            if part not in inside: return []
+            here = inside[part]
 
     def files(self, stop=lambda: False):
         """[(path, inode, data stream, size, changed, flags)] of the opened volume, in the order of the data streams."""
@@ -583,22 +678,24 @@ class Apfs:
     def stream(self, number, length, write, errors):
         """Calls write(position, data) for all of a data stream; unreadable blocks go to `errors`."""
         for _, (key, value) in self.records((number, self.EXTENT)):
-            at = struct.unpack_from("<Q", key, 8)[0]; size_, start = struct.unpack_from("<QQ", value); size_ = min(size_ & (1 << 56) - 1, max(0, length - at))
+            at = struct.unpack_from("<Q", key, 8)[0]; size_, start, tweak = struct.unpack_from("<QQQ", value); size_ = min(size_ & (1 << 56) - 1, max(0, length - at))
             if not start: continue                                         # a hole
+            def read(done, want):
+                """Encrypted data can only be opened in whole sectors."""
+                full = want + 511 & ~511 if self.key else want; data = os.pread(self.fd, full, start * self.block + done)
+                if len(data) != full: raise OSError(5, "short read")
+                return xts(self.key, tweak * (self.block // 512) + done // 512, data)[:want] if self.key else data
             for done in range(0, size_, 1 << 20):
-                want = min(1 << 20, size_ - done); place = start * self.block + done
-                try:
-                    data = os.pread(self.fd, want, place)
-                    if len(data) != want: raise OSError(5, "short read")
-                    write(at + done, data)
+                want = min(1 << 20, size_ - done)
+                try: data = read(done, want)
                 except OSError as e:
                     if e.filename or e.errno not in (5, 61, 84): raise
-                    for piece in range(0, want, self.block):               # only the bad blocks are lost
-                        n = min(self.block, want - piece)
-                        try: data = os.pread(self.fd, n, place + piece)
-                        except OSError: data = b""
-                        if len(data) == n: write(at + done + piece, data)
-                        else: errors.append(at + done + piece)
+                    for piece in range(done, done + want, self.block):     # only the bad blocks are lost
+                        n = min(self.block, done + want - piece)
+                        try: data = read(piece, n)
+                        except OSError: errors.append(at + piece); continue
+                        write(at + piece, data)
+                else: write(at + done, data)
 
     def attribute(self, inode, wanted):
         for _, (key, value) in self.records((inode, self.XATTR)):
@@ -673,18 +770,178 @@ WAYS = [("Gut lesbare Bereiche werden zuerst gerettet", ["-n"], None),
         ("Festplatte wird neu gestartet und noch einmal gelesen", ["-d", "-A", "-M", "-r1"], "restart"),
         ("Neuer Versuch mit anderem Lesemodus", ["-R", "-M", "-r1"], None)]
 HARD = 2
-CLOSED = {"BitLocker", "crypto_LUKS", "LVM2_member"}      # only a password opens these
+CLOSED = {"BitLocker", "crypto_LUKS", "LVM2_member", "CoreStorage"}      # only a password opens these
+LOCKS = {"BitLocker": "bitlk", "crypto_LUKS": "luks", "CoreStorage": "fvault2"}      # and this is how cryptsetup calls them
+OPEN = "osstudio-"
+
+
+def protect(disk):
+    """Read-only for the kernel: from here on no program can write to this disk."""
+    for p in disk.parts:
+        for m in p.mounts: run("umount", m)
+    for path in dict.fromkeys([disk.path] + [p.outer.path for p in disk.parts if p.outer] + [p.path for p in disk.parts]):
+        code, _, err = run("blockdev", "--setro", path)
+        if code != 0: raise RuntimeError(f"Der Schreibschutz für {path} ließ sich nicht einschalten. Es wurde nichts gelesen oder verändert.\n{err.strip()}")
+
+
+def locked(disk):
+    """Areas of a disk that need a password: names for the screen."""
+    found = [NAMES[p.fstype].split(",")[0] for p in disk.parts if p.fstype in LOCKS]
+    for p in disk.parts:
+        if p.fstype != "apfs": continue
+        try:
+            with Apfs(p.path) as box: found += ["FileVault" for v in user_volumes(box.volumes) if v["locked"]]
+        except (ValueError, OSError, struct.error): pass
+    return list(dict.fromkeys(found))
+
+
+def tidy(secret):
+    """Recovery keys work however they were typed: BitLocker 48 digits in groups of six, FileVault capital letters."""
+    digits = re.sub(r"[\s-]", "", secret)
+    if re.fullmatch(r"[0-9]{48}", digits): return "-".join(digits[i:i + 6] for i in range(0, 48, 6))
+    if re.fullmatch(r"[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){5}", secret.strip()): return secret.strip().upper()
+    return secret
+
+
+def _open_lock(kind, path, name, secret):
+    code, _, err = run("cryptsetup", "open", "--readonly", "--type", LOCKS[kind], "--key-file", "-", path, name, timeout=180, data=secret)
+    if code == 0: run("udevadm", "settle", timeout=20)
+    return code, err.strip()
+
+
+def unlock(disk, secret):
+    """Opens the encrypted areas of a disk, for reading only. The password stays in memory and is forgotten when the rescue ends."""
+    protect(disk); secret = tidy(secret); opened, reason = 0, ""
+    for p in disk.parts:
+        if p.fstype in LOCKS:
+            code, err = _open_lock(p.fstype, p.path, OPEN + os.path.basename(p.path), secret)
+            if code == 0: opened += 1
+            elif code != 2: reason = err.splitlines()[-1] if err else ""
+        elif p.fstype == "apfs":
+            try:
+                with Apfs(p.path) as box: opened += len(box.unlock(secret))
+            except (ValueError, OSError, struct.error): reason = "Die Schlüssel auf der Festplatte sind nicht lesbar."
+    if not opened: raise RuntimeError("Dieser Bereich lässt sich nicht öffnen. " + reason if reason else "Das Passwort oder der Wiederherstellungsschlüssel stimmt nicht.")
+    if secret not in SECRETS: SECRETS.append(secret)
+    return opened
+
+
+def close_locks(disk):
+    """Closes what was opened with a password, so nothing holds on to the disk any more."""
+    for p in disk.parts:
+        if p.outer and os.path.basename(p.path).startswith(OPEN): run("cryptsetup", "close", os.path.basename(p.path), timeout=60)
+    disk.parts = list({(p.outer or p).path: p.outer or p for p in disk.parts}.values())
+
+
+def forget():
+    KEYS.clear(); SECRETS.clear()
+
+
+# ---------------------------------------------------------------- choosing folders
+
+GROUPS = [("desktop", "Schreibtisch", ("Desktop", "Schreibtisch")), ("documents", "Dokumente", ("Documents", "Dokumente", "My Documents", "Eigene Dateien")),
+          ("pictures", "Bilder", ("Pictures", "Bilder", "My Documents/My Pictures", "Eigene Dateien/Eigene Bilder", "DCIM")), ("movies", "Filme", ("Movies", "Videos", "Filme")),
+          ("music", "Musik", ("Music", "Musik", "My Documents/My Music", "Eigene Dateien/Eigene Musik")), ("downloads", "Downloads", ("Downloads",)),
+          ("mail", "E-Mails", ("Library/Mail", "Library/Thunderbird", "AppData/Local/Microsoft/Outlook", "AppData/Roaming/Microsoft/Outlook", "AppData/Roaming/Thunderbird", ".thunderbird"))]
+HOMES = [""] + [h + e for h in ("Users/*/", "home/*/", "Documents and Settings/*/", "Dokumente und Einstellungen/*/") for e in ("", "OneDrive*/", "Library/Mobile Documents/com~apple~CloudDocs/")]
+
+
+def group_folders(folders, groups):
+    """Folders of the chosen groups on one volume, for every user. folders(path) gives the names inside a folder."""
+    known, found = {}, []
+    def inside_(path):
+        if path not in known: known[path] = folders(path)
+        return known[path]
+    def follow(path, rest):
+        if not rest: found.append(path); return
+        for name in inside_(path):
+            if fnmatch.fnmatchcase(name.casefold(), rest[0].casefold()): follow(f"{path}/{name}" if path else name, rest[1:])
+    for key, _, names in GROUPS:
+        if key in groups:
+            for home in HOMES:
+                for name in names: follow("", (home + name).split("/"))
+    return whole(found)
+
+
+def whole(paths):
+    """Without folders that lie inside another chosen one."""
+    kept = []
+    for p in sorted(set(paths)):
+        if not any(p == k or not k or p.startswith(k + "/") for k in kept): kept.append(p)
+    return kept
+
+
+def folders_in(root):
+    """folders(path) for a mounted file system; links are left out, they lead somewhere else."""
+    def names(path):
+        try:
+            with os.scandir(os.path.join(root, path)) as found: return [x.name for x in found if x.is_dir(follow_symlinks=False)]
+        except OSError: return []
+    return names
+
+
+def mount_source(kind, path, root):
+    for fs, options in {"ntfs": [("ntfs3", "ro"), ("ntfs-3g", "ro"), ("ntfs3", "ro,force")], "ext3": [("ext4", "ro,noload")], "ext4": [("ext4", "ro,noload")], "hfsplus": [("hfsplus", "ro"), ("hfsplus", "ro,force")],
+                        "xfs": [("xfs", "ro,norecovery")], "btrfs": [("btrfs", "ro,rescue=nologreplay"), ("btrfs", "ro,rescue=all")]}.get(kind, [(kind, "ro")]):
+        if run("mount", "-t", fs, "-o", options, path, root)[0] == 0: return True
+    return False
+
+
+class Folders:
+    """The folders of a disk, to choose from. Reads only; must be closed before the rescue starts."""
+    def __init__(self, disk):
+        self.lock, self.boxes, self.mounted, self.places = threading.Lock(), [], [], {}       # places: {volume: (name, folders)}
+        protect(disk)
+        for p in disk.readable_parts:
+            if p.fstype == "apfs":
+                try: box = Apfs(p.path)
+                except (ValueError, OSError, struct.error): continue
+                self.boxes.append(box)
+                for v in user_volumes(box.volumes):
+                    if not v["locked"]: self.places[f"{p.path}:{v['name']}"] = (v["name"], apfs_folders(box, v))
+            else:
+                root = os.path.join(SOURCE_MOUNT, os.path.basename(p.path)); os.makedirs(root, exist_ok=True)
+                if mount_source(p.fstype, p.path, root): self.mounted.append(root); self.places[p.path] = (p.label or os.path.basename(p.path), folders_in(root))
+    def names(self, volume, path):
+        with self.lock: return sorted((x for x in self.places[volume][1](path) if not x.startswith((".", "$")) and x != "System Volume Information"), key=str.casefold)
+    def groups(self):
+        """{group: number of its folders}, only those that exist."""
+        with self.lock: counts = {key: sum(len(group_folders(f, {key})) for _, f in self.places.values()) for key, _, _ in GROUPS}
+        return {k: n for k, n in counts.items() if n}
+    def close(self):
+        with self.lock:
+            for box in self.boxes: box.close()
+            for root in self.mounted: run("umount", root)
+            self.boxes, self.mounted, self.places = [], [], {}
+
+
+def apfs_folders(box, volume):
+    def names(path):
+        try:
+            if box.volume is not volume: box.open(volume)
+            return box.folders(path)
+        except (ValueError, struct.error, OSError): return []
+    return names
+
+
+def picked(pick, volume, folders):
+    """Chosen folders of one volume; None means everything."""
+    if not pick: return None
+    return whole([p for v, p in pick.get("paths") or [] if v == volume] + group_folders(folders, set(pick.get("groups") or [])))
 
 
 class Job:
     """One rescue. Runs in its own thread; `changed(job)` is called from there on every update."""
-    def __init__(self, disk, target, mode, title, changed, health=("unknown", ""), resume=None):
+    def __init__(self, disk, target, mode, title, changed, health=("unknown", ""), resume=None, pick=None):
         self.disk, self.target, self.mode, self.changed = disk, target, mode, changed
+        self.pick = pick if mode == "files" else None           # {"groups": [...], "paths": [[volume, path]]} or None for everything
         self.stopping = False
+        self.cleaning, self.ending = False, None
         self.process = None
         self.speed = 0.0
         self.step = ""
         self.way, self.skipping, self.skipped = 0, False, False
+        self.found = 0                                          # chosen folders that really exist
         if resume:
             self.folder, self.report = resume[0], dict(resume[1])
         else:
@@ -702,6 +959,7 @@ class Job:
         except OSError: pass
         self.changed(self)
     def finish(self, state, message):
+        if self.cleaning: self.ending = (state, message); return     # shown once everything is closed again
         self.report.update(state=state, message=message[:1000])
         self.save()
     @property
@@ -719,6 +977,7 @@ class Job:
         if p and p.poll() is None: p.send_signal(signal.SIGINT)
 
     def _run(self):
+        self.cleaning = True
         try:
             os.makedirs(self.folder, exist_ok=True)
             self.save()
@@ -726,14 +985,13 @@ class Job:
             (self._image if self.mode == "image" else self._files)()
         except Exception as e:                                   # every failure must reach the screen and the report
             self.finish("failed", str(e) or type(e).__name__)
+        finally:
+            forget(); self.cleaning = False
+            if self.ending: self.finish(*self.ending)
 
     def protect(self):
         """Read-only for the kernel: from here on no program can write to the source disk."""
-        for p in self.disk.parts:
-            for m in p.mounts: run("umount", m)
-        for path in [self.disk.path] + [p.path for p in self.disk.parts]:
-            code, _, err = run("blockdev", "--setro", path)
-            if code != 0: raise RuntimeError(f"Der Schreibschutz für {path} ließ sich nicht einschalten. Es wurde nichts gelesen oder verändert.\n{err.strip()}")
+        protect(self.disk)
 
     def _image(self):
         image, mapfile = os.path.join(self.folder, IMAGE), os.path.join(self.folder, MAP)
@@ -741,6 +999,7 @@ class Job:
         need = self.disk.bytes - have + 200_000_000
         if self.target.free < need:
             raise RuntimeError(f"Auf „{self.target.name}“ sind nur {size(self.target.free)} frei, gebraucht werden {size(need)}. Frühere Rettungen lassen sich in der Übersicht löschen.")
+        close_locks(self.disk)                                   # restarting the disk would not work otherwise
         n, lost, round_good = min(self.report.get("way", 0), len(WAYS) - 1), 0, self.report["rescued_bytes"]
         while True:
             name, options, prepare = WAYS[n]
@@ -818,7 +1077,7 @@ class Job:
 
     def _single_files(self, image):
         """If the rescued file system cannot be opened, look for the files one by one inside the image. Never touches the source disk."""
-        if {p.fstype for p in self.disk.parts} & CLOSED: return ""
+        if {p.fstype for p in self.disk.parts} & CLOSED and not SECRETS: return ""
         self.step = "Das gerettete Abbild wird geprüft"; self.changed(self)
         code, out, _ = run("losetup", "--read-only", "--find", "--partscan", "--show", image)
         loop = out.strip()
@@ -828,6 +1087,7 @@ class Job:
             run("udevadm", "settle", timeout=20)
             for path in glob.glob(loop + "p*") or [loop]:
                 kind = run("blkid", "-p", "-o", "value", "-s", "TYPE", path)[1].strip()
+                if kind in LOCKS and SECRETS: return self._decrypt(kind, path, place)
                 if kind in CLOSED: return ""
                 if kind == "apfs" and pool(path): return ""      # the Mac opens it, encrypted or not
                 if kind not in READABLE or not self._mount(kind, path, place): continue
@@ -848,11 +1108,24 @@ class Job:
         early = " Die Suche wurde vorzeitig beendet." if self.skipping or self.stopping else ""
         return f"Das Dateisystem ist beschädigt. {found} Dateien wurden einzeln wiederhergestellt, ohne ihre alten Namen.{early}"
 
-    def _mount(self, kind, path, root):
-        for fs, options in {"ntfs": [("ntfs3", "ro"), ("ntfs-3g", "ro"), ("ntfs3", "ro,force")], "ext3": [("ext4", "ro,noload")], "ext4": [("ext4", "ro,noload")], "hfsplus": [("hfsplus", "ro"), ("hfsplus", "ro,force")],
-                            "xfs": [("xfs", "ro,norecovery")], "btrfs": [("btrfs", "ro,rescue=nologreplay"), ("btrfs", "ro,rescue=all")]}.get(kind, [(kind, "ro")]):
-            if run("mount", "-t", fs, "-o", options, path, root)[0] == 0: return True
-        return False
+    def _decrypt(self, kind, path, place):
+        """The Mac cannot open BitLocker or LUKS, so the files are taken out of the finished image. Works even if the disk itself is dead by now."""
+        name = OPEN + "abbild"; self.step = "Das verschlüsselte Abbild wird geöffnet"; self.changed(self)
+        if not any(_open_lock(kind, path, name, x)[0] == 0 for x in SECRETS): return "Der verschlüsselte Bereich ließ sich im Abbild nicht öffnen."
+        try:
+            inner = "/dev/mapper/" + name; fs = run("blkid", "-p", "-o", "value", "-s", "TYPE", inner)[1].strip()
+            if fs not in READABLE or fs == "apfs" or not mount_source(fs, inner, place): return "Der verschlüsselte Bereich ist geöffnet, aber sein Dateisystem ist nicht lesbar."
+            try:
+                s = os.statvfs(place); used = (s.f_blocks - s.f_bfree) * s.f_frsize
+                if self.target.free < used + 200_000_000: return f"Für die entschlüsselten Dateien ist auf der Zielfestplatte zu wenig Platz, gebraucht werden {size(used)}."
+                self.step, self.skipping = "Verschlüsselte Dateien werden aus dem Abbild geholt", False
+                goal = os.path.join(self.folder, "Dateien"); os.makedirs(goal, exist_ok=True)
+                code, _ = self._watch(["rsync", "-rt", "--partial", "--modify-window=2", *[x for y in SKIP for x in ("--exclude", y)], place + "/", goal + "/"], lambda: None)
+                return "Die Dateien liegen zusätzlich entschlüsselt im Ordner „Dateien“." if code == 0 else "Die Dateien liegen zusätzlich entschlüsselt im Ordner „Dateien“, einige waren nicht lesbar."
+            finally: run("umount", place)
+        finally: run("cryptsetup", "close", name)
+
+    def _mount(self, kind, path, root): return mount_source(kind, path, root)
 
     def _reason(self, error):
         if self._target_gone(error):
@@ -901,14 +1174,24 @@ class Job:
                 if self.stopping: return self.finish("paused", "Angehalten. Die bisher kopierten Dateien sind auf der Zielfestplatte.")
                 errors += lost; apfs_done += done; locked = locked or done is False
             copied_before = self.report["rescued_bytes"]
-            if locked and not apfs_done and not mounted: switch = "Die Festplatte ist mit FileVault verschlüsselt."; return
-            if not mounted and not apfs_done: switch = "Das Dateisystem ist beschädigt und lässt sich nicht öffnen."; return
-            used = {}
+            if self.pick and not mounted and not mac: raise RuntimeError("Das Dateisystem lässt sich nicht öffnen. Bitte „Ganze Festplatte“ wählen.")
+            if self.pick and mac and not mounted:
+                if not self.found: raise RuntimeError("Die ausgewählten Ordner gibt es auf dieser Festplatte nicht.")
+                switch = ""
+            elif locked and not apfs_done and not mounted: switch = "Die Festplatte ist mit FileVault verschlüsselt."; return
+            if not self.pick and not mounted and not apfs_done: switch = "Das Dateisystem ist beschädigt und lässt sich nicht öffnen."; return
+            used, chosen_ = {}, {}
             for p, root in mounted:
-                s = os.statvfs(root); used[root] = (s.f_blocks - s.f_bfree) * s.f_frsize
+                chosen_[root] = picked(self.pick, p.path, folders_in(root))
+                if chosen_[root] is None: s = os.statvfs(root); used[root] = (s.f_blocks - s.f_bfree) * s.f_frsize
+                else: self.step = "Größe der ausgewählten Ordner wird ermittelt"; self.changed(self); used[root] = self._weigh(root, chosen_[root])
+            if self.stopping: return self.finish("paused", "Angehalten. Die bisher kopierten Dateien sind auf der Zielfestplatte.")
+            if self.pick and not self.found: raise RuntimeError("Die ausgewählten Ordner gibt es auf dieser Festplatte nicht.")
             total = max(1, sum(used.values()))
             if self.target.free < total: raise RuntimeError(f"Auf „{self.target.name}“ sind nur {size(self.target.free)} frei, gebraucht werden bis zu {size(total)}.")
             for p, root in mounted:
+                if chosen_[root] == []: continue
+                source = [root + "/"] if chosen_[root] is None else ["-R"] + [f"{root}/./{x}" for x in chosen_[root]]
                 name = re.sub(r"[^\w\- ]+", "", p.label) or os.path.basename(p.path)
                 self.step = f"Dateien von „{p.label or name}“ werden kopiert"
                 goal = os.path.join(self.folder, "Dateien", name); os.makedirs(goal, exist_ok=True)
@@ -917,24 +1200,36 @@ class Job:
                     done = copied_before + max(0, start_free - self.target.free)
                     self.report.update(rescued_bytes=done, progress=min(0.99, round((done - apfs_done) / total, 4)))
                 skip = [x for s in SKIP for x in ("--exclude", s)]
-                code, error = self._watch(["rsync", "-rt", "--partial", "--modify-window=2", *skip, root + "/", goal + "/"], update)
+                code, error = self._watch(["rsync", "-rt", "--partial", "--modify-window=2", *skip, *source, goal + "/"], update)
                 update(); copied_before = self.report["rescued_bytes"]
                 if self.stopping: return self.finish("paused", "Angehalten. Die bisher kopierten Dateien sind auf der Zielfestplatte.")
                 for again in range(2):                           # only what is missing is read once more
                     if code != 23 or self.stopping: break
                     self.step = f"Dateien von „{p.label or name}“, die nicht lesbar waren, werden erneut versucht"
-                    code, error = self._watch(["rsync", "-rt", "--partial", "--modify-window=2", *skip, root + "/", goal + "/"], update)
+                    code, error = self._watch(["rsync", "-rt", "--partial", "--modify-window=2", *skip, *source, goal + "/"], update)
                 if self.stopping: return self.finish("paused", "Angehalten. Die bisher kopierten Dateien sind auf der Zielfestplatte.")
                 errors += len(re.findall(r"^rsync: .*(?:failed|errors)", error, re.M))
                 if code not in (0, 23, 24): raise RuntimeError(self._reason(error) or f"Kopieren abgebrochen (Code {code}).")
             missing = len(parts) - len(mounted) + (1 if locked else 0)
-            if (errors or missing) and self.target.free > self.disk.bytes + 200_000_000: switch = "Nicht alle Dateien waren lesbar."; return
+            if not self.pick and (errors or missing) and self.target.free > self.disk.bytes + 200_000_000: switch = "Nicht alle Dateien waren lesbar."; return
             notes = ([("1 Datei ließ" if errors == 1 else f"{errors} Dateien ließen") + " sich nicht kopieren (siehe protokoll.txt)"] if errors else []) + ([f"{missing} Bereich(e) nicht lesbar"] if missing else [])
             self.report["progress"] = 1
-            self.finish("done", "Dateien kopiert." if not notes else "Dateien kopiert, aber: " + ", ".join(notes) + ". Für den Rest „Ganze Festplatte“ verwenden.")
+            self.finish("done", ("Dateien kopiert." if not notes else "Dateien kopiert, aber: " + ", ".join(notes) + ". Für den Rest „Ganze Festplatte“ verwenden.") + (" Gerettet wurden nur ausgewählte Ordner." if self.pick else ""))
         finally:
             for _, root in mounted: run("umount", root)
+            close_locks(self.disk)
             if switch: self._instead(switch)
+
+    def _weigh(self, root, paths):
+        """Bytes in the chosen folders."""
+        self.found += len(paths); total = 0
+        for path in paths:
+            for d, _, names in os.walk(os.path.join(root, path)):
+                if self.stopping: return total
+                for n in names:
+                    try: total += os.lstat(os.path.join(d, n)).st_size
+                    except OSError: pass
+        return total
 
     def _apfs(self, part):
         """Copies the files of an APFS container. Returns (bytes, missing files); bytes is False if everything is encrypted."""
@@ -943,12 +1238,17 @@ class Job:
         except (ValueError, OSError, struct.error): return 0, 1
         with box, open(os.path.join(self.folder, "protokoll.txt"), "a", encoding="utf-8") as log:
             volumes = user_volumes(box.volumes); saved = lost = cloud = 0
-            if volumes and all(v["encrypted"] for v in volumes): return False, 0
+            if volumes and all(v["locked"] for v in volumes): return False, 0
             for v in volumes:
                 if self.stopping: break
-                if v["encrypted"]: lost += 1; log.write(f"verschlüsselt: {v['name']}\n"); continue
+                if v["locked"]: lost += 1; log.write(f"verschlüsselt: {v['name']}\n"); continue
                 self.step = f"Dateien von „{v['name']}“ werden aufgelistet"; self.changed(self)
-                try: box.open(v); files = [f for f in box.files(stop) if not re.match(r"(\.Trashes|\.Spotlight-V100|\.fseventsd|\.DocumentRevisions-V100|private/var/vm)(/|$)", f[0])]
+                try:
+                    box.open(v); only = picked(self.pick, f"{part.path}:{v['name']}", box.folders)
+                    if only is not None:
+                        self.found += len(only)
+                        if not only: continue
+                    files = [f for f in box.files(stop) if not re.match(r"(\.Trashes|\.Spotlight-V100|\.fseventsd|\.DocumentRevisions-V100|private/var/vm)(/|$)", f[0]) and (only is None or any(not x or f[0].startswith(x + "/") for x in only))]
                 except (ValueError, struct.error): lost += 1; log.write(f"nicht lesbar: {v['name']}\n"); continue
                 if box.broken: lost += box.broken; log.write(f"beschädigte Stellen im Verzeichnis von {v['name']}: {box.broken}\n")
                 total = saved + sum(f[3] for f in files); names = set(); last, begin = 0, (time.monotonic(), saved)
@@ -1007,6 +1307,7 @@ class Reporter:
         self.access, self.status = access, status               # status(connected, text) from the reporter thread
         self.token = self.location = self.stick = None
         self.owner = ""                                         # location that took this computer in OS Studio; its reports go there
+        self.central = {}                                       # reports sent before that: they belong to no location yet
         self.label = ""
         self.records, self.queue = {}, {}
         self.lock, self.wake = threading.Lock(), threading.Event()
@@ -1050,8 +1351,10 @@ class Reporter:
             if self.owner: body["location"] = self.owner        # a report moves along when a location takes the computer
             self.call("PATCH", "/api/collections/rescue_jobs/records/" + self.records[key], body)
         else:
-            body.update(stick=self.stick, location=self.owner or self.location)
+            body.update(stick=self.stick, location=self.owner)
             self.records[key] = self.call("POST", "/api/collections/rescue_jobs/records", body)["id"]
+        if self.owner: self.central.pop(key, None)
+        else: self.central[key] = report
 
     def erased(self, key):
         """The rescued data was deleted: correct the report, if it is still there and belongs to this stick."""
@@ -1078,8 +1381,7 @@ class Reporter:
                 with self.lock:
                     if self.queue.get(report["key"]) == report: del self.queue[report["key"]]
                 self.on_sent(report)
-            home = not self.owner or self.owner == self.location
-            self.status(True, "Verbunden mit " + (home and self.access.get("location") or "der Werkstatt"))
+            self.status(True, "Verbunden mit " + ("der Zentral-Datenbank" if not self.owner else self.owner == self.location and self.access.get("location") or "dem zugeordneten Standort"))
             return 10
         except urllib.error.HTTPError as e:
             self.token = None
@@ -1097,9 +1399,9 @@ class Reporter:
 
 # ---------------------------------------------------------------- remote control from OS Studio
 
-def overview(all_disks, health_of, job):
+def overview(all_disks, health_of, job, closed={}):
     """What OS Studio shows and needs to choose from. No names of the customer's volumes or files."""
-    found = [dict(path=d.path, name=d.name, serial=d.serial, bytes=d.bytes, usb=bool(d.usb), kind=d.kind or "", formats=d.formats or "", files=bool(d.readable_parts),
+    found = [dict(path=d.path, name=d.name, serial=d.serial, bytes=d.bytes, usb=bool(d.usb), kind=d.kind or "", formats=d.formats or "", files=bool(d.readable_parts), locked=bool(closed.get((d.path, d.serial))),
                   health=health_of.get(d.path, ("unknown", ""))[0], detail=health_of.get(d.path, ("unknown", ""))[1]) for d in all_disks]
     places = [dict(path=p.path, disk=d.path, serial=d.serial, name=(p.label or d.name)[:60], bytes=p.bytes) for d in all_disks for p in d.parts if p.fstype in WRITABLE and p.bytes > 2_000_000_000]
     now = None
@@ -1110,11 +1412,36 @@ def overview(all_disks, health_of, job):
     return dict(version=1, disks=found[:30], targets=places[:30], job=now)
 
 
-def chosen(data, all_disks):
-    """(disk, target partition) of a start order; only if both are still exactly the ones that were chosen in OS Studio."""
-    source, goal = data.get("source") or {}, data.get("target") or {}
+class Letterbox:
+    """Passwords from OS Studio arrive encrypted for this start of this computer; the server cannot read them."""
+    def __init__(self):
+        try:
+            from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+            from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+            self.private = X25519PrivateKey.generate(); self.public = base64.b64encode(self.private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
+        except ImportError: self.private, self.public = None, ""
+    def open(self, data, session):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+        from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        try:
+            shared = self.private.exchange(X25519PublicKey.from_public_bytes(base64.b64decode(data["key"]))); box = base64.b64decode(data["box"])
+            key = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"", info=b"osstudio-unlock " + session.encode()).derive(shared)
+            return ChaCha20Poly1305(key).decrypt(box[:12], box[12:], None).decode()
+        except Exception: raise RuntimeError("Das Passwort kam nicht richtig an. Bitte noch einmal versuchen.") from None
+
+
+def chosen_disk(data, all_disks):
+    source = data.get("source") or {}
     d = next((d for d in all_disks if d.path == source.get("path") and d.serial == source.get("serial") and d.bytes == source.get("bytes")), None)
     if not d: raise RuntimeError("Die gewählte Festplatte ist nicht mehr angeschlossen. Bitte neu auswählen.")
+    return d
+
+
+def chosen(data, all_disks):
+    """(disk, target partition) of a start order; only if both are still exactly the ones that were chosen in OS Studio."""
+    goal = data.get("target") or {}; d = chosen_disk(data, all_disks)
     t = next((p for p in targets(all_disks, d)[0] if p.path == goal.get("path") and p.disk.serial == goal.get("serial") and p.bytes == goal.get("bytes")), None)
     if not t: raise RuntimeError("Die gewählte Zielfestplatte ist nicht mehr angeschlossen. Bitte neu auswählen.")
     return d, t
@@ -1127,12 +1454,13 @@ class Remote:
         self.reporter, self.state, self.act = reporter, state, act       # act(action, data, answer) with answer(ok, text)
         self.control = control                                           # control(on): a location took over this computer or gave it back
         self.session, self.record, self.sent, self.sent_at, self.running = secrets.token_hex(8), None, None, 0, set()
+        self.letterbox = Letterbox()
         self.fresh = True                                                # not yet shown since this start
 
     def start(self): threading.Thread(target=self._loop, daemon=True).start()
     def show(self):
         r = self.reporter; data = dict(self.state()); now = time.monotonic()
-        data["stick"], data["home"] = r.label, r.access.get("location") or ""
+        data["stick"], data["home"], data["key"] = r.label, r.access.get("location") or "", self.letterbox.public
         # Order numbers and names are only for the location that took the computer.
         if data.get("job") and not r.owner: data["job"] = dict(data["job"], title="")
         if self.record and data == self.sent and now - self.sent_at < 15: return
@@ -1147,7 +1475,10 @@ class Remote:
 
     def taken(self, owner):
         if owner == self.reporter.owner: return
-        self.reporter.owner = owner; self.sent = None; self.reporter.wake.set(); self.control(bool(owner))
+        r = self.reporter; r.owner = owner; self.sent = None
+        if owner:                                                # earlier reports of this computer move along
+            for report in list(r.central.values()): r.push(report)
+        r.wake.set(); self.control(bool(owner))
 
     def orders(self):
         path = "/api/collections/rescue_commands/records"
@@ -1164,7 +1495,14 @@ class Remote:
                         time.sleep(3)
                 threading.Thread(target=send, daemon=True).start()
             if c.get("session") != self.session: answer(False, "Der Rechner wurde inzwischen neu gestartet. Bitte noch einmal versuchen.")
-            else: self.taken(c.get("location") or ""); self.act(c.get("action"), c.get("data") if isinstance(c.get("data"), dict) else {}, answer)
+            else: self.taken(c.get("location") or ""); self.act(c.get("action"), self.read(c), answer)
+
+    def read(self, c):
+        data = c["data"] if isinstance(c.get("data"), dict) else {}
+        if c.get("action") == "unlock":
+            try: data = dict(data, secret=self.letterbox.open(data, self.session))
+            except RuntimeError as e: data = dict(data, problem=str(e))
+        return data
 
     def step(self):
         """One round; returns the seconds until the next one."""

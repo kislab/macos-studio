@@ -137,6 +137,7 @@ class App(Gtk.Window):
         self.title_text = ""; self.link_state = (None, ""); self.ejected = None; self.badges = {}
         self.link = self.badge = None; self.ended = False; self.progress_visit = 0; self.place = None
         self.mode = "image"; self.search = 0; self.visit = 0; self.asking = False; self.saving = threading.Lock()
+        self.crypt, self.folders, self.pick, self.unlock_row = {}, None, None, None       # encrypted areas per disk, folder choice
         self.seen, self.preparing = [], False; self.work(lambda: core.known_wifi(HERE), lambda *_: None)
         self.section = "start"; self.page = None; self.known = False; self.steps_seen = 0; self.wide = False
         core.set_keyboard(self.settings["keyboard"])
@@ -144,7 +145,7 @@ class App(Gtk.Window):
         self.apply_look()
         access = core.Reporter.load(HERE)
         self.reporter = core.Reporter(access, lambda ok, text: GLib.idle_add(self.show_link, ok, text)) if access else None
-        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.start(); self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1]), lambda on: GLib.idle_add(lambda: (self.remote_control(on), False)[1])).start()
+        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.start(); self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job, self.crypt), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1]), lambda on: GLib.idle_add(lambda: (self.remote_control(on), False)[1])).start()
         else: self.show_link(None, "Ohne Werkstatt-Datenbank")
         self.connect("delete-event", lambda *_: True)              # nothing behind this window
         self.set_default_size(1100, 760); self.fullscreen()
@@ -241,7 +242,7 @@ class App(Gtk.Window):
         area = column(0); self.room.pack_start(area, True, True, 0)
         if bar:
             top = Gtk.Box(); mark(top, True, "topbar"); top.set_center_widget(label("OSStudio Revive")); area.pack_start(top, False, False, 0)
-        scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll = self.scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         room = Gtk.Box(); mark(room, True, "page"); place = (self.section, dock); mark(room, place != self.place, "fresh"); self.place = place; self.page = column(self.px(18)); self.page.set_border_width(self.px(28))
         full = self.get_allocated_width() if self.get_allocated_width() > 100 else Gdk.Screen.get_default().get_width()
         target = min(self.px(width), full); self.wide = target >= self.px(720); self.columns3 = target >= self.px(900)
@@ -602,24 +603,29 @@ class App(Gtk.Window):
                 area.pack_start(box, False, False, 0)
             area.pack_start(self.button("Neu suchen", self.again, icon="view-refresh"), False, False, 0); area.get_children()[-1].set_halign(Gtk.Align.START); area.show_all()
         self.work(core.online, checked); self.work(core.wifi_networks, found)
-    def wifi_login(self, name, locked):
-        if self.remote: return
-        d = Gtk.Dialog(transient_for=self, modal=True, title="WLAN"); d.set_decorated(False); d.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(d, True, "dialog")
-        box = d.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(16)); info = label("Passwort eingeben" if locked else "Offenes WLAN ohne Passwort", "sub", wrap=True); info.set_max_width_chars(40)
-        password = Gtk.Entry(); password.set_visibility(False); password.set_placeholder_text("WLAN-Passwort"); password.set_width_chars(34)
+    def secret_dialog(self, title, icon, text, hint, yes, busy, action, needed=True):
+        """Asks for a password and stays open until action(secret, done) worked. Returns True then."""
+        d = Gtk.Dialog(transient_for=self, modal=True, title=title); d.set_decorated(False); d.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(d, True, "dialog")
+        box = d.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(16)); info = label(text, "sub", wrap=True); info.set_max_width_chars(40)
+        password = Gtk.Entry(); password.set_visibility(False); password.set_placeholder_text(hint); password.set_width_chars(34)
         eye = Gtk.CheckButton(label="Passwort anzeigen"); eye.connect("toggled", lambda c: password.set_visibility(c.get_active())); state = {"open": True}
-        def connect():
-            go.set_sensitive(False); info.set_text("Wird verbunden …"); secret = password.get_text() if locked else ""
+        def send():
+            secret = password.get_text() if needed else ""
+            if needed and not secret: return
+            go.set_sensitive(False); info.set_text(busy)
             def done(_, error):
-                if not error and self.reporter: self.reporter.wake.set()
                 if not state["open"]: return
                 if error: go.set_sensitive(True); info.set_text(error)
                 else: d.response(1)
-            self.work(lambda: core.wifi_connect(name, secret), done)
-        go = self.button("Verbinden", connect, "go"); foot = row(self.px(10)); foot.set_halign(Gtk.Align.END); foot.pack_start(self.button("Abbrechen", lambda: d.response(0)), False, False, 0); foot.pack_start(go, False, False, 0)
-        password.connect("activate", lambda *_: go.get_sensitive() and connect())
-        for w in (self.titled("network-wireless", "accent", label(name, "h2"), info, size=46),) + ((password, eye) if locked else ()) + (foot,): box.pack_start(w, False, False, 0)
-        d.show_all(); (password if locked else go).grab_focus(); self.asking = True; self.asked = d; ok = d.run() == 1; state["open"] = False; self.asking = False; self.asked = None; d.destroy()
+            action(secret, done)
+        go = self.button(yes, send, "go"); foot = row(self.px(10)); foot.set_halign(Gtk.Align.END); foot.pack_start(self.button("Abbrechen", lambda: d.response(0)), False, False, 0); foot.pack_start(go, False, False, 0)
+        password.connect("activate", lambda *_: go.get_sensitive() and send())
+        for w in (self.titled(icon, "accent", label(title, "h2"), info, size=46),) + ((password, eye) if needed else ()) + (foot,): box.pack_start(w, False, False, 0)
+        d.show_all(); (password if needed else go).grab_focus(); self.asking = True; self.asked = d; ok = d.run() == 1; state["open"] = False; self.asking = False; self.asked = None; d.destroy(); return ok
+    def wifi_login(self, name, locked):
+        if self.remote: return
+        def connect(secret, done): self.work(lambda: core.wifi_connect(name, secret), lambda r, e: (not e and self.reporter and self.reporter.wake.set(), done(r, e)))
+        ok = self.secret_dialog(name, "network-wireless", "Passwort eingeben" if locked else "Offenes WLAN ohne Passwort", "WLAN-Passwort", "Verbinden", "Wird verbunden …", connect, locked)
         if ok and self.section in ("wifi", "assistant"): self.again()
 
     # ---------------------------------------------------------------- rescue: three columns side by side, like “USB erstellen”
@@ -651,7 +657,7 @@ class App(Gtk.Window):
         if self.target not in usable:
             old = [t for t in usable if self.target and t.path == self.target.path]; self.target = old[0] if old else usable[0] if len(usable) == 1 else None
         files = bool(d and d.readable_parts)
-        if self.mode == "files" and not files: self.mode = "image"
+        if self.mode != "image" and not files: self.mode = "image"
         self.add_all(self.header("Festplatte retten", "Festplatte wählen, Ziel wählen, fertig."))
         if error: self.add_all(self.note(error))
         # 1 – the faulty disk
@@ -670,10 +676,13 @@ class App(Gtk.Window):
         for h in hints: two.pack_start(label(h, "dim", wrap=True, chars=30), False, False, 0)
         if d:
             two.pack_start(label("Was soll gerettet werden?", "name"), False, False, 0)
-            for mode, name, text in (("image", "Ganze Festplatte", "Empfohlen, auch bei Defekten. Das Abbild öffnest du am Mac."), ("files", "Nur Dateien", "Schneller, für lesbare Festplatten. Klappt es nicht, folgt die ganze Festplatte." if files else "Hier nicht möglich (verschlüsselt oder beschädigt).")):
+            for mode, name, text in (("image", "Ganze Festplatte", "Empfohlen, auch bei Defekten. Das Abbild öffnest du am Mac."), ("files", "Nur Dateien", "Schneller, für lesbare Festplatten. Klappt es nicht, folgt die ganze Festplatte." if files else "Hier nicht möglich (verschlüsselt oder beschädigt)."),
+                                     ("pick", "Nur bestimmte Ordner", self.pick_text() or "Zum Beispiel nur Bilder und Dokumente. Schont die Festplatte.")):
+                if mode == "pick" and not files: continue
                 b = self.item(name, text, lambda m=mode: self.pick_mode(m), self.mode == mode); b.set_sensitive(mode == "image" or files); two.pack_start(b, False, False, 0)
+            self.unlock_row = column(self.px(8)); two.pack_start(self.unlock_row, False, False, 0)
         # 3 – name and start
-        ready = bool(d and self.target); three = self.step_card(3, "Retten", ready); ring, _ = self.ring(116); three.pack_start(ring, False, False, 0)
+        ready = bool(d and self.target and (self.mode != "pick" or self.pick)); three = self.step_card(3, "Retten", ready); ring, _ = self.ring(116); three.pack_start(ring, False, False, 0)
         three.pack_start(label("Auftragsnummer oder Name", "name"), False, False, 0)
         self.entry = Gtk.Entry(); self.entry.set_max_length(60); self.entry.set_width_chars(8); self.entry.set_text(self.title_text); self.entry.set_placeholder_text("z. B. 4711"); self.entry.connect("changed", lambda e: setattr(self, "title_text", e.get_text()))
         self.entry.connect("activate", lambda *_: self.go_button.get_sensitive() and self.start()); three.pack_start(self.entry, False, False, 0)
@@ -689,6 +698,7 @@ class App(Gtk.Window):
         hint = self.icon("dialog-information", 16); box = row(self.px(12)); mark(box, True, "card"); box.pack_start(hint, False, False, 0)
         box.pack_start(label("Danach: Zielfestplatte an den Mac anschließen und in OS Studio unter Werkstatt → Datenrettung „Daten öffnen“ wählen.", "dim", wrap=True, chars=120), True, True, 0); self.add_all(box)
         self.shown()
+        if d: self.show_lock(d)
         if ready: self.entry.grab_focus(); self.entry.set_position(-1)
         self.search += 1; search = self.search
         for x in self.disks:
@@ -703,29 +713,112 @@ class App(Gtk.Window):
         level, text = self.health.get(d.path, ("unknown", ""))
         for x in ("good", "warning", "bad", "unknown"): mark(badge, x == level, x)
         badge.set_text({"good": "In Ordnung", "warning": "Auffällig", "bad": "Defekt", "unknown": "Unbekannt"}[level]); detail.set_text(text)
-    def choose_source(self, d): self.source = d; self.target = None; self.show_rescue()
+    def choose_source(self, d):
+        if self.source is not d: self.pick = None; self.mode = "image" if self.mode == "pick" else self.mode
+        self.source = d; self.target = None; self.show_rescue()
     def pick_target(self, t): self.target = t; self.show_rescue()
-    def pick_mode(self, mode): self.mode = mode; self.show_rescue()
+    def pick_mode(self, mode):
+        if mode == "pick": self.folders_page()
+        else: self.mode = mode; self.show_rescue()
+
+    # ---------------------------------------------------------------- encrypted disks
+    def show_lock(self, d):
+        """Offers the password as soon as it is known that the chosen disk has an encrypted area."""
+        key, visit, line = (d.path, d.serial), self.visit, self.unlock_row
+        def show(names, error=None):
+            if names is None: return
+            self.crypt[key] = names
+            if visit != self.visit or not names: return
+            line.pack_start(label(f"Verschlüsselt mit {' und '.join(names)}. Mit dem Passwort des Kunden lassen sich auch die Dateien retten.", "warntext", wrap=True, chars=30), False, False, 0)
+            line.pack_start(self.button("Mit Passwort öffnen …", lambda: self.unlock(d), icon="dialog-password"), False, False, 0); line.show_all()
+        if key in self.crypt: show(self.crypt[key])
+        else: self.work(lambda: core.locked(d), show)
+    def unlock(self, d):
+        if self.remote: return
+        def opening(secret, done): self.work(lambda: self.open_locks(d, secret), done)
+        if self.secret_dialog(d.name, "dialog-password", "Passwort oder Wiederherstellungsschlüssel des Kunden. Es wird nicht gespeichert.", "Passwort oder Schlüssel", "Öffnen", "Wird geöffnet, das kann etwas dauern …", opening): self.show_rescue()
+    def open_locks(self, d, secret):
+        """In the background: opens the disk and looks again, because the opened area has its own file system."""
+        core.unlock(d, secret); found = core.disks(); self.disks = self.seen = found; new = next((x for x in found if x.path == d.path and x.serial == d.serial), None)
+        if not new: raise RuntimeError("Die Festplatte ist nicht mehr angeschlossen.")
+        self.crypt[(d.path, d.serial)] = core.locked(new)
+        if self.source and self.source.path == d.path: self.source = new
+        return new
+
+    # ---------------------------------------------------------------- only some folders
+    def pick_text(self):
+        if not self.pick: return ""
+        names = [n for k, n, _ in core.GROUPS if k in self.pick["groups"]] + [p.rsplit("/", 1)[-1] or "Alles" for _, p in self.pick["paths"]]
+        return "Ausgewählt: " + ", ".join(names[:6]) + (f" und {len(names) - 6} weitere" if len(names) > 6 else "")
+    def folders_page(self):
+        d = self.source; self.section = "rescue"; self.close_folders(); self.waiting("Ordner werden gelesen …", dock=False); visit = self.visit; self.preparing = True
+        def read(): f = core.Folders(d); return f, f.groups()
+        def done(found, error):
+            self.preparing = False
+            if visit != self.visit or self.source is not d or error or not found[0].places:
+                if found: self.work(found[0].close, lambda *_: None)
+                if visit == self.visit: self.show_rescue(error or "Die Ordner dieser Festplatte sind nicht lesbar. Bitte „Ganze Festplatte“ wählen.")
+                return
+            self.folders, self.groups_found = found; self.listing = None; old = self.pick or {"groups": [], "paths": []}; self.draft = {"groups": [g for g in old["groups"] if g in self.groups_found], "paths": list(old["paths"])}
+            places = list(self.folders.places); self.at_folder = (places[0], "") if len(places) == 1 else None; self.draw_folders()
+        self.work(read, done)
+    def close_folders(self):
+        f, self.folders = self.folders, None
+        if f: f.close()
+    def draw_folders(self):
+        self.frame(dock=False); visit = self.visit; draft = self.draft; self.add_all(self.header("Welche Ordner sollen gerettet werden?", "Oben die üblichen Ordner aller Benutzer, unten jeder andere."))
+        def toggle(kind, value):
+            (draft[kind].remove if value in draft[kind] else draft[kind].append)(value); bar = self.scroll.get_vadjustment(); height = bar.get_value(); self.draw_folders(); now = self.visit
+            GLib.timeout_add(60, lambda: (now == self.visit and self.scroll.get_vadjustment().set_value(height), False)[1])      # the list stays where it was
+        icons = dict(desktop="user-desktop", documents="folder-documents", pictures="folder-pictures", movies="folder-videos", music="folder-music", downloads="folder-download", mail="mail-unread")
+        tiles = [self.item(("✓  " if k in draft["groups"] else "") + n, "1 Ordner" if self.groups_found[k] == 1 else f"{self.groups_found[k]} Ordner", lambda k=k: toggle("groups", k), k in draft["groups"], self.icon(icons[k], 20)) for k, n, _ in core.GROUPS if k in self.groups_found]
+        if tiles: self.add_all(label("Übliche Ordner", "h2"), self.grid(tiles, 4 if self.columns3 else 2))
+        box = column(self.px(8)); at = self.at_folder; places = self.folders.places; line = row(self.px(8))
+        if at:
+            def up(): self.at_folder = (at[0], at[1].rpartition("/")[0]) if at[1] else None if len(places) > 1 else at; self.draw_folders()
+            back = self.button("Zurück", up, icon="go-previous"); back.set_sensitive(bool(at[1]) or len(places) > 1); line.pack_start(back, False, False, 0)
+        line.pack_start(label(" › ".join([places[at[0]][0]] + [x for x in at[1].split("/") if x]) if at else "Alle Bereiche der Festplatte", "name", wrap=True, chars=70), False, False, 0)
+        self.add_all(label("Andere Ordner", "h2"), line, box)
+        def fill(names, error):
+            if visit != self.visit: return
+            if not names: box.pack_start(label("Keine weiteren Ordner hier.", "dim"), False, False, 0)
+            for volume, path, name in names or []:
+                on = [volume, path] in draft["paths"]; above = any(v == volume and (path.startswith(p + "/") or not p) and p != path for v, p in draft["paths"]); entry = row(self.px(8))
+                b = self.item(("✓  " if on or above else "") + name, "Im gewählten Ordner enthalten" if above else "Ausgewählt" if on else "Zum Auswählen anklicken", lambda v=volume, p=path: toggle("paths", [v, p]), on or above, self.icon("folder", 18)); b.set_sensitive(not above)
+                entry.pack_start(b, True, True, 0); entry.pack_start(self.button("Öffnen", lambda v=volume, p=path: self.enter_folder(v, p)), False, False, 0); box.pack_start(entry, False, False, 0)
+            box.show_all()
+        def read():
+            self.listing = (at, [(at[0], f"{at[1]}/{n}".strip("/"), n) for n in self.folders.names(*at)] if at else [(v, "", n) for v, (n, _) in places.items()]); return self.listing[1]
+        count = len(draft["groups"]) + len(draft["paths"])
+        def leave(keep):
+            if keep: self.pick = draft; self.mode = "pick"
+            elif not self.pick and self.mode == "pick": self.mode = "image"
+            self.work(self.close_folders, lambda *_: self.show_rescue())
+        self.foot.pack_start(self.button("Abbrechen", lambda: leave(False)), False, False, 0); go = self.button("Auswahl übernehmen", lambda: leave(True), "go"); go.set_sensitive(count > 0); self.foot.pack_end(go, False, False, 0)
+        self.shown()
+        if self.listing and self.listing[0] == at: fill(self.listing[1], None)
+        else: self.work(read, fill)
+    def enter_folder(self, volume, path): self.at_folder = (volume, path); self.draw_folders()
 
     def start(self):
         title = self.title_text = self.entry.get_text().strip()
         if not title: self.message("Auftragsnummer fehlt", "Bitte eine Auftragsnummer oder einen Namen eingeben, damit du die Rettung in OS Studio wiederfindest."); self.entry.grab_focus(); return
         def failed(text): self.show_rescue(); self.message("Zielfestplatte nicht nutzbar", text)
         def again(percent): return self.dialog("Angefangene Rettung gefunden", f"Auf der Zielfestplatte liegt eine angefangene Rettung dieser Festplatte ({percent} %). Dort weitermachen?", [("Neu beginnen", False, "plain"), ("Weitermachen", True, "go")], "media-playback-start", "accent")
-        self.begin(self.source, self.target, self.mode, title, again, failed, lambda: None)
-    def begin(self, d, part, mode, title, again, failed, started):
+        self.begin(self.source, self.target, "files" if self.mode == "pick" else self.mode, title, again, failed, lambda: None, self.pick if self.mode == "pick" else None)
+    def begin(self, d, part, mode, title, again, failed, started, pick=None):
         """Prepares the target disk and starts; the same for orders on this screen and from OS Studio."""
         target = core.Target(part); self.preparing = True
         self.waiting("Zielfestplatte wird vorbereitet …", dock=False)          # no way to start a second one meanwhile
         def prepare():
-            target.mount()
+            self.close_folders(); target.mount()
             for _, r in core.saved_reports(target.root):         # reports from a rescue without internet
                 if self.reporter and not r.get("synced"): self.reporter.push(r, urgent=True)
             return core.resumable(target.root, d) if mode == "image" else None
         def ready(found, error):
             if error: self.preparing = False; failed(error); return
             resume = found if found and again(int(found[1].get("progress", 0) * 100)) else None
-            self.ejected = None; self.job = core.Job(d, target, mode, title, self.changed, self.health.get(d.path, ("unknown", "")), resume); self.preparing = False
+            self.ejected = None; self.job = core.Job(d, target, mode, title, self.changed, self.health.get(d.path, ("unknown", "")), resume, pick); self.preparing = False
             self.go("rescue"); self.job.start(); started()
         self.work(prepare, ready)
 
@@ -741,12 +834,14 @@ class App(Gtk.Window):
         found = core.disks(); known = {(d.path, d.serial) for d in self.seen}; self.seen = found
         for d in found:
             if (d.path, d.serial) not in known or d.path not in self.health: self.health[d.path] = core.health(d)
+            if (d.path, d.serial) not in self.crypt: self.crypt[(d.path, d.serial)] = core.locked(d)
     def order(self, action, data, answer):
         job = self.job; active = bool(job and job.active)
         if action == "start":
             title = str(data.get("title") or "").strip()[:60]; mode = data.get("mode")
             if active or self.preparing: return answer(False, "Auf diesem Rechner läuft schon eine Rettung.")
             if job and self.ejected == "busy": return answer(False, "Die Zielfestplatte wird gerade ausgeworfen. Bitte gleich noch einmal versuchen.")
+            groups = [k for k, _, _ in core.GROUPS if k in (data.get("groups") or [])]; pick = {"groups": groups, "paths": []} if groups and mode == "files" else None
             if not title or mode not in ("image", "files"): return answer(False, "Bitte eine Auftragsnummer oder einen Namen eingeben.")
             self.preparing = True
             def ready(found, error):
@@ -754,11 +849,19 @@ class App(Gtk.Window):
                 if error: return answer(False, error)
                 d, part = found
                 if mode == "files" and not d.readable_parts: return answer(False, "Von dieser Festplatte lassen sich keine einzelnen Dateien lesen. Bitte „Ganze Festplatte“ wählen.")
-                self.source, self.target, self.mode, self.title_text = d, part, mode, title
+                self.source, self.target, self.mode, self.title_text, self.pick = d, part, "pick" if pick else mode, title, pick
                 def failed(text): self.show_rescue(text); answer(False, text)
-                self.begin(d, part, mode, title, lambda percent: data.get("resume", True), failed, lambda: answer(True, "Die Rettung läuft."))
+                self.begin(d, part, mode, title, lambda percent: data.get("resume", True), failed, lambda: answer(True, "Die Rettung läuft."), pick)
             def find(): self.disks = self.seen = core.disks(); return core.chosen(data, self.seen)
             self.work(find, ready)
+        elif action == "unlock":
+            if self.busy(): return answer(False, "Auf diesem Rechner läuft gerade eine Rettung.")
+            if data.get("problem") or not data.get("secret"): return answer(False, data.get("problem") or "Bitte das Passwort eingeben.")
+            self.preparing = True
+            def tried(_, error):
+                self.preparing = False; answer(not error, error or "Die Festplatte ist geöffnet.")
+                if self.section == "rescue" and not self.job: self.show_rescue()
+            self.work(lambda: self.open_locks(core.chosen_disk(data, core.disks()), data["secret"]), tried)
         elif action == "delete":
             keys = [k for k in data.get("keys") or [] if isinstance(k, str)][:10]
             if self.busy(): return answer(False, "Auf diesem Rechner läuft gerade eine Rettung. Bitte danach löschen.")
@@ -815,7 +918,7 @@ class App(Gtk.Window):
         disk = self.job.disk; level = {"good": ("In Ordnung", "good"), "warning": ("Auffällig", "warning"), "bad": ("Defekt", "bad")}.get(r.get("health"), ("Unbekannt", "unknown"))
         right = column(self.px(14)); right.pack_start(self.grid(tiles, 2), False, False, 0)
         right.pack_start(self.card(self.titled("drive-harddisk", "accent", disk.name, core.size(disk.bytes) + (" · " + r["health_detail"] if r.get("health_detail") else ""), label(level[0], "badge", level[1]), chars=30),
-                                   self.titled("drive-harddisk-usb", "green", self.job.target.name, "Ganze Festplatte als Abbild" if self.job.mode == "image" else "Nur Dateien", chars=30), spacing=14), True, True, 0)
+                                   self.titled("drive-harddisk-usb", "green", self.job.target.name, "Ganze Festplatte als Abbild" if self.job.mode == "image" else "Nur ausgewählte Ordner" if self.job.pick else "Nur Dateien", chars=30), spacing=14), True, True, 0)
         self.add_all(head); both = self.grid([left, right], 2 if self.columns3 else 1); self.page.pack_start(both, False, False, 0)
         self.pause = self.button("Anhalten", self.stop, icon="media-playback-pause"); self.foot.pack_start(self.pause, False, False, 0)
         self.other = self.button("Nächsten Weg versuchen", self.skip, icon="media-skip-forward"); self.foot.pack_start(self.other, False, False, 0)
@@ -858,7 +961,7 @@ class App(Gtk.Window):
         if self.ejected != "busy": b = self.button("Nächste Festplatte", self.next, "go"); self.foot.pack_end(b, False, False, 0)
         self.foot.show_all()
     def eject(self, job):
-        self.ejected = "busy"
+        self.ejected = "busy"; self.crypt.clear()               # the rescue closed what a password had opened
         def go():
             for _ in range(20):                                  # let the database confirm first, so the saved report knows it
                 if not self.reporter or job.report.get("synced"): break
@@ -874,7 +977,7 @@ class App(Gtk.Window):
         if self.ask("Rettung anhalten?" if image else "Kopieren anhalten?", "Du kannst sie später mit derselben Zielfestplatte fortsetzen." if image else "Bereits kopierte Dateien bleiben erhalten.", "Anhalten") and self.job.active:
             if self.pause.get_parent(): self.pause.set_sensitive(False)
             self.job.stop()
-    def next(self): self.job = None; self.title_text = ""; self.source = self.target = None; self.mode = "image"; self.find_disks()
+    def next(self): self.job = None; self.title_text = ""; self.source = self.target = None; self.mode = "image"; self.pick = None; core.forget(); self.find_disks()
 
     # ---------------------------------------------------------------- power
     def power_off(self, restart=False):

@@ -9,6 +9,6 @@
 - **“Data rescue” tab in the workshop:** all rescues of the location with progress and result. “Open data” shows the rescued files.
 - **Own login per stick:** sticks only see their own reports and orders and can be locked.
 
-The workshop server needs the migrations `1766400000_rescue.js` (reports), `1766500000_rescue_remote.js` (remote rescue), `1766600000_rescue_assign.js` (assignment to a location) and `1766700000_rescue_delete.js` (deleting remotely) from `server/pb_migrations` once. The stick is based on [SystemRescue](https://www.system-rescue.org/).
+The workshop server needs the migrations `1766400000_rescue.js` (reports), `1766500000_rescue_remote.js` (remote rescue), `1766600000_rescue_assign.js` (assignment to a location), `1766700000_rescue_delete.js` (deleting remotely) and `1766800000_rescue_central.js` (reports without a location, unlocking remotely) from `server/pb_migrations` once. The stick is based on [SystemRescue](https://www.system-rescue.org/).
 
 Universal for Intel and Apple Silicon, macOS 13 or later. Build 112.

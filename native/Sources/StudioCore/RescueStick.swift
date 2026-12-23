@@ -105,12 +105,15 @@ public enum RescueStick {
 public extension Workshop {
     /// Report of one rescue, written by a rescue stick.
     struct Rescue: Codable, Identifiable, Equatable, Sendable {
+        /// Location it belongs to; empty until one takes it, then all locations see it.
+        public var location = ""
+        public var isFree: Bool { location.isEmpty }
         public var id = "", key = "", title = "", machine = "", disk = "", serial = "", health = "", healthDetail = ""
         public var mode = "", state = "", target = "", folder = "", message = ""
         public var diskBytes = 0.0, rescuedBytes = 0.0, badBytes = 0.0, progress = 0.0
         public var created: Date?, updated: Date?
         enum CodingKeys: String, CodingKey {
-            case id, key, title, machine, disk, serial = "disk_serial", health, healthDetail = "health_detail", mode, state, target, folder, message
+            case location, id, key, title, machine, disk, serial = "disk_serial", health, healthDetail = "health_detail", mode, state, target, folder, message
             case diskBytes = "disk_bytes", rescuedBytes = "rescued_bytes", badBytes = "bad_bytes", progress, created, updated
         }
         public init() {}
@@ -119,7 +122,7 @@ public extension Workshop {
             func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
             func number(_ key: CodingKeys) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil) ?? 0 }
             id = try c.decode(String.self, forKey: .id)
-            key = text(.key); title = text(.title); machine = text(.machine); disk = text(.disk); serial = text(.serial); health = text(.health); healthDetail = text(.healthDetail)
+            location = text(.location); key = text(.key); title = text(.title); machine = text(.machine); disk = text(.disk); serial = text(.serial); health = text(.health); healthDetail = text(.healthDetail)
             mode = text(.mode); state = text(.state); target = text(.target); folder = text(.folder); message = text(.message)
             diskBytes = number(.diskBytes); rescuedBytes = number(.rescuedBytes); badBytes = number(.badBytes); progress = min(1, max(0, number(.progress)))
             created = Workshop.date(text(.created)); updated = Workshop.date(text(.updated))
@@ -128,6 +131,21 @@ public extension Workshop {
         public var hasGaps: Bool { badBytes > 0 || message.hasPrefix("Dateien kopiert, aber") }
         /// Running, but the stick has not reported for a while: switched off, or no internet.
         public func isSilent(now: Date = Date()) -> Bool { state == "running" && now.timeIntervalSince(updated ?? now) > 300 }
+        /// Customer data that has been lying around for `days` days and still exists.
+        public func isOutdated(days: Int, now: Date = Date()) -> Bool {
+            guard days > 0, rescuedBytes > 0, state != "running" || isSilent(now: now), let date = updated ?? created else { return false }
+            return now.timeIntervalSince(date) >= Double(days) * 86_400
+        }
+        /// Finished, but the saved data is gone; only the report is left.
+        public var isErased: Bool { state == "done" && rescuedBytes == 0 }
+        /// Not finished: running, paused or failed.
+        public var isOpen: Bool { state != "done" }
+        /// Share of the disk that was saved, for whole disks only. Rounded down, so a gap never reads "100 %".
+        public var savedPercent: Double? {
+            guard mode == "image", diskBytes > 0, rescuedBytes > 0 else { return nil }
+            let percent = min(100, rescuedBytes / diskBytes * 100)
+            return badBytes > 0 ? min(99.99, (percent * 100).rounded(.down) / 100) : percent
+        }
         public func matches(_ query: String) -> Bool {
             query.isEmpty || [title, machine, disk, serial, target, message].contains { $0.localizedCaseInsensitiveContains(query) }
         }
@@ -167,6 +185,8 @@ public extension Workshop {
     struct RescueMachine: Codable, Identifiable, Equatable, Sendable {
         public struct Disk: Codable, Identifiable, Equatable, Hashable, Sendable {
             public var path, name, serial: String, bytes: Int64, usb: Bool, kind, formats: String, files: Bool, health, detail: String
+            /// Encrypted, and nobody has entered the password yet.
+            public var locked: Bool?
             public var id: String { path + serial }
         }
         public struct Target: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -177,13 +197,15 @@ public extension Workshop {
             public var key, title, state, mode, step: String, way, ways: Int, progress, rescued, bad, speed: Double
             public var running: Bool { state == "running" }
         }
-        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job?, stick: String?, home: String? }
+        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job?, stick: String?, home: String?, key: String? }
         public var id = "", stick = "", session = "", machine = ""
         /// Location that took it; empty after every start, then all locations see it.
         public var location = ""
         public var isFree: Bool { location.isEmpty }
         /// Name of the stick and the location that made it.
         public var stickName = "", home = ""
+        /// Public key of this start; passwords are encrypted for it.
+        public var key = ""
         public var disks: [Disk] = [], targets: [Target] = [], job: Job?
         public var updated: Date?
         enum CodingKeys: String, CodingKey { case id, stick, session, machine, location, data, updated }
@@ -193,21 +215,30 @@ public extension Workshop {
             machine = (try? c.decode(String.self, forKey: .machine)) ?? ""
             location = (try? c.decode(String.self, forKey: .location)) ?? ""
             updated = Workshop.date((try? c.decode(String.self, forKey: .updated)) ?? "")
-            if let content = try? c.decode(Content.self, forKey: .data) { stickName = content.stick ?? ""; home = content.home ?? ""; disks = content.disks; targets = content.targets; job = content.job }
+            if let content = try? c.decode(Content.self, forKey: .data) { stickName = content.stick ?? ""; home = content.home ?? ""; key = content.key ?? ""; disks = content.disks; targets = content.targets; job = content.job }
         }
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(id, forKey: .id); try c.encode(stick, forKey: .stick); try c.encode(session, forKey: .session); try c.encode(machine, forKey: .machine); try c.encode(location, forKey: .location)
-            try c.encode(Content(disks: disks, targets: targets, job: job, stick: stickName, home: home), forKey: .data)
+            try c.encode(Content(disks: disks, targets: targets, job: job, stick: stickName, home: home, key: key), forKey: .data)
         }
         /// It reports at least every 15 seconds.
         public func isOnline(now: Date = Date()) -> Bool { updated.map { now.timeIntervalSince($0) < 75 } ?? false }
         /// Never the disk that is being rescued itself.
         public func targets(for disk: Disk) -> [Target] { targets.filter { $0.disk != disk.path } }
         /// Content of a start order; the stick checks that both disks are still the same ones.
-        public static func order(source: Disk, target: Target, mode: String, title: String, resume: Bool) -> [String: Any] {
-            ["source": ["path": source.path, "serial": source.serial, "bytes": source.bytes], "target": ["path": target.path, "serial": target.serial, "bytes": target.bytes],
+        public static func order(source: Disk, target: Target, mode: String, title: String, resume: Bool, groups: [String] = []) -> [String: Any] {
+            ["source": identity(source), "groups": groups, "target": ["path": target.path, "serial": target.serial, "bytes": target.bytes],
              "mode": mode, "title": title, "resume": resume]
+        }
+        private static func identity(_ disk: Disk) -> [String: Any] { ["path": disk.path, "serial": disk.serial, "bytes": disk.bytes] }
+        /// Content of an unlock order. The password is encrypted for the rescue computer; the server only passes it on.
+        public func unlockOrder(_ disk: Disk, password: String) throws -> [String: Any] {
+            guard let raw = Data(base64Encoded: key), let theirs = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: raw) else { throw Workshop.Failure.invalidResponse }
+            let mine = Curve25519.KeyAgreement.PrivateKey()
+            let secret = try mine.sharedSecretFromKeyAgreement(with: theirs)
+                .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(), sharedInfo: Data("osstudio-unlock \(session)".utf8), outputByteCount: 32)
+            return ["source": Self.identity(disk), "key": mine.publicKey.rawRepresentation.base64EncodedString(), "box": try ChaChaPoly.seal(Data(password.utf8), using: secret).combined.base64EncodedString()]
         }
     }
     struct RescueCommand: Decodable, Sendable { public var id: String, state: String, answer: String }

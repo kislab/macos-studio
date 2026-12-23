@@ -11,9 +11,11 @@ enum AppSettings {
     static let menuBarKey = "showMenuBarExtra"
     static let notifyKey = "notifyWhenDone"
     static let shareFirmwareKey = "shareFirmwareInNetwork"
+    /// Days after which old rescued customer data is brought up; 0 = never.
+    static let rescueReminderKey = "rescueReminderDays"
     /// Preferences "Alle Einstellungen zurücksetzen" removes. Update bookkeeping stays.
     static let resettable = ["selectedTargetMac", "macCategoryFilter", "macYearFilter", "firmwareFolder",
-                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey, notifyKey, shareFirmwareKey]
+                             showChangelogKey, otherMacsKey, photosKey, discoveryKey, signingKey, menuBarKey, notifyKey, shareFirmwareKey, rescueReminderKey]
 }
 
 @MainActor final class SettingsState: ObservableObject {

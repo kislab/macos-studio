@@ -68,7 +68,8 @@ import rettung as r, rettung_core as core
 
 def disk(path, name, usb, parts): return core.Disk({"path": path, "name": path[5:], "model": name, "size": 10**12, "tran": "usb" if usb else "sata", "type": "disk", "serial": path, "rota": True, "children": parts})
 part = lambda path, fs, label: {"path": path, "name": path[5:], "type": "part", "fstype": fs, "label": label, "size": 9 * 10**11}
-stock = [disk("/dev/sda", "KAPUTT", False, [part("/dev/sda1", "hfsplus", "Macintosh HD")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")]), disk("/dev/sdc", "APFS", True, [part("/dev/sdc1", "apfs", "")])]
+full = [disk("/dev/sda", "KAPUTT", False, [part("/dev/sda1", "hfsplus", "Macintosh HD")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")]), disk("/dev/sdc", "APFS", True, [part("/dev/sdc1", "apfs", "")])]
+stock = list(full)
 modes = {"current": (1280, 800)}
 core.disks = lambda: list(stock); core.health = lambda d: ("bad", "Defekte Sektoren"); core.online = lambda: "WLAN „Laden“"; core.run = lambda *a, **k: (0, "", "")
 core.screens = lambda: [{"name": "eDP-1", "modes": [(2560, 1600), (1280, 800)], "best": (2560, 1600), "current": modes["current"], "main": True}]
@@ -112,7 +113,7 @@ class Target:
     def unmount(self): return True
 class Job:
     active = property(lambda s: s.report["state"] == "running")
-    def __init__(self, d, t, mode, title, changed, health, resume): self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.way = 3; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
+    def __init__(self, d, t, mode, title, changed, health, resume, pick=None): self.pick = pick; self.disk, self.target, self.mode, self.changed, self.resume, self.speed, self.step = d, t, mode, changed, resume, 5e7, "Lesen"; self.way = 3; self.report = dict(key="k", title=title, state="running", progress=.42, rescued_bytes=4.2e11, bad_bytes=0, health=health[0], health_detail=health[1], message="")
     def start(self): self.changed(self)
     def stop(self): self.report.update(state="paused", message="Angehalten"); self.changed(self)
 core.Target, core.Job = Target, Job; core.saved_reports = lambda root: []; core.resumable = lambda root, d: ("x", {"progress": .3}); r.time.sleep = lambda s: None
@@ -124,6 +125,26 @@ a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festpla
 stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
 def broken(): raise RuntimeError("lsblk fehlt")
 r.traceback.print_exc = lambda: None; core.disks = broken; a.find_disks(); settle(); assert "lsblk fehlt" in texts(a); a.go("home"); settle()
+# Encrypted disk and only some folders
+class Folders:
+    open = 0
+    def __init__(self, d): Folders.open += 1; self.places = {"/dev/sda1": ("Windows", None)}
+    def groups(self): return {"documents": 2, "pictures": 1}
+    def names(self, v, p): return {"": ["Users", "Fotos"], "Users": ["Anna"]}.get(p, [])
+    def close(self): Folders.open -= 1
+opened = []; core.disks = lambda: list(full); core.Folders = Folders; core.locked = lambda d: ["BitLocker"] if d.path == "/dev/sda" and not opened else []
+def unlock(d, secret):
+    if secret != "richtig": raise RuntimeError("Das Passwort stimmt nicht.")
+    opened.append(secret)
+core.unlock = unlock; a.job = None; a.crypt = {}; a.source = a.target = None; a.go("home"); settle(); a.find_disks(); settle(); a.choose_source(a.disks[0]); settle(); assert "Mit Passwort öffnen …" in texts(a)
+a.open_locks(a.source, "richtig"); a.show_rescue(); settle(); assert "Mit Passwort öffnen …" not in texts(a)
+press(a, "Nur bestimmte Ordner"); assert "Dokumente" in texts(a) and "Musik" not in texts(a) and "Fotos" in texts(a) and Folders.open == 1
+press(a, "Dokumente"); press(a, "Fotos"); assert a.draft == {"groups": ["documents"], "paths": [["/dev/sda1", "Fotos"]]}; press(a, "✓  Dokumente"); press(a, "Bilder"); press(a, "Auswahl übernehmen")
+assert a.mode == "pick" and a.pick == {"groups": ["pictures"], "paths": [["/dev/sda1", "Fotos"]]} and Folders.open == 0 and "Ausgewählt: Bilder, Fotos" in texts(a)
+press(a, "Nur bestimmte Ordner"); press(a, "✓  Bilder"); press(a, "Abbrechen"); assert a.mode == "pick" and a.pick["groups"] == ["pictures"] and Folders.open == 0; a.pick_mode("image"); settle(); a.source = a.target = None
+replies = []; a.order("unlock", dict(problem="kaputt"), lambda ok, text: replies.append((ok, text))); assert replies == [(False, "kaputt")]
+core.chosen_disk = lambda data, disks: disks[0]; a.order("unlock", dict(secret="falsch"), lambda ok, text: replies.append((ok, text))); settle(); assert replies[-1] == (False, "Das Passwort stimmt nicht."); a.order("unlock", dict(secret="richtig"), lambda ok, text: replies.append((ok, text))); settle(); assert replies[-1][0]
+a.go("home"); settle()
 # Earlier rescues: one, all, cancelled, from OS Studio
 saved = [dict(key=k, title=k.upper(), disk="KAPUTT", state=s, started=1.7e9, bytes=5 * 10**9, target="Sicherung", part=None) for k, s in (("a1", "done"), ("b2", "paused"), ("c3", "failed"))]; removed = []
 def delete_earlier(disks, name, keys): removed.append((name, sorted(keys))); saved[:] = [x for x in saved if x["key"] not in keys]; return set(keys)

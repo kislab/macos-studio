@@ -5,10 +5,17 @@ import SwiftUI
 /// Tab "Datenrettung" of "Werkstatt": reports from the rescue sticks of this location.
 struct RescueList: View {
     @ObservedObject var store: WorkshopStore
+    @ObservedObject var studio: StudioModel
     let query: String
     let createStick: () -> Void
     private struct Choice: Identifiable { let id = UUID(), ids: Set<String> }
     @State private var deleting: Choice?
+    /// 0 = rescues, 1 = stick and image
+    @State private var part = 0
+    @State private var showsErased = false
+    /// Rescues whose details are open.
+    @State private var expanded: Set<String> = []
+    @State private var reporting: Workshop.Rescue?
     @State private var locking: Workshop.StickAccess?
     @State private var opening = ""
     @State private var problem: String?
@@ -19,34 +26,110 @@ struct RescueList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(store.machines) { machineCard($0) }
-            if store.rescueMissing {
-                Label("Der Werkstatt-Server kennt die Datenrettung noch nicht. Dafür muss auf dem Server einmal das Update eingespielt werden.", systemImage: "server.rack")
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12, tint: .orange)
-            } else {
-                let shown = store.rescues.filter { $0.matches(query) }
-                if shown.isEmpty { store.rescues.isEmpty ? AnyView(intro) : AnyView(Text("Nichts gefunden.").foregroundStyle(.secondary).padding(20).frame(maxWidth: .infinity)) }
-                if store.rescues.count > 1 {
-                    HStack {
-                        Text("Rettungen").font(.headline)
-                        Spacer()
-                        Button("Rettungen löschen …", systemImage: "trash") { deleting = Choice(ids: []) }
-                    }.padding(.top, 6)
-                }
-                ForEach(shown) { row($0) }
-                if !store.sticks.isEmpty { stickList }
-            }
+            HStack {
+                FilterChips(options: [String(localized: "Rettungen"), String(localized: "Stick und Image")], selection: $part)
+                Spacer()
+                if part == 0, !store.rescues.isEmpty { manage }
+            }.padding(.bottom, 4)
+            if part == 1 { tools } else { rescues }
         }
         .task { await store.watchRescues() }
         .sheet(item: $remote) { RemoteRescueSheet(store: store, machineID: $0.id) }
         .confirmationDialog(ending?.action == "restart" ? "Rettungs-Rechner neu starten?" : "Rettungs-Rechner ausschalten?", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } })) {
             if let ending { Button(ending.action == "restart" ? "Neu starten" : "Ausschalten", role: .destructive) { send(ending.action, to: ending.machine) } }
         } message: { Text(ending?.machine.job?.running == true ? "Die laufende Rettung wird vorher angehalten und kann später fortgesetzt werden." : "Vorher wird alles gesichert.") }
+        .sheet(item: $reporting) { r in
+            ReportJobSheet(title: String(localized: "Kundenbericht zur Datenrettung"), subject: [r.disk, r.serial].filter { !$0.isEmpty }.joined(separator: " · "), job: ReportJob.remembered["rescue-" + r.id] ?? ReportJob(order: r.title)) { job in
+                ReportJob.remembered["rescue-" + r.id] = job; DeviceReport.saveRescue(r, job: job)
+            }
+        }
         .sheet(item: $deleting) { RescueDeleteSheet(store: store, chosen: $0.ids) }
         .confirmationDialog("Rettungs-Stick sperren?", isPresented: Binding(get: { locking != nil }, set: { if !$0 { locking = nil } }), presenting: locking) { stick in
             Button("Sperren", role: .destructive) { Task { await store.lock(stick) } }
         } message: { _ in Text("Der Stick kann danach keine Berichte mehr senden. Retten geht damit weiter. Zum Entsperren den Stick neu erstellen.") }
         .alert("Hinweis", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") { problem = nil } } message: { Text(problem ?? "") }
+    }
+
+    /// Things that are needed now and then, out of the way of the list.
+    private var manage: some View {
+        Menu {
+            Picker("An alte Kundendaten erinnern", selection: $store.reminderDays) {
+                ForEach([14, 30, 60, 90], id: \.self) { Text("nach \($0) Tagen").tag($0) }
+                Text("Nie").tag(0)
+            }.pickerStyle(.menu)
+            Divider()
+            Button("Rettungen löschen …", systemImage: "trash") { deleting = Choice(ids: []) }
+        } label: { Label("Verwalten", systemImage: "slider.horizontal.3") }.fixedSize()
+    }
+    /// From urgent to done: computers, what is still open, what is finished, and folded away what has been deleted.
+    @ViewBuilder private var rescues: some View {
+        if store.rescueMissing { missing } else {
+            if !store.outdatedRescues.isEmpty { reminder }
+            if !store.machines.isEmpty {
+                heading("Verbundene Rettungs-Rechner", store.machines.count)
+                ForEach(store.machines) { machineCard($0) }
+            }
+            let shown = store.rescues.filter { $0.matches(query) }
+            if shown.isEmpty { store.rescues.isEmpty ? AnyView(intro) : AnyView(Text("Nichts gefunden.").foregroundStyle(.secondary).padding(20).frame(maxWidth: .infinity)) }
+            group("Noch offen", shown.filter(\.isOpen))
+            group("Fertig", shown.filter { !$0.isOpen && !$0.isErased })
+            let erased = shown.filter(\.isErased)
+            if !erased.isEmpty {
+                Button { withAnimation(.easeOut(duration: 0.15)) { showsErased.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right").font(.caption.bold()).rotationEffect(.degrees(showsErased || !query.isEmpty ? 90 : 0))
+                        Text("Daten schon gelöscht")
+                        Text(verbatim: "\(erased.count)").foregroundStyle(.secondary)
+                    }.font(.headline).contentShape(Rectangle())
+                }.buttonStyle(.plain).padding(.top, 10)
+                if showsErased || !query.isEmpty { list(erased) }
+            }
+        }
+    }
+    private func heading(_ title: LocalizedStringKey, _ count: Int) -> some View {
+        HStack(spacing: 6) { Text(title); Text(verbatim: "\(count)").foregroundStyle(.secondary) }.font(.headline).padding(.top, 10)
+    }
+    @ViewBuilder private func group(_ title: LocalizedStringKey, _ rescues: [Workshop.Rescue]) -> some View {
+        if !rescues.isEmpty { heading(title, rescues.count); list(rescues) }
+    }
+    /// One card for the whole group, a line per rescue.
+    private func list(_ rescues: [Workshop.Rescue]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rescues) { r in
+                if r.id != rescues.first?.id { Divider().padding(.leading, 54) }
+                row(r)
+            }
+        }.card(radius: 12)
+    }
+    @ViewBuilder private var tools: some View {
+        if store.rescueMissing { missing } else {
+            VStack(alignment: .leading, spacing: 10) {
+                CardTitle(String(localized: "Rettungs-Stick mit OSStudio Revive"), symbol: "lifepreserver")
+                Text("Startet einen Intel-Mac oder PC direkt in das Rettungsprogramm. Berichte und Fernrettung laufen über OS Studio.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Rettungs-Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).buttonStyle(.borderedProminent).disabled(studio.busy || studio.loading || studio.scanning)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+            if !store.sticks.isEmpty { stickList }
+        }
+        Text("Image ohne OSStudio Revive").font(.headline).padding(.top, 6)
+        RescueCard(studio: studio)
+    }
+    private var missing: some View {
+        Label("Der Werkstatt-Server kennt die Datenrettung noch nicht. Dafür muss auf dem Server einmal das Update eingespielt werden.", systemImage: "server.rack")
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12, tint: .orange)
+    }
+    /// Old customer data: delete or keep, never on its own.
+    private var reminder: some View {
+        let old = store.outdatedRescues
+        return HStack(spacing: 12) {
+            IconTile(symbol: "calendar.badge.clock", color: .orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(old.count == 1 ? "1 Rettung ist älter als \(store.reminderDays) Tage" : "\(old.count) Rettungen sind älter als \(store.reminderDays) Tage").font(.headline)
+                Text("Kundendaten sollten nicht länger als nötig liegen bleiben. Gelöscht wird erst, wenn du es bestätigst.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Noch 14 Tage behalten") { store.keep(old, days: 14) }
+            Button("Ansehen und löschen …") { deleting = Choice(ids: Set(old.map(\.id))) }.buttonStyle(.borderedProminent)
+        }.padding(12).card(radius: 12, tint: .orange)
     }
 
     private func assign(_ machine: Workshop.RescueMachine, taking: Bool) {
@@ -132,39 +215,64 @@ struct RescueList: View {
         case "failed": (String(localized: "Fehlgeschlagen"), .red)
         default: silent ? (String(localized: "Keine Verbindung"), .orange) : (String(localized: "Läuft"), .blue)
         }
+        let open = expanded.contains(r.id), running = r.state == "running" && !silent
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                IconTile(symbol: r.mode == "files" ? "folder" : "internaldrive", color: color)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(verbatim: r.title.isEmpty ? r.disk : r.title).font(.headline)
-                        StatusBadge(text: text, color: color)
-                        if r.health == "bad" { StatusBadge(text: String(localized: "Festplatte defekt"), color: .red) }
-                    }
-                    Text(verbatim: [r.disk, Self.size(r.diskBytes), r.machine].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(r.healthDetail)
-                }
-                Spacer()
-                if r.state == "running", !silent { PercentText(value: r.progress * 100) }
-                else if let date = r.updated { Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
+                Button { if open { expanded.remove(r.id) } else { expanded.insert(r.id) } } label: {
+                    HStack(spacing: 12) {
+                        IconTile(symbol: r.mode == "files" ? "folder" : "internaldrive", color: color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(verbatim: r.title.isEmpty ? r.disk : r.title).font(.headline).lineLimit(1)
+                                StatusBadge(text: text, color: color)
+                                if r.isFree { StatusBadge(text: String(localized: "Noch keinem Standort zugeordnet"), color: .orange) }
+                                if r.health == "bad" { StatusBadge(text: String(localized: "Festplatte defekt"), color: .red) }
+                            }
+                            Text(verbatim: [r.disk, r.rescuedBytes > 0 ? String(localized: "\(Self.size(r.rescuedBytes)) gerettet") : "", r.updated?.formatted(date: .abbreviated, time: .omitted) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(open ? "Einzelheiten ausblenden" : "Einzelheiten zeigen")
+                if running { PercentText(value: r.progress * 100) }
                 if r.state != "running", r.rescuedBytes > 0 {
-                    Button(opening == r.id ? "Wird geöffnet …" : "Daten öffnen") { open(r) }.disabled(!opening.isEmpty)
+                    Button(opening == r.id ? "Wird geöffnet …" : "Daten öffnen") { self.open(r) }.disabled(!opening.isEmpty)
                         .help("Die Festplatte mit den geretteten Daten muss an diesem Mac angeschlossen sein")
                 }
                 Menu {
-                    Button("Löschen …", role: .destructive) { deleting = Choice(ids: [r.id]) }.disabled(r.state == "running" && !silent)
+                    if r.isFree { Button("Zu \(store.userName) zuordnen") { Task { await store.assign(r) } } }
+                    if r.state != "running" { Button("Kundenbericht …") { reporting = r }; Divider() }
+                    Button("Löschen …", role: .destructive) { deleting = Choice(ids: [r.id]) }.disabled(running)
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             }
             if r.state == "running" { StudioBar(value: r.progress, color: silent ? .orange : .accentColor) }
-            VStack(alignment: .leading, spacing: 2) {
-                if silent { Text("Der Rettungs-Rechner hat sich seit einer Weile nicht gemeldet. Er ist aus oder ohne Internet.").font(.callout) }
-                else if !r.message.isEmpty { Text(verbatim: r.message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-                Text(verbatim: [r.rescuedBytes > 0 ? String(localized: "\(Self.size(r.rescuedBytes)) gerettet") : "", r.badBytes > 0 ? String(localized: "\(Self.size(r.badBytes)) nicht lesbar") : "",
-                                r.target.isEmpty ? "" : String(localized: "auf „\(r.target)“")].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(.leading, 42)
+            if silent { Text("Der Rettungs-Rechner hat sich seit einer Weile nicht gemeldet. Er ist aus oder ohne Internet.").font(.callout).padding(.leading, 42) }
+            else if r.state == "failed", !open { Text(verbatim: r.message).font(.callout).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 42) }
+            if open { details(r).padding(.leading, 42) }
         }
-        .padding(12).card(radius: 12, tint: r.state == "failed" ? .red : nil)
+        .padding(12)
+    }
+    private func details(_ r: Workshop.Rescue) -> some View {
+        let facts: [(String, String)] = [
+            (String(localized: "Ergebnis"), r.message),
+            (String(localized: "Nicht lesbar"), r.badBytes > 0 ? Self.size(r.badBytes) : ""),
+            (String(localized: "Festplatte"), [r.disk, Self.size(r.diskBytes), r.serial].filter { !$0.isEmpty }.joined(separator: " · ")),
+            (String(localized: "Zustand"), r.healthDetail),
+            (String(localized: "Gerettet auf"), r.target),
+            (String(localized: "Rechner"), r.machine),
+            (String(localized: "Letzte Meldung"), r.updated?.formatted(date: .abbreviated, time: .shortened) ?? "")]
+        return VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 5) {
+                ForEach(facts.filter { !$0.1.isEmpty }, id: \.0) { name, value in
+                    GridRow {
+                        Text(verbatim: name).foregroundStyle(.secondary)
+                        Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }.font(.callout)
+            if r.state != "running" { Button("Kundenbericht …", systemImage: "doc.richtext") { reporting = r }.help("PDF für den Kunden mit Zustand der Festplatte, geretteter Menge und Lücken") }
+        }
     }
 
     /// Opens the rescued files in Finder; a disk image is attached read-only first.
@@ -351,7 +459,13 @@ struct RemoteRescueSheet: View {
     @State private var mode = "image"
     @State private var title = ""
     @State private var resume = true
+    @State private var groups: Set<String> = []
+    @State private var password = ""
     @State private var sending = false
+    /// The same names as in rettung_core.GROUPS.
+    private let folders: [(id: String, name: String, symbol: String)] = [
+        ("desktop", String(localized: "Schreibtisch"), "menubar.dock.rectangle"), ("documents", String(localized: "Dokumente"), "doc"), ("pictures", String(localized: "Bilder"), "photo"), ("movies", String(localized: "Filme"), "film"),
+        ("music", String(localized: "Musik"), "music.note"), ("downloads", String(localized: "Downloads"), "arrow.down.circle"), ("mail", String(localized: "E-Mails"), "envelope")]
     @State private var problem: String?
     private static func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
 
@@ -363,6 +477,8 @@ struct RemoteRescueSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             let free = machine?.isFree == true
             Label("Fern retten", systemImage: "lifepreserver").font(.title2.bold())
+            // Fixed height: a sheet that grows with the choices is cut off at the top.
+            ScrollView { VStack(alignment: .leading, spacing: 16) {
             if let machine {
                 Text("Die Rettung läuft auf „\(machine.machine)“. Du steuerst sie von hier aus, der Rechner braucht weder Bildschirm noch Tastatur.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -388,14 +504,33 @@ struct RemoteRescueSheet: View {
                     }
                     Picker("Was soll gerettet werden?", selection: $mode) {
                         Text("Ganze Festplatte").tag("image")
-                        if disk.files { Text("Nur Dateien").tag("files") }
+                        if disk.files { Text("Nur Dateien").tag("files"); Text("Bestimmte Ordner").tag("pick") }
                     }.pickerStyle(.segmented)
+                    if mode == "pick" {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: 8) {
+                            ForEach(folders, id: \.id) { f in
+                                Toggle(isOn: Binding(get: { groups.contains(f.id) }, set: { if $0 { groups.insert(f.id) } else { groups.remove(f.id) } })) { Label { Text(verbatim: f.name) } icon: { Image(systemName: f.symbol) } }
+                            }
+                        }
+                        Text("Gerettet werden diese Ordner aller Benutzer. Andere Ordner wählst du direkt am Rettungs-Rechner aus.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if disk.locked == true {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Diese Festplatte ist verschlüsselt. Mit dem Passwort oder Wiederherstellungsschlüssel des Kunden lassen sich auch die Dateien retten.", systemImage: "lock.fill").font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                SecureField("Passwort oder Schlüssel", text: $password, prompt: Text("Passwort oder Schlüssel")).textFieldStyle(.roundedBorder).onSubmit { unlock(disk, on: machine) }
+                                Button(free ? "Zuordnen und entsperren" : "Entsperren") { unlock(disk, on: machine) }.disabled(sending || password.isEmpty)
+                            }
+                            Text("Es wird verschlüsselt übertragen und nirgends gespeichert.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     TextField("Auftragsnummer oder Name", text: $title, prompt: Text("Auftragsnummer oder Name")).textFieldStyle(.roundedBorder)
                     Toggle("Eine angefangene Rettung dieser Festplatte fortsetzen", isOn: $resume)
                 }
             } else {
                 Label("Der Rettungs-Rechner ist gerade nicht erreichbar. Er erscheint wieder, sobald er online ist.", systemImage: "wifi.slash").foregroundStyle(.orange)
             }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 2) }
             if let problem { Text(verbatim: problem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if let machine, !free { Button("Neu suchen", systemImage: "arrow.clockwise") { send("scan", [:], to: machine) }.disabled(sending) }
@@ -404,13 +539,24 @@ struct RemoteRescueSheet: View {
                 Button("Abbrechen", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(free ? "Zu \(store.userName) zuordnen und retten" : "Rettung starten") {
                     guard let machine, let disk, let goal else { return }
-                    send("start", Workshop.RescueMachine.order(source: disk, target: goal, mode: mode, title: title.trimmingCharacters(in: .whitespaces), resume: resume), to: machine)
+                    send("start", Workshop.RescueMachine.order(source: disk, target: goal, mode: mode == "pick" ? "files" : mode, title: title.trimmingCharacters(in: .whitespaces), resume: resume, groups: mode == "pick" ? groups.sorted() : []), to: machine)
                 }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                .disabled(sending || disk == nil || goal == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(sending || disk == nil || goal == nil || (mode == "pick" && groups.isEmpty) || title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(24).frame(width: 560)
+        .padding(24).frame(width: 560, height: 620)
+        .onChange(of: source) { _ in password = ""; problem = nil }
+    }
+    private func unlock(_ disk: Workshop.RescueMachine.Disk, on machine: Workshop.RescueMachine) {
+        guard !sending, !password.isEmpty else { return }
+        sending = true; problem = nil
+        Task {
+            if machine.isFree { problem = await store.assign(machine, taking: true) }
+            if problem == nil { problem = await store.unlock(disk, password: password, on: machine) }
+            if problem == nil { password = "" }
+            sending = false
+        }
     }
     private func send(_ action: String, _ data: [String: Any], to machine: Workshop.RescueMachine) {
         sending = true; problem = nil

@@ -94,16 +94,13 @@ import SwiftUI
     }
 }
 
-/// Card "Alternative: SystemRescue" on "Installer laden".
+/// The plain rescue image, on "Werkstatt" → "Datenrettung" → "Stick und Image".
 struct RescueCard: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var store = RescueStore.shared
     @State private var writing = false
     @ObservedObject private var firmware = FirmwareStore.shared      // the save folder can change
 
-    static func matches(_ query: String) -> Bool {
-        query.isEmpty || "systemrescue system rescue linux rettung alternative iso \(SystemRescue.fallback.version)".localizedCaseInsensitiveContains(query)
-    }
     var body: some View {
         let file = store.file
         VStack(alignment: .leading, spacing: 10) {
@@ -112,7 +109,7 @@ struct RescueCard: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
                         Text(verbatim: "SystemRescue \(store.item.version)").font(.headline)
-                        StatusBadge(text: String(localized: "Alternative"), color: .orange)
+                        StatusBadge(text: String(localized: "Image"), color: .orange)
                         if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
                     }
                     Text("Linux-Rettungssystem zum Daten sichern, Festplatten prüfen und Partitionen reparieren.")

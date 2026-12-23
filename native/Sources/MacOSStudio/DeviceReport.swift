@@ -23,6 +23,12 @@ import UniformTypeIdentifiers
                                   detail: (job.summary + [health.serial.map { String(localized: "Seriennummer \($0)") }].compactMap { $0 }).joined(separator: " · "), success: true)
     }
 
+    static func saveRescue(_ rescue: Workshop.Rescue, job: ReportJob) {
+        let name = [job.order.isEmpty ? rescue.title : job.order, rescue.disk].first { !$0.isEmpty } ?? "Festplatte"
+        guard export(RescueReportPage(rescue: rescue, job: job, created: Date()), fileName: String(localized: "Datenrettung \(name.replacingOccurrences(of: "/", with: "-")) \(Date().formatted(.iso8601.year().month().day())).pdf")) else { return }
+        ActivityLog.shared.record(.report, String(localized: "Bericht zur Datenrettung · \(rescue.disk)"), detail: job.summary.joined(separator: " · "), success: true)
+    }
+
     /// Asks where to save, writes the PDF and opens it. false = cancelled or failed.
     private static func export<Page: View>(_ page: Page, fileName: String) -> Bool {
         let panel = NSSavePanel()
@@ -208,6 +214,85 @@ private func statusBox(_ symbol: String, _ color: Color, _ title: String, _ deta
     }
     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
     .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+}
+
+/// What the customer gets after a data rescue: state of the disk, what was saved, what is missing, and what to do now.
+struct RescueReportPage: View {
+    let rescue: Workshop.Rescue
+    let job: ReportJob
+    let created: Date
+    private static func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ReportHeader(title: String(localized: "Bericht zur Datenrettung"), created: created)
+            ReportJobBlock(job: job)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Festplatte").font(.system(size: 13, weight: .semibold))
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    reportRow(String(localized: "Modell"), rescue.disk.isEmpty ? "–" : rescue.disk)
+                    if !rescue.serial.isEmpty { reportRow(String(localized: "Seriennummer"), rescue.serial) }
+                    reportRow(String(localized: "Größe"), Self.size(rescue.diskBytes))
+                    if let date = rescue.updated ?? rescue.created { reportRow(String(localized: "Gerettet am"), date.formatted(date: .long, time: .omitted)) }
+                    reportRow(String(localized: "Umfang"), rescue.mode == "files" ? String(localized: "Einzelne Dateien und Ordner") : String(localized: "Ganze Festplatte"))
+                }
+                health
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Ergebnis").font(.system(size: 13, weight: .semibold))
+                result
+                HStack(spacing: 12) {
+                    // 0 after the data was deleted from the target: say nothing instead of "0 bytes".
+                    if rescue.rescuedBytes > 0 || rescue.state != "done" { number(String(localized: "Gerettet"), Self.size(rescue.rescuedBytes), .green) }
+                    if let percent = rescue.savedPercent { number(String(localized: "Anteil"), percent.formatted(.number.precision(.fractionLength(0...2))) + " %", .green) }
+                    number(String(localized: "Nicht lesbar"), rescue.badBytes > 0 ? Self.size(rescue.badBytes) : rescue.hasGaps ? String(localized: "Einzelne Dateien") : String(localized: "Nichts"), rescue.hasGaps ? .orange : .gray)
+                }
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Unsere Empfehlung").font(.system(size: 13, weight: .semibold))
+                ForEach(advice, id: \.self) { Text(verbatim: "•  " + $0).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 0)
+            ReportNotes()
+            ReportFooter()
+        }
+        .padding(40)
+        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
+    }
+    private var health: some View {
+        switch rescue.health {
+        case "good": statusBox("checkmark.seal.fill", .green, String(localized: "Zustand: in Ordnung"), rescue.healthDetail)
+        case "warning": statusBox("exclamationmark.triangle.fill", .orange, String(localized: "Zustand: auffällig"), rescue.healthDetail)
+        case "bad": statusBox("xmark.octagon.fill", .red, String(localized: "Zustand: defekt"), rescue.healthDetail)
+        default: statusBox("questionmark.circle", .gray, String(localized: "Zustand: nicht auslesbar"), String(localized: "Die Festplatte gibt keine Auskunft über ihren Zustand."))
+        }
+    }
+    private var result: some View {
+        switch rescue.state {
+        case "done" where !rescue.hasGaps: statusBox("checkmark.circle.fill", .green, String(localized: "Vollständig gerettet"), rescue.mode == "files" ? String(localized: "Alle ausgewählten Dateien konnten gelesen werden.") : String(localized: "Jeder Bereich der Festplatte konnte gelesen werden."))
+        case "done": statusBox("exclamationmark.circle.fill", .orange, String(localized: "Gerettet, mit Lücken"), String(localized: "Einige Stellen waren nicht mehr lesbar. Einzelne Dateien können deshalb beschädigt sein oder fehlen."))
+        case "failed": statusBox("xmark.circle.fill", .red, String(localized: "Rettung nicht gelungen"), String(localized: "Die Daten ließen sich mit unseren Mitteln nicht oder nicht vollständig lesen."))
+        default: statusBox("pause.circle.fill", .orange, String(localized: "Rettung nicht abgeschlossen"), String(localized: "Gerettet ist nur der bisher gelesene Teil."))
+        }
+    }
+    private var advice: [String] {
+        var list: [String] = []
+        if rescue.health == "bad" || rescue.health == "warning" || rescue.badBytes > 0 { list.append(String(localized: "Die alte Festplatte nicht weiter verwenden, sie kann jederzeit ganz ausfallen.")) }
+        if rescue.state == "failed" { list.append(String(localized: "Bei sehr wichtigen Daten hilft ein Datenrettungslabor. Die Festplatte bis dahin nicht mehr einschalten.")) }
+        if rescue.state != "failed" { list.append(String(localized: "Bitte die geretteten Daten bald prüfen, besonders die wichtigsten Dateien.")) }
+        list.append(String(localized: "Künftig regelmäßig sichern, am besten an zwei verschiedenen Orten."))
+        return list
+    }
+    private func number(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: label).font(.system(size: 9)).foregroundStyle(.gray)
+            Text(verbatim: value).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
 }
 
 private struct ReportPage: View {

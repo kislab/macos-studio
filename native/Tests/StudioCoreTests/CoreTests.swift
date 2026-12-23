@@ -213,6 +213,17 @@ final class CoreTests {
         XCTAssertTrue(m.isOnline(now: seen.addingTimeInterval(30))); XCTAssertFalse(m.isOnline(now: seen.addingTimeInterval(120)))
         XCTAssertEqual((Workshop.RescueMachine.order(source: m.disks[0], target: m.targets[1], mode: "image", title: "4711", resume: true)["source"] as? [String: Any])?["serial"] as? String, "1")
 
+        // A password for the rescue computer: only its private key opens it, and only for this start.
+        let theirs = Curve25519.KeyAgreement.PrivateKey(); var closed = m; closed.key = theirs.publicKey.rawRepresentation.base64EncodedString()
+        let sealed = try closed.unlockOrder(m.disks[0], password: "geheim äöü"); XCTAssertNil(try? m.unlockOrder(m.disks[0], password: "x"))
+        let sender = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: XCTUnwrap(Data(base64Encoded: sealed["key"] as? String ?? "")))
+        let shared = try theirs.sharedSecretFromKeyAgreement(with: sender).hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(), sharedInfo: Data("osstudio-unlock abcdefgh".utf8), outputByteCount: 32)
+        XCTAssertEqual(String(decoding: try ChaChaPoly.open(.init(combined: XCTUnwrap(Data(base64Encoded: sealed["box"] as? String ?? ""))), using: shared), as: UTF8.self), "geheim äöü")
+
+        var old = Workshop.Rescue(); old.state = "done"; old.mode = "image"; old.rescuedBytes = 99_999_999; old.diskBytes = 100_000_000; old.badBytes = 1; old.updated = seen
+        XCTAssertTrue(old.isOutdated(days: 30, now: seen.addingTimeInterval(30 * 86_400))); XCTAssertFalse(old.isOutdated(days: 30, now: seen.addingTimeInterval(29 * 86_400))); XCTAssertFalse(old.isOutdated(days: 0, now: .distantFuture))
+        XCTAssertTrue(!old.isErased && !old.isOpen); XCTAssertEqual(old.savedPercent, 99.99); XCTAssertTrue(old.isFree); old.rescuedBytes = 0; XCTAssertTrue(old.isErased); XCTAssertFalse(old.isOutdated(days: 30, now: .distantFuture)); old.mode = "files"; XCTAssertNil(old.savedPercent)
+
         var r = try JSONDecoder().decode(Workshop.Rescue.self, from: Data(#"{"id":"1","title":"4711","state":"running","progress":0.4,"bad_bytes":512,"folder":"OS-Studio-Rettung/4711 a","updated":"2026-12-22 16:04:20.317Z"}"#.utf8))
         let drive = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); defer { try? FileManager.default.removeItem(at: drive) }
         func rescued(_ name: String, key: String) throws -> URL {

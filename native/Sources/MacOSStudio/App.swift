@@ -390,7 +390,9 @@ struct StudioView: View {
     /// Overdue loaners (red) on "Werkstatt".
     private var workshopBadge: (String, Color)? {
         if !workshop.overdueLoaners.isEmpty { return ("\(workshop.overdueLoaners.count)", .red) }
-        return nil
+        // Old customer data (orange) waits for "löschen" or "behalten".
+        let old = workshop.outdatedRescues.count
+        return old > 0 ? ("\(old)", .orange) : nil
     }
     /// Green dot on "Gerät" while an iPhone/iPad is plugged in, in any mode.
     private var deviceBadge: (String, Color)? {
@@ -425,7 +427,6 @@ struct StudioView: View {
             if model.loading { ProgressView(model.catalogStatus).padding() }
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if model.selectedMac.isEmpty, RescueCard.matches(model.query) { RescueCard(studio: model) }
                     ForEach(InstallerGroup.groups(model.filteredInstallers)) { group in
                         VStack(alignment: .leading, spacing: 12) {
                             installerRow(group.primary, compact: false)
