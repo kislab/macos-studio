@@ -49,7 +49,7 @@ KEYS = [[(9, "esc", 2)] + [(66 + i, f"F{i}", 2) for i in range(1, 11)] + [(95, "
         [(50, "⇧", 3), (94, "<", 2)] + [(52 + i, c, 2) for i, c in enumerate("YXCVBNM,.-")] + [(62, "⇧", 5)],
         [(37, "Strg", 3), (133, "Win", 2), (64, "Alt", 2), (65, "Leertaste", 11), (108, "AltGr", 2), (105, "Strg", 2), (113, "←", 2), (111, "↑", 2), (116, "↓", 2), (114, "→", 2)]]
 CSS = """
-* { font-family: "Adwaita Sans", "DejaVu Sans", sans-serif; font-size: 14px; -gtk-icon-shadow: none; text-shadow: none; }
+* { font-family: "Adwaita Sans", "DejaVu Sans", sans-serif; font-size: 14px; -gtk-icon-shadow: none; -gtk-icon-effect: none; text-shadow: none; }
 window { background-color: @window; color: @text; }
 .boot { background-size: cover; background-position: center; }
 .page, viewport, scrolledwindow { background: transparent; color: @text; }
@@ -302,7 +302,7 @@ class App(Gtk.Window):
                 inner = self.icon("object-select" if i < at else icon, 14); inner.set_halign(Gtk.Align.CENTER); dot.pack_start(inner, True, True, 0); line.pack_start(dot, False, False, 0); line.pack_start(label(name), False, False, 0); side.pack_start(line, False, False, 0)
             track = Gtk.Box(); mark(track, True, "track"); track.set_size_request(-1, self.px(4)); fill = Gtk.Box(); mark(fill, True, "trackfill"); fill.set_size_request(round((side_width - 2 * self.px(26)) * (at + 1) / len(self.STEPS)), self.px(4)); track.pack_start(fill, False, False, 0)
             side.pack_end(track, False, False, 0); side.pack_end(label(f"Schritt {at + 1} von {len(self.STEPS)}", "faint"), False, False, 0); box.pack_start(side, False, False, 0)
-        right = column(0); box.pack_start(right, True, True, 0); scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC); inside = Gtk.Box(); mark(inside, True, "page"); mark(self, False, "boot")
+        right = column(0); box.pack_start(right, True, True, 0); scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC); inside = Gtk.Box(); mark(inside, True, "page"); mark(self, True, "boot")       # the picture of the start screen stays behind the assistant
         self.page = column(self.px(16)); self.page.set_border_width(self.px(34)); inside.pack_start(self.page, True, True, 0); scroll.add(inside); right.pack_start(scroll, True, True, 0)
         self.foot = row(self.px(10)); self.foot.set_margin_start(self.px(34)); self.foot.set_margin_end(self.px(34)); self.foot.set_margin_top(self.px(12)); self.foot.set_margin_bottom(self.px(26)); right.pack_start(self.foot, False, False, 0)
         return self.page
