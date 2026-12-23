@@ -112,6 +112,7 @@ MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
 def label(text, *classes, wrap=False, xalign=0.0, chars=70):
     w = Gtk.Label(label=text, xalign=xalign)
     if wrap: w.set_line_wrap(True); w.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR); w.set_max_width_chars(chars)
+    if xalign == 0.5: w.set_justify(Gtk.Justification.CENTER)
     for c in classes: w.get_style_context().add_class(c)
     return w
 
