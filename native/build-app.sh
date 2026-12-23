@@ -11,6 +11,12 @@ cp "$BIN_DIR/MacOSStudio" "$APP/Contents/MacOS/MacOSStudio"
 for resource in "$BIN_DIR"/*.bundle; do
     [ ! -d "$resource" ] || ditto "$resource" "$APP/Contents/Resources/$(basename "$resource")"
 done
+# The native Checkup viewer (full-screen report shown on the customer's Mac) is built here and placed next to
+# checkup.sh inside the resource bundle, so OS Studio can send it over the cable. It is NOT compiled on the customer Mac.
+swift build -c release --arch arm64 --arch x86_64 --product CheckupViewer
+CHECKUP_DIR="$APP/Contents/Resources/MacOSStudio_MacOSStudio.bundle/Contents/Resources/Checkup"
+mkdir -p "$CHECKUP_DIR"
+cp "$BIN_DIR/CheckupViewer" "$CHECKUP_DIR/viewer"
 SPARKLE=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/MacOSStudio"
@@ -58,10 +64,12 @@ PLIST
 # privacy permissions (Accessibility, Automation) across updates. Without it: ad-hoc (permissions reset per build).
 SIGN_ID="${OSSTUDIO_SIGN_ID:-OS Studio Signing}"
 if security find-certificate -c "$SIGN_ID" >/dev/null 2>&1; then
+  codesign --force --sign "$SIGN_ID" "$CHECKUP_DIR/viewer"        # so it runs at once on the customer Mac (incl. Apple Silicon)
   codesign --force --deep --sign "$SIGN_ID" "$APP"
   codesign -d -r- "$APP" 2>&1 | grep -q "certificate root" || { echo "Signatur ohne festes Zertifikat" >&2; exit 1; }
 else
   echo "Hinweis: Zertifikat „$SIGN_ID“ fehlt – ad-hoc signiert (Freigaben gelten dann nur für diesen Build)." >&2
+  codesign --force --sign - "$CHECKUP_DIR/viewer"
   codesign --force --deep --sign - "$APP"
 fi
 printf 'App erstellt: %s\n' "$APP"

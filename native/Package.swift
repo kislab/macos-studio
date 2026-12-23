@@ -7,5 +7,6 @@ let package = Package(
     targets: [
         .target(name: "StudioCore"),
         .executableTarget(name: "MacOSStudio", dependencies: ["StudioCore", .product(name: "Sparkle", package: "Sparkle")], resources: [.copy("Resources/CHANGELOG.md"), .copy("Resources/models.json"), .copy("Resources/InstallerIcons"), .copy("Resources/Hardware"), .copy("Resources/ChromeExtensions"), .copy("Resources/Rescue"), .copy("Resources/Checkup"), .copy("Resources/Kurzanleitung.pdf")]),
+        .executableTarget(name: "CheckupViewer", path: "Sources/CheckupViewer"),
         .executableTarget(name: "StudioChecks", dependencies: ["StudioCore"], path: "Tests/StudioCoreTests")
     ])

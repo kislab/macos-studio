@@ -44,10 +44,10 @@ import StudioCore
 
     var command: String {
         guard let cableAddress, port != 0 else { return "" }
-        let base = "http://\(cableAddress):\(port)"
+        let base = "http://\(cableAddress):\(port)/\(token)"
         let order = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let arg = order.isEmpty ? "" : " \"\(order.replacingOccurrences(of: "\"", with: ""))\""
-        return "curl -fsSL \(base)/checkup/\(token) | bash -s -- \(base)/report/\(token)\(arg)"
+        return "curl -fsSL \(base)/checkup | bash -s -- \(base)\(arg)"
     }
 
     /// Cable interfaces: a direct Thunderbolt/USB link shows up as a bridge or a self-assigned (169.254) address.
@@ -66,7 +66,8 @@ import StudioCore
             phase = .failed(String(localized: "Das Prüfprogramm fehlt in OS Studio.")); return
         }
         if cableAddress == nil { cableAddress = cableCandidates().first?.address }
-        let server = CableServer(token: token, script: data) { [weak self] report in
+        let viewer = Bundle.module.url(forResource: "viewer", withExtension: nil, subdirectory: "Checkup").flatMap { try? Data(contentsOf: $0) }
+        let server = CableServer(token: token, script: data, viewer: viewer) { [weak self] report in
             Task { @MainActor in self?.received(report) }
         }
         do {
@@ -140,12 +141,13 @@ struct SoftwareReport: Codable {
 final class CableServer: @unchecked Sendable {
     private let token: String
     private let script: Data
+    private let viewer: Data?
     private let onReport: (SoftwareReport) -> Void
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "osstudio.cablecheck")
 
-    init(token: String, script: Data, onReport: @escaping (SoftwareReport) -> Void) {
-        self.token = token; self.script = script; self.onReport = onReport
+    init(token: String, script: Data, viewer: Data?, onReport: @escaping (SoftwareReport) -> Void) {
+        self.token = token; self.script = script; self.viewer = viewer; self.onReport = onReport
     }
 
     func start() throws -> UInt16 {
@@ -168,12 +170,19 @@ final class CableServer: @unchecked Sendable {
             let parts = line.split(separator: " ")
             guard parts.count >= 2 else { return self.respond(c, 400) }
             let method = String(parts[0]); let path = String(parts[1])
-            if method == "GET", path == "/checkup/\(self.token)" {
+            let prefix = "/\(self.token)/"
+            guard path.hasPrefix(prefix) else { return self.respond(c, 404) }
+            let kind = String(path.dropFirst(prefix.count))
+            switch (method, kind) {
+            case ("GET", "checkup"):
                 self.respond(c, 200, body: self.script, type: "text/x-shellscript")
-            } else if method == "POST", path == "/report/\(self.token)" {
+            case ("GET", "viewer"):
+                if let viewer = self.viewer { self.respond(c, 200, body: viewer, type: "application/octet-stream") }
+                else { self.respond(c, 404) }
+            case ("POST", "report"):
                 if let report = try? JSONDecoder().decode(SoftwareReport.self, from: body) { self.onReport(report) }
                 self.respond(c, 200, body: Data("ok\n".utf8), type: "text/plain")
-            } else {
+            default:
                 self.respond(c, 404)
             }
         }
