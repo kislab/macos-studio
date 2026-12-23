@@ -150,6 +150,31 @@ enum WorkshopKeychain {
         let online = found.filter { $0.isOnline() }
         if online != machines { machines = online }
     }
+    /// Reports and rescue computers while the tab is open. The reports follow every few rounds, and at once when a rescue starts or ends.
+    func watchRescues() async {
+        var round = 0
+        while !Task.isCancelled {
+            let before = machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "")" }
+            await loadMachines()
+            let changed = before != machines.map { "\($0.id) \($0.job?.key ?? "") \($0.job?.state ?? "")" }
+            if changed { round = -2 }
+            round += 1
+            if let client, !rescueMissing, changed || round < 1 || round % 4 == 0, let found: [Workshop.Rescue] = try? await client.list(.rescues, sort: "-created"), found != rescues { rescues = found }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        }
+    }
+    /// Takes a free rescue computer for the signed-in location, or gives it back to all. The server allows nothing else.
+    func assign(_ machine: Workshop.RescueMachine, taking: Bool) async -> String? {
+        guard let client else { return String(localized: "Bitte zuerst anmelden.") }
+        do {
+            let saved: Workshop.RescueMachine = try await client.save(.rescueMachines, id: machine.id, fields: ["location": taking ? locationId : ""])
+            if let i = machines.firstIndex(where: { $0.id == saved.id }) { machines[i] = saved }
+            return nil
+        } catch Workshop.Failure.http(404, _) {
+            await loadMachines()
+            return taking ? String(localized: "Der Rettungs-Rechner wurde gerade einem anderen Standort zugeordnet oder neu gestartet.") : String(localized: "Der Rettungs-Rechner ist nicht mehr zugeordnet.")
+        } catch { return Self.describe(error) }
+    }
     /// Sends an order to a rescue computer and waits for its answer. Returns nil on success, otherwise what went wrong.
     func order(_ action: String, _ data: [String: Any] = [:], to machine: Workshop.RescueMachine) async -> String? {
         guard let client else { return String(localized: "Bitte zuerst anmelden.") }

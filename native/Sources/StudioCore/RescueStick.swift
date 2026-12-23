@@ -166,22 +166,28 @@ public extension Workshop {
             public var key, title, state, mode, step: String, way, ways: Int, progress, rescued, bad, speed: Double
             public var running: Bool { state == "running" }
         }
-        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job? }
+        struct Content: Codable, Equatable, Sendable { var disks: [Disk], targets: [Target], job: Job?, stick: String?, home: String? }
         public var id = "", stick = "", session = "", machine = ""
+        /// Location that took it; empty after every start, then all locations see it.
+        public var location = ""
+        public var isFree: Bool { location.isEmpty }
+        /// Name of the stick and the location that made it.
+        public var stickName = "", home = ""
         public var disks: [Disk] = [], targets: [Target] = [], job: Job?
         public var updated: Date?
-        enum CodingKeys: String, CodingKey { case id, stick, session, machine, data, updated }
+        enum CodingKeys: String, CodingKey { case id, stick, session, machine, location, data, updated }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id); stick = try c.decode(String.self, forKey: .stick); session = try c.decode(String.self, forKey: .session)
             machine = (try? c.decode(String.self, forKey: .machine)) ?? ""
+            location = (try? c.decode(String.self, forKey: .location)) ?? ""
             updated = Workshop.date((try? c.decode(String.self, forKey: .updated)) ?? "")
-            if let content = try? c.decode(Content.self, forKey: .data) { disks = content.disks; targets = content.targets; job = content.job }
+            if let content = try? c.decode(Content.self, forKey: .data) { stickName = content.stick ?? ""; home = content.home ?? ""; disks = content.disks; targets = content.targets; job = content.job }
         }
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(id, forKey: .id); try c.encode(stick, forKey: .stick); try c.encode(session, forKey: .session); try c.encode(machine, forKey: .machine)
-            try c.encode(Content(disks: disks, targets: targets, job: job), forKey: .data)
+            try c.encode(id, forKey: .id); try c.encode(stick, forKey: .stick); try c.encode(session, forKey: .session); try c.encode(machine, forKey: .machine); try c.encode(location, forKey: .location)
+            try c.encode(Content(disks: disks, targets: targets, job: job, stick: stickName, home: home), forKey: .data)
         }
         /// It reports at least every 15 seconds.
         public func isOnline(now: Date = Date()) -> Bool { updated.map { now.timeIntervalSince($0) < 75 } ?? false }

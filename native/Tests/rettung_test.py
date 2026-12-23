@@ -59,6 +59,7 @@ r = c.Reporter({"server": "http://127.0.0.1:%d" % server.server_port, "username"
 job = dict(key="k" * 16, state="running", progress=.1, synced=False, started=1)
 r.push(job); r.step(); assert not r.pending and calls[-1][0] == "POST" and calls[-1][2]["location"] == "l" and "synced" not in calls[-1][2]
 r.push(dict(job, progress=.2)); r.step(); assert calls[-1][0] == "PATCH" and "key" not in calls[-1][2]
+r.owner = "n"; r.push(dict(job, progress=.25)); r.step(); assert calls[-1][0] == "PATCH" and calls[-1][2]["location"] == "n", "the report moves to the location that took the computer"
 mode["gone"] = True; r.push(dict(job, progress=.3)); r.step(); r.step(); assert not r.pending and calls[-1][0] == "POST", "a deleted report is created again"
 mode["locked"] = True; r.token = None; r.push(dict(job, state="done")); r.step(); assert r.pending and states[-1][0] is False and "gesperrt" in states[-1][1]
 server.shutdown(); r.token = None; server.server_close(); r.step(); assert r.pending and states[-1] == (False, "Kein Internet")
@@ -161,13 +162,16 @@ for wrong in (dict(want, source=dict(view["disks"][0], serial="X")), dict(want, 
     try: c.chosen(wrong, two); assert False, "wrong disk accepted"
     except RuntimeError: pass
 class Link:
-    token, stick, location = "t", "s", "l"; log = []; orders = []
+    token, stick, location, owner, label = "t", "s", "l", "", "Theke"; access = {"location": "Erlangen"}; wake = threading.Event(); log = []; orders = []
     def call(s, method, path, body=None):
         s.log.append((method, path.split("?")[0].split("/api/collections/")[1], body))
         if method == "GET": return {"items": s.orders if "commands" in path else []}
         return {"id": "m"}
-link = Link(); acted = []; far = c.Remote(link, lambda: view, lambda *order: acted.append(order)); link.orders = [dict(id="1", session="alt", action="poweroff"), dict(id="2", session=far.session, action="stop", data=None)]
-assert far.step() == 4 and far.step() == 4 and [o[0] for o in acted] == ["stop"]; acted[0][2](True, "gut"); time.sleep(.3)
+link = Link(); acted = []; far = c.Remote(link, lambda: view, lambda *order: acted.append(order)); link.orders = [dict(id="1", session="alt", action="poweroff"), dict(id="2", session=far.session, action="stop", data=None, location="n")]
+assert far.step() == 4 and link.owner == "n"; link.orders = []; assert [o[0] for o in acted] == ["stop"]; acted[0][2](True, "gut"); time.sleep(.3)
 assert {x[2]["state"] for x in link.log if x[0] == "PATCH" and "commands" in x[1]} == {"failed", "done"} and sum(x[0] == "PATCH" and "machines" in x[1] for x in link.log) == 1, "unchanged state is not sent again at once"
+assert next(x[2] for x in link.log if x[0] == "PATCH" and "machines" in x[1])["location"] == "", "every start begins without a location"
+link.owner, view = "", dict(view, job=dict(key="k", title="Kunde", state="running")); link.log.clear(); far.show(); shown = link.log[-1][2]; assert shown["data"]["job"]["title"] == "" and "location" not in shown and shown["data"]["stick"] == "Theke"
+link.owner = "n"; far.sent = None; far.show(); assert link.log[-1][2]["data"]["job"]["title"] == "Kunde"
 
 print("Rettungsprogramm: alle Prüfungen bestanden")

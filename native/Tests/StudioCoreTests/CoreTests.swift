@@ -205,6 +205,9 @@ final class CoreTests {
         XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: volume.appendingPathComponent("osstudio/wlan.json"))) as? [String: String] ?? [:], ["name": "Laden", "password": "geheim12"])
         XCTAssertNil(RescueStick.Wifi(name: "", password: "geheim12")); XCTAssertNil(RescueStick.Wifi(name: "Laden", password: "kurz")); XCTAssertTrue(RescueStick.Wifi(name: "Offen", password: "") != nil)
         let m = try JSONDecoder().decode(Workshop.RescueMachine.self, from: Data(#"{"id":"m","stick":"s","session":"abcdefgh","machine":"Apple","updated":"2026-12-22 16:04:20.317Z","data":{"version":1,"disks":[{"path":"/dev/sda","name":"A","serial":"1","bytes":5,"usb":false,"kind":"Mac","formats":"APFS","files":true,"health":"bad","detail":"x"}],"targets":[{"path":"/dev/sda1","disk":"/dev/sda","serial":"1","name":"Z","bytes":4},{"path":"/dev/sdb1","disk":"/dev/sdb","serial":"2","name":"Z","bytes":9}],"job":null}}"#.utf8))
+        XCTAssertTrue(m.isFree && m.stickName.isEmpty)
+        let taken = try JSONDecoder().decode(Workshop.RescueMachine.self, from: Data(#"{"id":"m","stick":"s","session":"abcdefgh","location":"n","data":{"version":1,"disks":[],"targets":[],"job":null,"stick":"Theke","home":"Erlangen"}}"#.utf8))
+        XCTAssertTrue(!taken.isFree && taken.stickName == "Theke" && taken.home == "Erlangen")
         XCTAssertEqual(m.targets(for: m.disks[0]).map(\.path), ["/dev/sdb1"])      // never onto the disk itself
         let seen = try XCTUnwrap(m.updated)
         XCTAssertTrue(m.isOnline(now: seen.addingTimeInterval(30))); XCTAssertFalse(m.isOnline(now: seen.addingTimeInterval(120)))

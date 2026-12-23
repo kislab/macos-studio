@@ -965,6 +965,8 @@ class Reporter:
     def __init__(self, access, status):
         self.access, self.status = access, status               # status(connected, text) from the reporter thread
         self.token = self.location = self.stick = None
+        self.owner = ""                                         # location that took this computer in OS Studio; its reports go there
+        self.label = ""
         self.records, self.queue = {}, {}
         self.lock, self.wake = threading.Lock(), threading.Event()
         self.on_sent = lambda report: None
@@ -994,7 +996,7 @@ class Reporter:
     def login(self):
         self.token = None
         a = self.call("POST", "/api/collections/rescue_sticks/auth-with-password", {"identity": self.access["username"], "password": self.access["password"]})
-        self.token, self.stick, self.location = a["token"], a["record"]["id"], a["record"]["location"]
+        self.token, self.stick, self.location, self.label = a["token"], a["record"]["id"], a["record"]["location"], a["record"].get("label", "")
 
     def send(self, report):
         body, key = {k: report[k] for k in FIELDS if k in report}, report["key"]
@@ -1004,9 +1006,10 @@ class Reporter:
             if items: self.records[key] = items[0]["id"]
         if key in self.records:
             body.pop("key")
+            if self.owner: body["location"] = self.owner        # a report moves along when a location takes the computer
             self.call("PATCH", "/api/collections/rescue_jobs/records/" + self.records[key], body)
         else:
-            body.update(stick=self.stick, location=self.location)
+            body.update(stick=self.stick, location=self.owner or self.location)
             self.records[key] = self.call("POST", "/api/collections/rescue_jobs/records", body)["id"]
 
     def step(self):
@@ -1027,7 +1030,8 @@ class Reporter:
                 with self.lock:
                     if self.queue.get(report["key"]) == report: del self.queue[report["key"]]
                 self.on_sent(report)
-            self.status(True, "Verbunden mit " + (self.access.get("location") or "der Werkstatt"))
+            home = not self.owner or self.owner == self.location
+            self.status(True, "Verbunden mit " + (home and self.access.get("location") or "der Werkstatt"))
             return 10
         except urllib.error.HTTPError as e:
             self.token = None
@@ -1069,20 +1073,31 @@ def chosen(data, all_disks):
 
 
 class Remote:
-    """Shows this computer in OS Studio and carries out orders from there. Uses the login of the reporter."""
+    """Shows this computer in OS Studio and carries out orders from there. Uses the login of the reporter.
+    After every start all locations see it, until one of them takes it; only that one can send orders."""
     def __init__(self, reporter, state, act):
         self.reporter, self.state, self.act = reporter, state, act       # act(action, data, answer) with answer(ok, text)
         self.session, self.record, self.sent, self.sent_at, self.running = secrets.token_hex(8), None, None, 0, set()
+        self.fresh = True                                                # not yet shown since this start
 
     def start(self): threading.Thread(target=self._loop, daemon=True).start()
     def show(self):
-        data = self.state(); now = time.monotonic()
+        r = self.reporter; data = dict(self.state()); now = time.monotonic()
+        data["stick"], data["home"] = r.label, r.access.get("location") or ""
+        # Order numbers and names are only for the location that took the computer.
+        if data.get("job") and not r.owner: data["job"] = dict(data["job"], title="")
         if self.record and data == self.sent and now - self.sent_at < 15: return
-        r = self.reporter; body = dict(session=self.session, machine=machine(), data=data); path = "/api/collections/rescue_machines/records"
+        body = dict(session=self.session, machine=machine(), data=data); path = "/api/collections/rescue_machines/records"
         if not self.record:
             items = r.call("GET", path + "?perPage=1&" + urllib.parse.urlencode({"filter": f"stick='{r.stick}'"}))["items"]
-            self.record = items[0]["id"] if items else r.call("POST", path, dict(body, stick=r.stick, location=r.location))["id"]
-        r.call("PATCH", f"{path}/{self.record}", body); self.sent, self.sent_at = data, now
+            self.record = items[0]["id"] if items else r.call("POST", path, dict(body, stick=r.stick))["id"]
+        if self.fresh: body["location"] = ""
+        saved = r.call("PATCH", f"{path}/{self.record}", body); self.sent, self.sent_at, self.fresh = data, now, False
+        self.taken(saved.get("location") or "")
+
+    def taken(self, owner):
+        if owner == self.reporter.owner: return
+        self.reporter.owner = owner; self.sent = None; self.reporter.wake.set()
 
     def orders(self):
         path = "/api/collections/rescue_commands/records"
@@ -1099,7 +1114,7 @@ class Remote:
                         time.sleep(3)
                 threading.Thread(target=send, daemon=True).start()
             if c.get("session") != self.session: answer(False, "Der Rechner wurde inzwischen neu gestartet. Bitte noch einmal versuchen.")
-            else: self.act(c.get("action"), c.get("data") if isinstance(c.get("data"), dict) else {}, answer)
+            else: self.taken(c.get("location") or ""); self.act(c.get("action"), c.get("data") if isinstance(c.get("data"), dict) else {}, answer)
 
     def step(self):
         """One round; returns the seconds until the next one."""

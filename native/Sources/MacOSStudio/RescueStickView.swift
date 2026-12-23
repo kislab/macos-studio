@@ -29,7 +29,7 @@ struct RescueList: View {
                 if !store.sticks.isEmpty { stickList }
             }
         }
-        .task { while !Task.isCancelled { await store.loadMachines(); try? await Task.sleep(nanoseconds: 4_000_000_000) } }
+        .task { await store.watchRescues() }
         .sheet(item: $remote) { RemoteRescueSheet(store: store, machineID: $0.id) }
         .confirmationDialog(ending?.action == "restart" ? "Rettungs-Rechner neu starten?" : "Rettungs-Rechner ausschalten?", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } })) {
             if let ending { Button(ending.action == "restart" ? "Neu starten" : "Ausschalten", role: .destructive) { send(ending.action, to: ending.machine) } }
@@ -43,6 +43,11 @@ struct RescueList: View {
         .alert("Hinweis", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") { problem = nil } } message: { Text(problem ?? "") }
     }
 
+    private func assign(_ machine: Workshop.RescueMachine, taking: Bool) {
+        guard sending.isEmpty else { return }
+        sending = machine.id
+        Task { problem = await store.assign(machine, taking: taking); sending = "" }
+    }
     private func send(_ action: String, to machine: Workshop.RescueMachine) {
         guard sending.isEmpty else { return }
         sending = machine.id
@@ -58,27 +63,41 @@ struct RescueList: View {
                     HStack(spacing: 8) {
                         Text(verbatim: m.machine.isEmpty ? String(localized: "Rettungs-Rechner") : m.machine).font(.headline)
                         StatusBadge(text: running ? String(localized: "Rettet gerade") : String(localized: "Bereit"), color: running ? .blue : .green)
+                        if m.isFree { StatusBadge(text: String(localized: "Noch keinem Standort zugeordnet"), color: .orange) }
                     }
-                    Text(verbatim: [store.sticks.first { $0.id == m.stick }?.label ?? "", m.disks.map { "\($0.name) (\(Self.size(Double($0.bytes))))" }.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text(verbatim: [m.stickName, m.home.isEmpty ? "" : String(localized: "Stick von \(m.home)"), m.disks.map { "\($0.name) (\(Self.size(Double($0.bytes))))" }.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if waiting { ProgressView().controlSize(.small) }
-                if running {
+                if running, m.isFree {
+                    Button("Zu \(store.userName) zuordnen", systemImage: "mappin.and.ellipse") { assign(m, taking: true) }.buttonStyle(.borderedProminent).disabled(waiting)
+                        .help("Danach sieht nur noch dein Standort diesen Rechner und kann ihn steuern")
+                } else if running {
                     if let job = m.job, job.mode == "image", job.way > 1 { Button("Nächster Weg") { send("skip", to: m) }.disabled(waiting).help("Den aktuellen Weg überspringen und mit dem nächsten weitermachen") }
                     Button("Anhalten", systemImage: "pause.fill") { send("stop", to: m) }.disabled(waiting)
                 } else {
-                    Button("Fern retten …", systemImage: "lifepreserver") { remote = m }.buttonStyle(.borderedProminent).disabled(waiting)
+                    Button(m.isFree ? "Zuordnen und retten …" : "Fern retten …", systemImage: "lifepreserver") { remote = m }.buttonStyle(.borderedProminent).disabled(waiting)
                 }
                 Menu {
-                    Button("Neu starten …") { ending = (m, "restart") }
-                    Button("Ausschalten …") { ending = (m, "poweroff") }
+                    if m.isFree { Button("Zu \(store.userName) zuordnen") { assign(m, taking: true) } }
+                    else {
+                        Button("Neu starten …") { ending = (m, "restart") }
+                        Button("Ausschalten …") { ending = (m, "poweroff") }
+                        if !running { Divider(); Button("Zuordnung aufheben") { assign(m, taking: false) } }
+                    }
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize().disabled(waiting)
             }
             if let job = m.job, running {
                 HStack { StudioBar(value: job.progress); PercentText(value: job.progress * 100) }
                 Text(verbatim: [job.title, job.way > 0 ? String(localized: "Weg \(job.way) von \(job.ways)") : "", job.step, job.speed > 1 ? Self.size(job.speed) + "/s" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            } else if let job = m.job {
+                // The last result stays visible until the next rescue starts.
+                Label { Text(verbatim: [job.title, job.step].filter { !$0.isEmpty }.joined(separator: ": ")) } icon: {
+                    Image(systemName: job.state == "done" ? "checkmark.circle.fill" : job.state == "paused" ? "pause.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(job.state == "done" ? .green : job.state == "paused" ? .orange : .red)
+                }.font(.callout).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(12).card(radius: 12, tint: running ? .blue : .green)
@@ -201,7 +220,7 @@ struct RescueStickSheet: View {
         let file = system.file
         VStack(alignment: .leading, spacing: 16) {
             Label("Rettungs-Stick erstellen", systemImage: "lifepreserver").font(.title2.bold())
-            Text("Der Stick startet einen Intel-Mac oder PC direkt in OSStudio Revive und sendet Berichte an „\(store.userName)“.")
+            Text("Der Stick startet einen Intel-Mac oder PC direkt in OSStudio Revive. Der Rechner erscheint danach in allen Standorten, bis ihn einer sich zuordnet.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let file {
                 StickPicker(studio: studio, image: file, minimum: RescueStick.minimumBytes, target: $target)
@@ -269,10 +288,15 @@ struct RemoteRescueSheet: View {
         let targets = disk.map { machine?.targets(for: $0) ?? [] } ?? []
         let goal = targets.first { $0.id == target }
         VStack(alignment: .leading, spacing: 16) {
+            let free = machine?.isFree == true
             Label("Fern retten", systemImage: "lifepreserver").font(.title2.bold())
             if let machine {
                 Text("Die Rettung läuft auf „\(machine.machine)“. Du steuerst sie von hier aus, der Rechner braucht weder Bildschirm noch Tastatur.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if free {
+                    Label("Diesen Rechner sehen noch alle Standorte. Mit dem Start gehört er zu \(store.userName), und nur ihr seht und steuert ihn.", systemImage: "mappin.and.ellipse")
+                        .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
                 section("Kaputte Festplatte") {
                     if machine.disks.isEmpty { Text("Keine Festplatte gefunden. Bitte am Rettungs-Rechner anschließen und neu suchen.").foregroundStyle(.orange) }
                     ForEach(machine.disks) { d in
@@ -301,11 +325,11 @@ struct RemoteRescueSheet: View {
             }
             if let problem { Text(verbatim: problem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                if let machine { Button("Neu suchen", systemImage: "arrow.clockwise") { send("scan", [:], to: machine) }.disabled(sending) }
+                if let machine, !free { Button("Neu suchen", systemImage: "arrow.clockwise") { send("scan", [:], to: machine) }.disabled(sending) }
                 if sending { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Abbrechen", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Rettung starten") {
+                Button(free ? "Zu \(store.userName) zuordnen und retten" : "Rettung starten") {
                     guard let machine, let disk, let goal else { return }
                     send("start", Workshop.RescueMachine.order(source: disk, target: goal, mode: mode, title: title.trimmingCharacters(in: .whitespaces), resume: resume), to: machine)
                 }
@@ -318,7 +342,9 @@ struct RemoteRescueSheet: View {
     private func send(_ action: String, _ data: [String: Any], to machine: Workshop.RescueMachine) {
         sending = true; problem = nil
         Task {
-            problem = await store.order(action, data, to: machine); sending = false
+            if machine.isFree { problem = await store.assign(machine, taking: true) }
+            if problem == nil { problem = await store.order(action, data, to: machine) }
+            sending = false
             if problem == nil, action == "start" { dismiss() }
         }
     }
