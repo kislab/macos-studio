@@ -1136,7 +1136,6 @@
 "Name des Sticks" = "Stick name";
 "Name des Sticks, z. B. Stick Theke" = "Stick name, e.g. Front desk";
 "Rettungs-Stick erstellen" = "Create rescue stick";
-"Rettungs-Stick erstellen …" = "Create rescue stick …";
 "Rettungs-Stick ist fertig und kann abgezogen werden" = "The rescue stick is ready and can be unplugged";
 "Rettungs-Stick sperren?" = "Lock rescue stick?";
 "Rettungs-Stick „%@“" = "Rescue stick “%@”";
@@ -1241,7 +1240,6 @@
 "Gerettet, mit Lücken" = "Rescued, with gaps";
 "Größe" = "Size";
 "Image" = "Image";
-"Image ohne OSStudio Revive" = "Image without OSStudio Revive";
 "Jeder Bereich der Festplatte konnte gelesen werden." = "Every area of the disk could be read.";
 "Kundenbericht zur Datenrettung" = "Customer report on the data rescue";
 "Kundenbericht …" = "Customer Report …";
@@ -1257,10 +1255,7 @@
 "Passwort oder Schlüssel" = "Password or key";
 "Rettung nicht abgeschlossen" = "Rescue not finished";
 "Rettung nicht gelungen" = "Rescue not successful";
-"Rettungs-Stick mit OSStudio Revive" = "Rescue stick with OSStudio Revive";
 "Schreibtisch" = "Desktop";
-"Startet einen Intel-Mac oder PC direkt in das Rettungsprogramm. Berichte und Fernrettung laufen über OS Studio." = "Starts an Intel Mac or PC directly into the rescue program. Reports and remote rescue run through OS Studio.";
-"Stick und Image" = "Stick and Image";
 "Umfang" = "Scope";
 "Unsere Empfehlung" = "Our recommendation";
 "Vollständig gerettet" = "Fully rescued";
@@ -1306,3 +1301,10 @@
 "Windows-Hilfe" = "Windows Help";
 "Belastungstest" = "Load Test";
 "Daten zurückspielen" = "Put Files Back";
+"Image geladen" = "Image downloaded";
+"Image im Finder zeigen" = "Show image in Finder";
+"Image laden" = "Download image";
+"Image: SystemRescue %@" = "Image: SystemRescue %@";
+"Nur SystemRescue auf USB schreiben …" = "Write only SystemRescue to USB …";
+"Rettungssystem für Intel-Macs und PCs, startet vom USB-Stick." = "Rescue system for Intel Macs and PCs, starts from a USB stick.";
+"Stick erstellen …" = "Create stick …";

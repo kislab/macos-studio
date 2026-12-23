@@ -10,7 +10,7 @@ struct RescueList: View {
     let createStick: () -> Void
     private struct Choice: Identifiable { let id = UUID(), ids: Set<String> }
     @State private var deleting: Choice?
-    /// 0 = rescues, 1 = checks, 2 = stick and image
+    /// 0 = rescues, 1 = checks
     @State private var part = 0
     @State private var showsErased = false
     /// Rescues whose details are open.
@@ -26,12 +26,13 @@ struct RescueList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            RescueCard(studio: studio, createStick: createStick, canCreate: !store.rescueMissing).padding(.bottom, 6)
             HStack {
-                FilterChips(options: [String(localized: "Rettungen"), String(localized: "Prüfungen"), String(localized: "Stick und Image")], selection: $part)
+                FilterChips(options: [String(localized: "Rettungen"), String(localized: "Prüfungen")], selection: $part)
                 Spacer()
                 if part == 0, !store.rescues.isEmpty { manage }
             }.padding(.bottom, 4)
-            if part == 2 { tools } else if part == 1 { RescueCheckList(store: store, query: query) } else { rescues }
+            if part == 1 { RescueCheckList(store: store, query: query) } else { rescues }
         }
         .task { await store.watchRescues() }
         .sheet(item: $remote) { RemoteRescueSheet(store: store, machineID: $0.id) }
@@ -84,6 +85,7 @@ struct RescueList: View {
                 }.buttonStyle(.plain).padding(.top, 10)
                 if showsErased || !query.isEmpty { list(erased) }
             }
+            if !store.sticks.isEmpty, query.isEmpty { stickList.padding(.top, 10) }
         }
     }
     private func heading(_ title: LocalizedStringKey, _ count: Int) -> some View {
@@ -100,18 +102,6 @@ struct RescueList: View {
                 row(r)
             }
         }.card(radius: 12)
-    }
-    @ViewBuilder private var tools: some View {
-        if store.rescueMissing { missing } else {
-            VStack(alignment: .leading, spacing: 10) {
-                CardTitle(String(localized: "Rettungs-Stick mit OSStudio Revive"), symbol: "lifepreserver")
-                Text("Startet einen Intel-Mac oder PC direkt in das Rettungsprogramm. Berichte und Fernrettung laufen über OS Studio.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Rettungs-Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).buttonStyle(.borderedProminent).disabled(studio.busy || studio.loading || studio.scanning)
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
-            if !store.sticks.isEmpty { stickList }
-        }
-        Text("Image ohne OSStudio Revive").font(.headline).padding(.top, 6)
-        RescueCard(studio: studio)
     }
     private var missing: some View {
         Label("Der Werkstatt-Server kennt die Datenrettung noch nicht. Dafür muss auf dem Server einmal das Update eingespielt werden.", systemImage: "server.rack")
@@ -204,7 +194,6 @@ struct RescueList: View {
             Text("3. Eine leere Festplatte im Format ExFAT für die geretteten Daten anschließen und den Anweisungen folgen.")
             Text("Der Bericht erscheint hier von selbst, sobald der Rechner Internet hat.").foregroundStyle(.secondary)
             Text("Bildschirm oder Tastatur defekt? Der Rechner erscheint hier etwa eine Minute nach dem Start, und du steuerst die Rettung von diesem Mac aus.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Rettungs-Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).padding(.top, 4)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
     }

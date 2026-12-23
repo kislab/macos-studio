@@ -24,7 +24,7 @@ Version 1.28.0
 
 • Übersichtlicher: Rettungen sind nach „Noch offen“, „Fertig“ und „Daten schon gelöscht“ sortiert, Einzelheiten klappst du bei Bedarf auf.
 
-• Stick und Image: Rettungs-Stick und SystemRescue-Image liegen jetzt zusammen unter „Werkstatt“ → „Datenrettung“ in einem eigenen Tab.
+• Alles an einem Platz: OSStudio Revive mit Image und Stick steht jetzt immer oben unter „Werkstatt“ → „Datenrettung“ und nicht mehr bei den Installern.
 
 • Daten zurückspielen: Der Stick kopiert gerettete Bilder, Dokumente, Schreibtisch, Musik, Filme und E-Mails in die passenden Ordner eines neuen Windows- oder Linux-Rechners. Dort wird nichts ersetzt oder gelöscht. Mac-Festplatten kann er nicht beschreiben.
 

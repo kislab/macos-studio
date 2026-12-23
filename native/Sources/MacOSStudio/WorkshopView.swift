@@ -524,7 +524,7 @@ struct WorkshopView: View {
             HStack {
                 FilterChips(options: [String(localized: "Leihgeräte"), String(localized: "Team-Notizen"), String(localized: "Datenrettung")], selection: $tab)
                 Spacer()
-                // "Datenrettung" has its own actions; the stick is created under "Stick und Image".
+                // "Datenrettung" has its own actions; its stick is created from the card on top.
                 if tab != 2 {
                     Button {
                         if tab == 0 { editLoaner = Workshop.Loaner() } else { editNote = Workshop.Note(model: currentModel ?? "") }

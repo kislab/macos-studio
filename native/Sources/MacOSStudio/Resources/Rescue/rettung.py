@@ -265,7 +265,7 @@ class App(Gtk.Window):
         self.asking = True; self.asked = d; answer = d.run(); left[0] = 0; self.asking = False; self.asked = None; d.destroy()
         return buttons[answer - 1][1] if answer > 0 else buttons[0][1]
     def message(self, title, text=""): self.dialog(title, text, [("OK", None, "go")])
-    def ask(self, title, text, yes, power=False): return self.dialog(title, text, [("Abbrechen", False, "plain"), (yes, True, "go")], ("restart" if "neu" in title else "power") if power else "dialog-information", "red" if power and "aus" in title else "accent", power=power)
+    def ask(self, title, text, yes, power=False, no="Abbrechen"): return self.dialog(title, text, [(no, False, "plain"), (yes, True, "go")], ("restart" if "neu" in title else "power") if power else "dialog-information", "red" if power and "aus" in title else "accent", power=power)
 
     # ---------------------------------------------------------------- frame: title bar, page, dock – like the window of OS Studio
     def frame(self, dock=True, width=1500, bar=True):
@@ -1225,7 +1225,7 @@ class App(Gtk.Window):
     def show_extra(self): self.task_extra.set_no_show_all(False); self.task_extra.show_all(); self.task_extra.set_visible(bool(self.task_extra.get_children()))
     def stop_task(self):
         t = self.task; extra = " Die Festplatte ist danach unvollständig und nicht benutzbar." if t.kind in ("clone", "erase") else ""
-        if self.ask(f"„{t.name}“ abbrechen?", "Was schon kopiert ist, bleibt. Beim nächsten Mal geht es dort weiter." if t.kind == "restore" else "Der Bericht enthält dann nur die bisherige Zeit." if t.kind == "stress" else "Es geht danach nicht an derselben Stelle weiter." + extra, "Abbrechen") and t.active: t.stop()
+        if self.ask(f"„{t.name}“ abbrechen?", "Was schon kopiert ist, bleibt. Beim nächsten Mal geht es dort weiter." if t.kind == "restore" else "Der Bericht enthält dann nur die bisherige Zeit." if t.kind == "stress" else "Es geht danach nicht an derselben Stelle weiter." + extra, "Abbrechen", no="Weiterlaufen lassen") and t.active: t.stop()
     def close_task(self): kind = self.task.kind; self.task = None; self.title_text = ""; self.choice.pop(kind, None); self.go("home")
     def offer_repair(self, t):
         checks = []; box = self.card(label("Das lässt sich reparieren", "h2"))

@@ -2,7 +2,7 @@ import AppKit
 import StudioCore
 import SwiftUI
 
-/// Download of SystemRescue on "Installer laden": loaded into the firmware folder and checked against the project's SHA-256.
+/// Download of SystemRescue, the base of OSStudio Revive: loaded into the firmware folder and checked against the project's SHA-256.
 @MainActor final class RescueStore: ObservableObject {
     static let shared = RescueStore()
     @Published private(set) var item = SystemRescue.fallback
@@ -94,28 +94,30 @@ import SwiftUI
     }
 }
 
-/// The plain rescue image, on "Werkstatt" → "Datenrettung" → "Stick und Image".
+/// The rescue system, always on top of "Werkstatt" → "Datenrettung". Without a login only the plain SystemRescue is offered.
 struct RescueCard: View {
     @ObservedObject var studio: StudioModel
+    /// Opens the sheet for a stick with OSStudio Revive; nil while nobody is signed in.
+    var createStick: (() -> Void)?
+    var canCreate = true
     @ObservedObject var store = RescueStore.shared
     @State private var writing = false
     @ObservedObject private var firmware = FirmwareStore.shared      // the save folder can change
 
     var body: some View {
-        let file = store.file
+        let file = store.file, revive = createStick != nil, idle = !(studio.busy || studio.loading || studio.scanning)
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 16) {
-                IconTile(symbol: "lifepreserver", color: .orange, size: 58)
-                VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 14) {
+                IconTile(symbol: "lifepreserver", size: 46)
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(verbatim: "SystemRescue \(store.item.version)").font(.headline)
-                        StatusBadge(text: String(localized: "Image"), color: .orange)
-                        if file != nil { StatusBadge(text: String(localized: "Geladen"), color: .green) }
+                        Text(verbatim: revive ? "OSStudio Revive" : "SystemRescue \(store.item.version)").font(.headline)
+                        if file != nil { StatusBadge(text: String(localized: "Image geladen"), color: .green) }
                     }
-                    Text("Linux-Rettungssystem zum Daten sichern, Festplatten prüfen und Partitionen reparieren.")
+                    Text(revive ? "Rettungssystem für Intel-Macs und PCs, startet vom USB-Stick." : "Linux-Rettungssystem zum Daten sichern, Festplatten prüfen und Partitionen reparieren.")
                         .font(.callout).foregroundStyle(.secondary)
-                    Text(verbatim: [store.item.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) },
-                                    String(localized: "für Intel-Macs und PCs, nicht für Apple-Chip")].compactMap { $0 }.joined(separator: " · "))
+                    Text(verbatim: [String(localized: "Image: SystemRescue \(store.item.version)"), store.item.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) },
+                                    revive ? nil : String(localized: "für Intel-Macs und PCs, nicht für Apple-Chip")].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
@@ -123,15 +125,25 @@ struct RescueCard: View {
                     PercentText(value: store.progress)
                     Button("Abbrechen", role: .cancel) { store.cancel() }
                 } else if let file {
-                    Button("Im Finder zeigen", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-                    Button("Auf USB schreiben …", systemImage: "externaldrive.badge.plus") { writing = true }
-                        .buttonStyle(.borderedProminent).disabled(studio.busy || studio.loading || studio.scanning || store.item.sha256 == nil)
+                    if revive {
+                        Menu {
+                            Button("Image im Finder zeigen", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                            Button("Nur SystemRescue auf USB schreiben …", systemImage: "externaldrive") { writing = true }.disabled(!idle || store.item.sha256 == nil)
+                        } label: { Label("Image", systemImage: "opticaldisc") }.fixedSize()
+                    } else {
+                        Button("Im Finder zeigen", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                        Button("Auf USB schreiben …", systemImage: "externaldrive.badge.plus") { writing = true }
+                            .buttonStyle(.borderedProminent).disabled(!idle || store.item.sha256 == nil)
+                    }
                 } else {
-                    Button(store.canResume ? "Fortsetzen" : "Laden", systemImage: store.canResume ? "arrow.clockwise" : "arrow.down") { Task { await store.start() } }
+                    Button(store.canResume ? "Fortsetzen" : "Image laden", systemImage: store.canResume ? "arrow.clockwise" : "arrow.down") { Task { await store.start() } }
                         .help("Lädt die ISO-Datei von system-rescue.org und prüft sie")
                 }
+                if let createStick, !store.downloading {
+                    Button("Stick erstellen …", systemImage: "externaldrive.badge.plus", action: createStick).buttonStyle(.borderedProminent).disabled(!idle || !canCreate)
+                }
             }
-            if store.downloading { StudioBar(value: store.progress.map { $0 / 100 }, color: .orange) }
+            if store.downloading { StudioBar(value: store.progress.map { $0 / 100 }) }
             if !store.phase.isEmpty { Text(store.phase).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(16).card()
