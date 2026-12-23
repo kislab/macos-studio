@@ -97,6 +97,7 @@ entry:focus { border: 2px solid @accent; padding: 8px 11px; }
 progressbar trough { min-height: 14px; border-radius: 7px; background: @plain; border: none; }
 progressbar progress { min-height: 14px; border-radius: 7px; background-image: linear-gradient(to right, @accent, @teal); border: none; }
 progressbar.done progress { background-image: none; background: @green; } progressbar.failed progress { background-image: none; background: @red; }
+.lock { background: radial-gradient(circle at 15% 10%, mix(@window, @accent, .30), transparent 55%), radial-gradient(circle at 85% 95%, mix(@window, @purple, .30), transparent 55%), linear-gradient(@window, @window); }
 .dialog { background: @card; border: 1px solid @line; }
 .dialog box { background: transparent; }
 spinner { color: @accent; }
@@ -128,6 +129,8 @@ class App(Gtk.Window):
         self.settings = core.load_settings(HERE)
         self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        # Pages live in `room`. During remote control it is switched off and covered by `lock`.
+        self.over = Gtk.Overlay(); self.add(self.over); self.room = Gtk.Box(); self.over.add(self.room); self.remote = False; self.lock = None; self.asked = None
         self.disks, self.health = [], {}
         self.source = self.target = self.mode = self.job = None
         self.title_text = ""; self.link_state = (None, ""); self.ejected = None; self.badges = {}
@@ -140,7 +143,7 @@ class App(Gtk.Window):
         self.apply_look()
         access = core.Reporter.load(HERE)
         self.reporter = core.Reporter(access, lambda ok, text: GLib.idle_add(self.show_link, ok, text)) if access else None
-        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.start(); self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1])).start()
+        if self.reporter: self.show_link(None, "Verbindung wird aufgebaut …"); self.reporter.on_sent = self.sent; self.reporter.start(); self.work(self.watch_disks, lambda *_: None); core.Remote(self.reporter, lambda: core.overview(self.seen, self.health, self.job), lambda *order: GLib.idle_add(lambda: (self.order(*order), False)[1]), lambda on: GLib.idle_add(lambda: (self.remote_control(on), False)[1])).start()
         else: self.show_link(None, "Ohne Werkstatt-Datenbank")
         self.connect("delete-event", lambda *_: True)              # nothing behind this window
         self.set_default_size(1100, 760); self.fullscreen()
@@ -208,8 +211,9 @@ class App(Gtk.Window):
             except Exception as e: traceback.print_exc(); result, error = None, str(e) or type(e).__name__
             GLib.idle_add(lambda: (done(result, error), False)[1])
         threading.Thread(target=go, daemon=True).start()
-    def dialog(self, title, text, buttons, icon="dialog-warning", color="orange", seconds=0):
+    def dialog(self, title, text, buttons, icon="dialog-warning", color="orange", seconds=0, power=False):
         """`buttons`: [(text, answer, style)]; the first one is also the answer for Esc and when the time is up."""
+        if self.remote and not power: return buttons[0][1]
         d = Gtk.Dialog(transient_for=self, modal=True, title=title); d.set_decorated(False); d.set_resizable(False); d.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(d, True, "dialog")
         box = d.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(20))
         detail = label(text, "sub", wrap=True); detail.set_max_width_chars(46); head = self.titled(icon, color, label(title, "h2", wrap=True), detail, size=46)
@@ -223,18 +227,17 @@ class App(Gtk.Window):
             if left[0] == 0: d.response(1)
             return left[0] > 0
         if seconds: detail.set_text(text.replace("%s", str(seconds))); GLib.timeout_add(1000, tick)
-        self.asking = True; answer = d.run(); left[0] = 0; self.asking = False; d.destroy()
+        self.asking = True; self.asked = d; answer = d.run(); left[0] = 0; self.asking = False; self.asked = None; d.destroy()
         return buttons[answer - 1][1] if answer > 0 else buttons[0][1]
     def message(self, title, text=""): self.dialog(title, text, [("OK", None, "go")])
-    def ask(self, title, text, yes): return self.dialog(title, text, [("Abbrechen", False, "plain"), (yes, True, "go")], "dialog-information", "accent")
+    def ask(self, title, text, yes, power=False): return self.dialog(title, text, [("Abbrechen", False, "plain"), (yes, True, "go")], "dialog-information", "accent", power=power)
 
     # ---------------------------------------------------------------- frame: title bar, page, dock – like the window of OS Studio
     def frame(self, dock=True, width=1500, bar=True):
         """Builds the window's skeleton; returns the empty, scrolling page."""
         self.visit += 1; self.badge = None
-        old = self.get_child()
-        if old: self.remove(old); old.destroy()
-        area = column(0); self.add(area)
+        for old in self.room.get_children(): old.destroy()
+        area = column(0); self.room.pack_start(area, True, True, 0)
         if bar:
             top = Gtk.Box(); mark(top, True, "topbar"); top.set_center_widget(label("OSStudio Revive")); area.pack_start(top, False, False, 0)
         scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -249,13 +252,13 @@ class App(Gtk.Window):
         return self.page
     def sheet(self, at):
         """The floating window of the setup assistant: coloured side with the steps, content on the right."""
-        self.visit += 1; self.badge = None; old = self.get_child()
-        if old: self.remove(old); old.destroy()
+        self.visit += 1; self.badge = None
+        for old in self.room.get_children(): old.destroy()
         full = self.get_allocated_width() if self.get_allocated_width() > 100 else Gdk.Screen.get_default().get_width()
         height = self.get_allocated_height() if self.get_allocated_height() > 100 else self.screen_height()
         wide = full >= self.px(900); width = min(self.px(1060), full - self.px(40)); side_width = self.px(270) if wide else 0
         self.wide = width - side_width >= self.px(600); self.columns3 = False
-        room = Gtk.Box(); self.add(room); box = row(0); mark(box, True, "sheet"); box.set_halign(Gtk.Align.CENTER); box.set_valign(Gtk.Align.CENTER); box.set_size_request(width, min(self.px(680), height - self.px(40))); room.pack_start(box, True, True, 0)
+        room = Gtk.Box(); self.room.pack_start(room, True, True, 0); box = row(0); mark(box, True, "sheet"); box.set_halign(Gtk.Align.CENTER); box.set_valign(Gtk.Align.CENTER); box.set_size_request(width, min(self.px(680), height - self.px(40))); room.pack_start(box, True, True, 0)
         if wide:
             side = column(self.px(8)); mark(side, True, "side"); side.set_size_request(side_width, -1); logo = self.picture(76); logo.set_halign(Gtk.Align.START); side.pack_start(logo, False, False, 0)
             title = label("OSStudio Revive", "title"); title.set_margin_top(self.px(10)); side.pack_start(title, False, False, 0); sub = label("In vier Schritten startklar", "faint"); sub.set_margin_bottom(self.px(22)); side.pack_start(sub, False, False, 0)
@@ -276,7 +279,7 @@ class App(Gtk.Window):
         for c in children: box.pack_start(c, False, False, 0)
         self.add_all(box)
     def shown(self):
-        self.show_all()
+        self.over.show(); self.room.show_all()
         if not self.foot.get_children(): self.foot.hide()
         if self.badge: self.badge.set_visible(bool(self.badge.get_text()))
     def dock(self):
@@ -555,6 +558,7 @@ class App(Gtk.Window):
             area.pack_start(self.button("Neu suchen", self.again, icon="view-refresh"), False, False, 0); area.get_children()[-1].set_halign(Gtk.Align.START); area.show_all()
         self.work(core.online, checked); self.work(core.wifi_networks, found)
     def wifi_login(self, name, locked):
+        if self.remote: return
         d = Gtk.Dialog(transient_for=self, modal=True, title="WLAN"); d.set_decorated(False); d.set_position(Gtk.WindowPosition.CENTER_ON_PARENT); mark(d, True, "dialog")
         box = d.get_content_area(); box.set_border_width(self.px(24)); box.set_spacing(self.px(16)); info = label("Passwort eingeben" if locked else "Offenes WLAN ohne Passwort", "sub", wrap=True); info.set_max_width_chars(40)
         password = Gtk.Entry(); password.set_visibility(False); password.set_placeholder_text("WLAN-Passwort"); password.set_width_chars(34)
@@ -570,7 +574,7 @@ class App(Gtk.Window):
         go = self.button("Verbinden", connect, "go"); foot = row(self.px(10)); foot.set_halign(Gtk.Align.END); foot.pack_start(self.button("Abbrechen", lambda: d.response(0)), False, False, 0); foot.pack_start(go, False, False, 0)
         password.connect("activate", lambda *_: go.get_sensitive() and connect())
         for w in (self.titled("network-wireless", "accent", label(name, "h2"), info, size=46),) + ((password, eye) if locked else ()) + (foot,): box.pack_start(w, False, False, 0)
-        d.show_all(); (password if locked else go).grab_focus(); self.asking = True; ok = d.run() == 1; state["open"] = False; self.asking = False; d.destroy()
+        d.show_all(); (password if locked else go).grab_focus(); self.asking = True; self.asked = d; ok = d.run() == 1; state["open"] = False; self.asking = False; self.asked = None; d.destroy()
         if ok and self.section in ("wifi", "assistant"): self.again()
 
     # ---------------------------------------------------------------- rescue: three columns side by side, like “USB erstellen”
@@ -719,6 +723,33 @@ class App(Gtk.Window):
         elif action in ("restart", "poweroff"): answer(True, "Der Rechner wird neu gestartet." if action == "restart" else "Der Rechner wird ausgeschaltet."); GLib.timeout_add(3000, lambda: (self.end(action == "restart"), False)[1])
         else: answer(False, "Diese Version des Sticks kennt den Befehl nicht. Bitte den Stick neu erstellen.")
 
+    # ---------------------------------------------------------------- screen during remote control
+    def remote_control(self, on):
+        """A location took over: nothing here reacts any more except restart and power off. Its rescue goes on behind the cover."""
+        if on == self.remote or self.section == "off": return
+        self.remote = on; self.work(lambda: core.lock_keyboard(on), lambda *_: None); self.room.set_sensitive(not on); self.uncover()
+        if on: self.cover()
+        if self.asked: self.asked.response(0)                    # an open question counts as cancelled
+    def uncover(self):
+        if self.lock: self.lock.destroy(); self.lock = None
+    def cover(self):
+        self.lock = lock = Gtk.Box(); mark(lock, True, "lock"); box = column(self.px(14)); box.set_halign(Gtk.Align.CENTER); box.set_valign(Gtk.Align.CENTER); lock.pack_start(box, True, True, 0)
+        logo = self.picture(84); logo.set_halign(Gtk.Align.CENTER); ring, set_ring = self.ring(190); wheel = Gtk.Spinner(); wheel.set_size_request(self.px(44), self.px(44)); wheel.start()
+        head = label("Fernwartung gestartet", "h1", xalign=0.5); wait = label("Bitte warten", "h2", xalign=0.5); step = label("", "sub", wrap=True, xalign=0.5, chars=60)
+        foot = row(self.px(10)); foot.set_halign(Gtk.Align.CENTER); foot.set_margin_top(self.px(18))
+        foot.pack_start(self.button("Neu starten", lambda: self.power_off(restart=True), icon="system-reboot"), False, False, 0); foot.pack_start(self.button("Herunterfahren", self.power_off, icon="system-shutdown"), False, False, 0)
+        for w in (logo, head, wait, ring, wheel, step, label("Dieser Rechner wird gerade mit OS Studio gesteuert. Tastatur und Maus sind so lange gesperrt.", "dim", wrap=True, xalign=0.5, chars=60), foot): box.pack_start(w, False, False, 0)
+        self.over.add_overlay(lock); lock.show_all()
+        def refresh():
+            if self.lock is not lock: return False
+            job = self.job; active = bool(job and job.active); ring.set_visible(bool(job)); wheel.set_visible(not job)
+            if job:
+                r = dict(job.report); set_ring(r.get("progress", 0), "" if active else r["state"]); wait.set_text("Bitte warten" if active else {"done": "Rettung fertig", "paused": "Rettung angehalten"}.get(r["state"], "Rettung nicht abgeschlossen"))
+                step.set_text(job.step if active else " ".join(x for x in (r.get("message", ""), {"yes": "Die Zielfestplatte kann jetzt abgezogen werden.", "no": "Die Zielfestplatte erst nach dem Herunterfahren abziehen."}.get(self.ejected, "")) if x))
+            else: step.set_text("Zielfestplatte wird vorbereitet …" if self.preparing else "Gleich geht es weiter.")
+            return True
+        refresh(); GLib.timeout_add(1000, refresh)
+
     # ---------------------------------------------------------------- 3 – progress
     def show_progress(self):
         r = self.job.report; self.section = "rescue"; self.frame(); self.progress_visit = self.visit; self.ended = False
@@ -798,7 +829,7 @@ class App(Gtk.Window):
     # ---------------------------------------------------------------- power
     def power_off(self, restart=False):
         verb = "neu starten" if restart else "ausschalten"; running = self.job is not None and self.job.active
-        if not self.ask(f"Rechner {verb}?", "Es läuft noch eine Rettung. Sie wird angehalten und kann später fortgesetzt werden." if running else "Vorher wird alles gesichert.", verb[0].upper() + verb[1:]): return
+        if not self.ask(f"Rechner {verb}?", "Es läuft noch eine Rettung. Sie wird angehalten und kann später fortgesetzt werden." if running else "Vorher wird alles gesichert.", verb[0].upper() + verb[1:], power=True): return
         self.end(restart)
     def end(self, restart):
         job = self.job
@@ -811,7 +842,7 @@ class App(Gtk.Window):
             while self.reporter and self.reporter.pending and time.monotonic() < deadline: time.sleep(0.3)
             with self.saving: core.run("sync", timeout=120)
             core.run("systemctl", "reboot" if restart else "poweroff", "--force")     # everything is saved and unmounted, do not wait for the session
-        self.section = "off"; self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …", dock=False); self.work(end, lambda *_: None)
+        self.section = "off"; self.uncover(); self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …", dock=False); self.work(end, lambda *_: None)
 
 
 if __name__ == "__main__":

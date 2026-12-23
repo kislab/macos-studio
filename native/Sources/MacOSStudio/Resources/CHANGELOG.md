@@ -4,7 +4,7 @@ Version 1.28.0
 
 • Rettungs-Stick erstellen: OS Studio macht aus einem USB-Stick „OSStudio Revive“, ein Rettungssystem, das einen Intel-Mac oder PC direkt in ein einfaches deutsches Programm startet. Festplatte auswählen, Ziel anschließen, retten. Die kaputte Festplatte wird nur gelesen. Unterbrochene Rettungen lassen sich fortsetzen.
 
-• Fern retten: Ist am kaputten Rechner der Bildschirm oder die Tastatur defekt, steuerst du alles von OS Studio aus. Der vom Stick gestartete Rechner erscheint von selbst unter „Datenrettung“. Dort wählst du Festplatte und Ziel, startest, hältst an oder schaltest ihn aus. Nach dem Start sehen ihn alle Standorte, bis ihn einer sich zuordnet; danach sieht und steuert ihn nur noch dieser Standort. Dafür kannst du beim Erstellen ein WLAN auf den Stick legen.
+• Fern retten: Ist am kaputten Rechner der Bildschirm oder die Tastatur defekt, steuerst du alles von OS Studio aus. Der vom Stick gestartete Rechner erscheint von selbst unter „Datenrettung“. Dort wählst du Festplatte und Ziel, startest, hältst an oder schaltest ihn aus. Nach dem Start sehen ihn alle Standorte, bis ihn einer sich zuordnet; danach sieht und steuert ihn nur noch dieser Standort. Am Rechner steht dann „Fernwartung gestartet“, und dort gehen nur noch Neustarten und Herunterfahren. Dafür kannst du beim Erstellen ein WLAN auf den Stick legen.
 
 • Gibt nicht auf: Der Stick versucht nacheinander sechs verschiedene Wege, startet dabei die Festplatte neu und sucht zum Schluss einzelne Dateien im geretteten Abbild.
 

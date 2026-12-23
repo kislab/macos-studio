@@ -1075,8 +1075,9 @@ def chosen(data, all_disks):
 class Remote:
     """Shows this computer in OS Studio and carries out orders from there. Uses the login of the reporter.
     After every start all locations see it, until one of them takes it; only that one can send orders."""
-    def __init__(self, reporter, state, act):
+    def __init__(self, reporter, state, act, control=lambda on: None):
         self.reporter, self.state, self.act = reporter, state, act       # act(action, data, answer) with answer(ok, text)
+        self.control = control                                           # control(on): a location took over this computer or gave it back
         self.session, self.record, self.sent, self.sent_at, self.running = secrets.token_hex(8), None, None, 0, set()
         self.fresh = True                                                # not yet shown since this start
 
@@ -1097,7 +1098,7 @@ class Remote:
 
     def taken(self, owner):
         if owner == self.reporter.owner: return
-        self.reporter.owner = owner; self.sent = None; self.reporter.wake.set()
+        self.reporter.owner = owner; self.sent = None; self.reporter.wake.set(); self.control(bool(owner))
 
     def orders(self):
         path = "/api/collections/rescue_commands/records"
@@ -1224,6 +1225,11 @@ def useful_modes(screen, count=6):
 def set_mode(name, mode):
     code, _, err = run("xrandr", "--output", name, "--mode", f"{mode[0]}x{mode[1]}", timeout=20)
     if code != 0: raise RuntimeError("Diese Auflösung kann der Bildschirm nicht anzeigen.")
+
+
+def lock_keyboard(on):
+    """During remote control no key combination leads out of the program, e.g. to a text console."""
+    run("setxkbmap", "-option", "srvrkeys:none" if on else "", timeout=15)
 
 
 def set_keyboard(index):

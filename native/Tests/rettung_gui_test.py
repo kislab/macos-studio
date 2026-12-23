@@ -19,6 +19,7 @@ class W:
     def destroy(self):
         if self.parent: self.parent.remove(self)
     def get_parent(self): return self.parent
+    def response(self, n): self.answered = n
     def get_child(self): return self.kids[0] if self.kids else None
     def get_children(self): return list(self.kids)
     def connect(self, name, f, *a): self.click = f if name == "clicked" else self.click
@@ -73,6 +74,7 @@ core.disks = lambda: list(stock); core.health = lambda d: ("bad", "Defekte Sekto
 core.screens = lambda: [{"name": "eDP-1", "modes": [(2560, 1600), (1280, 800)], "best": (2560, 1600), "current": modes["current"], "main": True}]
 def set_mode(name, m): modes["current"] = tuple(m)
 core.set_mode = set_mode; core.wifi_networks = lambda: [("Laden", 80, True), ("Gast", 20, False)]; core.wifi_connect = lambda n, p: None; core.save_settings = lambda f, s: True
+locks = []; core.lock_keyboard = locks.append
 core.machine = lambda: "Apple MacBookPro14,1"
 r.HERE = tempfile.mkdtemp(); r.traceback.print_exc = lambda: (_ for _ in ()).throw(sys.exc_info()[1])
 class Now:                                                      # background work runs at once
@@ -82,7 +84,7 @@ def settle(limit=60):
     for _ in range(limit):
         if not later: return
         for f in [later.pop(0) for _ in range(len(later))]:
-            if f() is True and f.__name__ != "tick": later.append(f)      # like GTK timers; the clock never ends
+            if f() is True and f.__name__ not in ("tick", "refresh"): later.append(f)      # like GTK timers; the clock never ends
 def tree(w):
     yield w
     for k in w.kids: yield from tree(k)
@@ -122,5 +124,14 @@ a.go("settings"); settle(); a.go("rescue"); settle(); press(a, "Nächste Festpla
 stock.clear(); a.find_disks(); settle(); assert any("Keine Festplatte gefunden" in t for t in texts(a))
 def broken(): raise RuntimeError("lsblk fehlt")
 r.traceback.print_exc = lambda: None; core.disks = broken; a.find_disks(); settle(); assert "lsblk fehlt" in texts(a); a.go("home"); settle()
+# Remote control: covered, everything below is off, only restart and power off react
+open_question = a.asked = W(); a.remote_control(True); settle(); shown = texts(a.lock); assert "Fernwartung gestartet" in shown and "Bitte warten" in shown and locks == [True] and open_question.answered == 0
+a.asked = None; assert [w for w in tree(a.lock) if w.click] and {t for w in tree(a.lock) if w.click for t in texts(w)} == {"Neu starten", "Herunterfahren"}
+Dialog.seen.clear(); assert a.ask("x", "y", "z") is False and not Dialog.seen; a.wifi_login("Laden", True); assert not Dialog.seen
+answers = []; core.disks = lambda: list(again); again = [disk("/dev/sda", "KAPUTT", False, [part("/dev/sda1", "hfsplus", "Macintosh HD")]), disk("/dev/sdb", "ZIEL", True, [part("/dev/sdb1", "exfat", "Sicherung")])]
+seen = core.overview(again, {}, None); a.order("start", dict(source=seen["disks"][0], target=seen["targets"][0], mode="image", title="Fern", resume=True), lambda ok, text: answers.append(ok)); settle(); assert answers == [True] and a.job.active and a.lock
+a.uncover(); a.cover(); assert "Lesen" in texts(a.lock); a.job.stop(); a.uncover(); a.cover(); settle(); assert "Rettung angehalten" in texts(a.lock)
+Dialog.answers = [1]; press(a.lock, "Herunterfahren"); assert Dialog.seen and a.section != "off"
+a.remote_control(False); settle(); assert a.lock is None and locks == [True, False]; a.go("home"); settle()
 Dialog.answers = [1]; a.power_off(); assert a.section == "home"; Dialog.answers = [2]; a.power_off(restart=True); settle(); assert a.section == "off"
 print("Oberfläche des Rettungsprogramms: alle Seiten geöffnet, alle Prüfungen bestanden")
