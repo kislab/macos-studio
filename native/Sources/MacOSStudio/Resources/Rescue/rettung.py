@@ -842,6 +842,7 @@ class App(Gtk.Window):
             deadline = time.monotonic() + 8
             while self.reporter and self.reporter.pending and time.monotonic() < deadline: time.sleep(0.3)
             with self.saving: core.run("sync", timeout=120)
+            core.blank_console()
             core.run("systemctl", "reboot" if restart else "poweroff", "--force")     # everything is saved and unmounted, do not wait for the session
         self.section = "off"; self.uncover(); self.waiting("Wird neu gestartet …" if restart else "Wird ausgeschaltet …", dock=False); self.work(end, lambda *_: None)
 

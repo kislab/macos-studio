@@ -90,11 +90,11 @@ struct RescueList: View {
             }
             if let job = m.job, running {
                 HStack { StudioBar(value: job.progress); PercentText(value: job.progress * 100) }
-                Text(verbatim: [job.title, job.way > 0 ? String(localized: "Weg \(job.way) von \(job.ways)") : "", job.step, job.speed > 1 ? Self.size(job.speed) + "/s" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(verbatim: [m.isFree ? "" : job.title, job.way > 0 ? String(localized: "Weg \(job.way) von \(job.ways)") : "", job.step, job.speed > 1 ? Self.size(job.speed) + "/s" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(2)
             } else if let job = m.job {
                 // The last result stays visible until the next rescue starts.
-                Label { Text(verbatim: [job.title, job.step].filter { !$0.isEmpty }.joined(separator: ": ")) } icon: {
+                Label { Text(verbatim: [m.isFree ? "" : job.title, job.step].filter { !$0.isEmpty }.joined(separator: ": ")) } icon: {
                     Image(systemName: job.state == "done" ? "checkmark.circle.fill" : job.state == "paused" ? "pause.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(job.state == "done" ? .green : job.state == "paused" ? .orange : .red)
                 }.font(.callout).fixedSize(horizontal: false, vertical: true)

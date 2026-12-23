@@ -166,7 +166,7 @@ class Link:
     def call(s, method, path, body=None):
         s.log.append((method, path.split("?")[0].split("/api/collections/")[1], body))
         if method == "GET": return {"items": s.orders if "commands" in path else []}
-        return {"id": "m"}
+        return {"id": "m", "location": s.owner}
 link = Link(); turned = []; acted = []; far = c.Remote(link, lambda: view, lambda *order: acted.append(order), lambda on: turned.append(on)); link.orders = [dict(id="1", session="alt", action="poweroff"), dict(id="2", session=far.session, action="stop", data=None, location="n")]
 assert far.step() == 4 and link.owner == "n" and turned[0] is True; link.orders = []; assert [o[0] for o in acted] == ["stop"]; acted[0][2](True, "gut"); time.sleep(.3)
 assert {x[2]["state"] for x in link.log if x[0] == "PATCH" and "commands" in x[1]} == {"failed", "done"} and sum(x[0] == "PATCH" and "machines" in x[1] for x in link.log) == 1, "unchanged state is not sent again at once"

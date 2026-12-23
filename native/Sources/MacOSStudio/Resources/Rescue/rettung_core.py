@@ -1094,7 +1094,8 @@ class Remote:
             self.record = items[0]["id"] if items else r.call("POST", path, dict(body, stick=r.stick))["id"]
         if self.fresh: body["location"] = ""
         saved = r.call("PATCH", f"{path}/{self.record}", body); self.sent, self.sent_at, self.fresh = data, now, False
-        self.taken(saved.get("location") or "")
+        before = r.owner; self.taken(saved.get("location") or "")
+        if r.owner != before: self.show()                        # at once with or without the name of the order
 
     def taken(self, owner):
         if owner == self.reporter.owner: return
@@ -1225,6 +1226,14 @@ def useful_modes(screen, count=6):
 def set_mode(name, mode):
     code, _, err = run("xrandr", "--output", name, "--mode", f"{mode[0]}x{mode[1]}", timeout=20)
     if code != 0: raise RuntimeError("Diese Auflösung kann der Bildschirm nicht anzeigen.")
+
+
+def blank_console():
+    """The text screen behind the program shows up for a moment while the computer goes off; keep it black."""
+    run("dmesg", "-n", "1", timeout=5)
+    try:
+        with open("/dev/tty1", "w") as f: f.write("\033[2J\033[3J\033[H\033[?25l")
+    except OSError: pass
 
 
 def lock_keyboard(on):
