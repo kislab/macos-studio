@@ -3,6 +3,7 @@ import SwiftUI
 /// "Software-Probleme" tab in Werkstatt: check the whole macOS of a customer's Mac connected by cable.
 struct SoftwareCheckView: View {
     @StateObject private var store = SoftwareCheckStore()
+    @State private var showReportSheet = false
 
     private static func color(_ level: String) -> Color {
         switch level { case "good": return .green; case "warn": return .orange; case "bad": return .red; default: return .secondary }
@@ -26,7 +27,7 @@ struct SoftwareCheckView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 8) {
             CardTitle(String(localized: "Software-Probleme prüfen"), symbol: "stethoscope", color: .accentColor)
-            Text("Prüft die komplette macOS-Installation eines Kundenmac, der per Kabel (Thunderbolt/USB) angeschlossen ist – Festplatte & Speicher, System & Updates, Apps & Schadsoftware, Dienste & Logs. Es wird nur gelesen, nichts verändert, und nichts am Kundenmac installiert. Nur das Passwort des Kunden wird gebraucht.")
+            Text("Prüft die komplette macOS-Installation eines Kundenmac, der per Kabel (Thunderbolt/USB) angeschlossen ist – von Festplatte, System und Leistung über Apps und Schadsoftware bis zu Sicherheit vor der Übergabe und Werbe-Spuren im Netzwerk. Es wird nur gelesen, nichts verändert, und nichts am Kundenmac installiert. Nur das Passwort des Kunden wird gebraucht. Das Ergebnis wird im Werkstatt-Konto am Auftrag gespeichert.")
                 .foregroundStyle(.secondary).font(.callout)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -115,8 +116,14 @@ struct SoftwareCheckView: View {
                     Text(report.level == "good" ? "Keine Probleme gefunden." : report.level == "bad" ? "Es wurden Probleme gefunden." : "Ein paar Hinweise – siehe unten.")
                         .font(.headline)
                     Spacer()
+                    Button { showReportSheet = true } label: { Label("PDF für den Kunden …", systemImage: "doc.richtext") }
                     Button { store.phase = .idle; store.report = nil; store.stop() } label: { Label("Neue Prüfung", systemImage: "arrow.clockwise") }
                 }.padding(14).card(tint: Self.color(report.level))
+
+                if let note = store.saveNote {
+                    Label(note, systemImage: store.savedId != nil ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(store.savedId != nil ? .green : .orange)
+                }
 
                 // profile
                 if !report.facts.isEmpty {
@@ -153,6 +160,13 @@ struct SoftwareCheckView: View {
                         }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
                 }
+            }
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportJobSheet(title: String(localized: "PDF für den Kunden"),
+                           subject: [report.machine, report.serial].filter { !$0.isEmpty }.joined(separator: " · "),
+                           job: ReportJob(order: report.title)) { job in
+                if let url = DeviceReport.saveSoftwareCheck(report, job: job) { store.attach(pdf: url) }
             }
         }
     }

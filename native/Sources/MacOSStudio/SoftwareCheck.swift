@@ -37,6 +37,9 @@ import StudioCore
     @Published var cableAddress: String?            // our own address on the cable, for the command the customer runs
     @Published var report: SoftwareReport?
     @Published private(set) var port: UInt16 = 0
+    /// Where the finished check was kept in the Werkstatt (its record id), and a short note for the UI.
+    @Published private(set) var savedId: String?
+    @Published private(set) var saveNote: String?
 
     private var server: CableServer?
     /// A fresh token per run, so only the command we just handed out may post a result back.
@@ -60,7 +63,7 @@ import StudioCore
 
     func start() {
         token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        report = nil
+        report = nil; savedId = nil; saveNote = nil
         guard let script = Bundle.module.url(forResource: "checkup", withExtension: "sh", subdirectory: "Checkup"),
               let data = try? Data(contentsOf: script) else {
             phase = .failed(String(localized: "Das Prüfprogramm fehlt in OS Studio.")); return
@@ -87,6 +90,37 @@ import StudioCore
     private func received(_ report: SoftwareReport) {
         self.report = report
         self.phase = .done
+        persist(report)
+    }
+
+    /// Keeps the finished check in the Werkstatt (so the finding hangs on the order), if a location is signed in.
+    /// Each location sees only its own records. Quiet and best-effort: a failure never disturbs the shown report.
+    private func persist(_ report: SoftwareReport) {
+        let workshop = WorkshopStore.shared
+        guard let client = workshop.client, !workshop.locationId.isEmpty else { return }
+        let fields: [String: Any] = [
+            "location": workshop.locationId,
+            "title": report.title, "machine": report.machine, "serial": report.serial,
+            "macos": report.macos, "level": report.level,
+            "data": ["facts": report.facts, "results": report.results],
+        ]
+        Task { @MainActor in
+            do {
+                let saved: Workshop.RecordID = try await client.save(.softwareChecks, id: "", fields: fields)
+                self.savedId = saved.id
+                self.saveNote = String(localized: "Im Werkstatt-Konto gespeichert.")
+            } catch {
+                self.saveNote = String(localized: "Konnte nicht im Werkstatt-Konto gespeichert werden.")
+            }
+        }
+    }
+
+    /// Attaches the customer PDF to the kept record (if the check was saved).
+    func attach(pdf url: URL) {
+        guard let client = WorkshopStore.shared.client, let id = savedId else { return }
+        Task { @MainActor in
+            _ = try? await client.attach(.softwareChecks, id: id, field: "report", file: url, as: Workshop.RecordID.self)
+        }
     }
 
     // MARK: launch the chosen way on the customer Mac

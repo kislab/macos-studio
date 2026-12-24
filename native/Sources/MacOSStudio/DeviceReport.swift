@@ -35,20 +35,37 @@ import UniformTypeIdentifiers
         ActivityLog.shared.record(.report, "\(title) · \(check.machine)", detail: job.summary.joined(separator: " · "), success: true)
     }
 
+    /// "Software-Probleme": the macOS checkup result, kept at the order. Returns the written PDF so it can also be
+    /// attached to the saved Werkstatt record; nil when cancelled or failed.
+    static func saveSoftwareCheck(_ report: SoftwareReport, job: ReportJob) -> URL? {
+        let name = [job.order.isEmpty ? report.title : report.title, job.order, report.machine].first { !$0.isEmpty } ?? "Mac"
+        let page = SoftwareCheckReportPage(report: report, job: job, created: Date())
+        guard let url = exportURL(page, fileName: String(localized: "Software-Bericht \(name.replacingOccurrences(of: "/", with: "-")) \(Date().formatted(.iso8601.year().month().day())).pdf"), paginated: true) else { return nil }
+        ActivityLog.shared.record(.report, String(localized: "Software-Bericht · \(report.machine.isEmpty ? "Mac" : report.machine)"), detail: job.summary.joined(separator: " · "), success: true)
+        return url
+    }
+
     /// Asks where to save, writes the PDF and opens it. false = cancelled or failed.
+    @discardableResult
     private static func export<Page: View>(_ page: Page, fileName: String) -> Bool {
+        exportURL(page, fileName: fileName) != nil
+    }
+
+    /// Like `export`, but returns the written file URL (for attaching it afterwards).
+    /// `paginated`: render the content across as many A4 pages as it needs instead of a single fixed page.
+    private static func exportURL<Page: View>(_ page: Page, fileName: String, paginated: Bool = false) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
         panel.nameFieldStringValue = fileName
-        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
         do {
-            try render(page, to: url)
+            if paginated { try renderPaginated(page, to: url) } else { try render(page, to: url) }
             NSWorkspace.shared.open(url)
-            return true
+            return url
         } catch {
             let alert = NSAlert(); alert.messageText = String(localized: "Bericht konnte nicht gespeichert werden")
             alert.informativeText = error.localizedDescription; alert.runModal()
-            return false
+            return nil
         }
     }
 
@@ -64,6 +81,32 @@ import UniformTypeIdentifiers
             failed = false
         }
         if failed { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// Renders a content view (fixed A4 width, natural height) across as many A4 pages as it needs. The content is
+    /// drawn once per page, clipped to the page and shifted up by one page each time – so nothing is cut off the way
+    /// a single fixed page would clip a long report.
+    private static func renderPaginated<Page: View>(_ page: Page, to url: URL) throws {
+        let renderer = ImageRenderer(content: page.environment(\.colorScheme, .light))
+        renderer.isOpaque = true
+        var natural = size
+        renderer.render { measured, _ in natural = measured }
+        let pageCount = max(1, Int((natural.height / size.height).rounded(.up)))
+        var box = CGRect(origin: .zero, size: size)
+        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
+        renderer.render { _, draw in
+            for i in 0..<pageCount {
+                context.beginPDFPage(nil)
+                context.saveGState()
+                context.clip(to: CGRect(origin: .zero, size: size))
+                // content top sits at y = natural.height (flipped); bring slice i to the top of the page
+                context.translateBy(x: 0, y: size.height - natural.height + CGFloat(i) * size.height)
+                draw(context)
+                context.restoreGState()
+                context.endPDFPage()
+            }
+        }
+        context.closePDF()
     }
 }
 
@@ -477,6 +520,81 @@ private struct ReportPage: View {
         }
     }
 
+}
+
+/// The customer handout for a "Software-Probleme" check: verdict, profile, every hint/problem in full, and the
+/// checks that were fine named compactly – so it fits one A4 page and prints cleanly.
+struct SoftwareCheckReportPage: View {
+    let report: SoftwareReport
+    let job: ReportJob
+    let created: Date
+
+    private static func color(_ level: String) -> Color {
+        switch level { case "good": return .green; case "warn": return .orange; case "bad": return .red; default: return .gray }
+    }
+    private static func symbol(_ level: String) -> String {
+        switch level { case "good": return "checkmark.circle.fill"; case "warn": return "exclamationmark.triangle.fill"; case "bad": return "xmark.octagon.fill"; default: return "info.circle.fill" }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ReportHeader(title: String(localized: "Software-Bericht"), created: created)
+            ReportJobBlock(job: job)
+            verdict
+            if !report.facts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Angaben").font(.system(size: 13, weight: .semibold))
+                    Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 4) {
+                        ForEach(report.facts.indices, id: \.self) { i in
+                            if report.facts[i].count >= 2 { reportRow(report.facts[i][0], report.facts[i][1]) }
+                        }
+                        reportRow(String(localized: "Geprüft am"), report.started.isEmpty ? created.formatted(date: .long, time: .shortened) : report.started)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Ergebnis der Prüfung").font(.system(size: 13, weight: .semibold))
+                ForEach(report.groups, id: \.self) { group in groupBlock(group) }
+            }
+            ReportNotes().padding(.top, 6)
+            ReportFooter()
+        }
+        .padding(40)
+        // Height grows with the content; the report is written across as many A4 pages as needed.
+        .frame(width: DeviceReport.size.width, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
+    }
+
+    @ViewBuilder private var verdict: some View {
+        let title = report.level == "good" ? String(localized: "Keine Probleme gefunden")
+            : report.level == "bad" ? String(localized: "Es wurden Probleme gefunden")
+            : String(localized: "Ein paar Hinweise")
+        let n = report.items.filter { $0.level == "warn" || $0.level == "bad" }.count
+        statusBox(Self.symbol(report.level == "good" ? "good" : report.level == "bad" ? "bad" : "warn"),
+                  Self.color(report.level), title,
+                  n > 0 ? String(localized: "\(n) Punkt(e) brauchen Aufmerksamkeit – siehe unten.") : String(localized: "Alle geprüften Punkte sind in Ordnung."))
+    }
+
+    @ViewBuilder private func groupBlock(_ group: String) -> some View {
+        let items = report.items.filter { $0.group == group }
+        let flagged = items.filter { $0.level != "good" }
+        let good = items.filter { $0.level == "good" }
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: group).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.gray)
+            ForEach(flagged) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: Self.symbol(item.level)).foregroundStyle(Self.color(item.level)).font(.system(size: 9)).frame(width: 12)
+                    Text(verbatim: item.name).fontWeight(.semibold).frame(width: 150, alignment: .leading)
+                    Text(verbatim: item.text).fixedSize(horizontal: false, vertical: true)
+                }.font(.system(size: 10))
+            }
+            if !good.isEmpty {
+                Text(verbatim: String(localized: "In Ordnung: ") + good.map(\.name).joined(separator: ", "))
+                    .font(.system(size: 9)).foregroundStyle(.gray).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 }
 
 /// A4 report about this Mac: model, serial, macOS, battery and SSD state, customer/order and signatures.

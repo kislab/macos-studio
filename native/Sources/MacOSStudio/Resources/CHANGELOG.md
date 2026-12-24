@@ -1,3 +1,9 @@
+Version 1.30.0
+
+• Software-Probleme (Werkstatt): Das Ergebnis wird jetzt im Werkstatt-Konto am Auftrag gespeichert – jeder Standort sieht nur die eigenen Prüfungen. Mit „PDF für den Kunden …“ entsteht ein sauberer A4-Bericht zum Ausdrucken oder Mitgeben; er wird auch an den gespeicherten Befund angehängt.
+
+• Software-Probleme: Zwei neue Prüfgruppen auf dem Kundenmac. „Sicherheit vor Übergabe“ – Firewall, automatische Anmeldung, Gastkonto, Administrator-Konten und Fernzugriff (SSH, Bildschirmfreigabe). „Netzwerk & Werbe-Spuren“ – Einträge in der Hosts-Datei, aktiver Proxy, DNS-Server, Login-Skripte und Konfigurationsprofile.
+
 Version 1.29.2
 
 • Datenrettung (Werkstatt): Deutlicher Hinweis, dass der Rettungs-Stick erstmal nur Intel-Macs und PCs startet – Macs mit Apple-Chip lassen sich damit nicht starten.

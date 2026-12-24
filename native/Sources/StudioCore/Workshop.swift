@@ -208,6 +208,8 @@ public enum Workshop {
         case rescues = "rescue_jobs", rescueSticks = "rescue_sticks"
         /// Reports of the stick's other tools: hardware test, cloning, erasing, virus scan, Windows help, device profile.
         case checks = "rescue_checks"
+        /// "Software-Probleme": the macOS checkup of a customer Mac, kept at the order (one PDF may be attached).
+        case softwareChecks = "software_checks"
         /// Remote rescue: computers started from a stick, and orders to them.
         case rescueMachines = "rescue_machines", rescueCommands = "rescue_commands"
     }

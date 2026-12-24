@@ -220,6 +220,73 @@ PANIC=$($SUDO find /Library/Logs/DiagnosticReports -maxdepth 1 -name '*.panic' -
 if [ "${PANIC:-0}" -gt 0 ]; then res "$G" bad "Kernel-Panik (Neustart-Absturz)" "${PANIC} Panik(en) in 30 Tagen – der Mac ist von selbst neu gestartet. Oft ein Treiber- oder Hardware-Problem."
 else res "$G" good "Kernel-Panik (Neustart-Absturz)" "Keine Systemabstürze in den letzten 30 Tagen."; fi
 
+# ================= 6) Sicherheit vor Übergabe =================
+# Everything a technician should check before giving a Mac back to the customer. Read-only.
+G="Sicherheit vor Übergabe"
+# Firewall (should be on before handover)
+FW="$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null | grep -oE 'State = [0-9]' | grep -oE '[0-9]$')"
+[ -n "$FW" ] || FW="$(defaults read /Library/Preferences/com.apple.alf globalstate 2>/dev/null || $SUDO defaults read /Library/Preferences/com.apple.alf globalstate 2>/dev/null)"
+case "$FW" in
+  1|2) res "$G" good "Firewall" "Eingeschaltet – blockt ungebetene Verbindungen von außen.";;
+  0) res "$G" warn "Firewall" "Ausgeschaltet. Vor der Rückgabe unter „Einstellungen › Netzwerk › Firewall“ einschalten.";;
+esac
+# Automatic login (no password at startup = anyone can use the Mac)
+AUTOUSER="$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || $SUDO defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null)"
+if [ -n "$AUTOUSER" ]; then res "$G" warn "Automatische Anmeldung" "Der Mac meldet „$AUTOUSER“ ohne Passwort an. Vor der Rückgabe ausschalten (Einstellungen › Benutzer & Gruppen › Anmeldeoptionen)."
+else res "$G" good "Automatische Anmeldung" "Aus – beim Start wird ein Passwort verlangt."; fi
+# Guest account
+GUEST="$(defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled 2>/dev/null || $SUDO defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled 2>/dev/null)"
+[ "$GUEST" = 1 ] && res "$G" warn "Gastkonto" "Das Gastkonto ist aktiv. Wenn nicht gewünscht, in den Einstellungen abschalten."
+# Admin accounts (so no forgotten extra admin stays on a handed-over Mac)
+ADMINS="$(dscl . -read /Groups/admin GroupMembership 2>/dev/null | sed 's/^GroupMembership: //' | tr ' ' '\n' | grep -vE '^$|^root$' | tr '\n' ' ' | sed 's/ *$//')"
+NADMIN="$(printf '%s' "$ADMINS" | wc -w | tr -d ' ')"
+if [ "${NADMIN:-0}" -ge 2 ]; then res "$G" info "Administratoren" "${NADMIN} Konten mit Administratorrechten: ${ADMINS}. Vor der Rückgabe prüfen, ob alle gewollt sind."
+elif [ "${NADMIN:-0}" -eq 1 ]; then res "$G" good "Administratoren" "Ein Administrator-Konto ($ADMINS)."; fi
+# Remote access (SSH, Screen Sharing) – should be off before handover. Needs the password; skipped cleanly without it.
+if [ -n "$SUDO" ]; then
+  RL="$($SUDO systemsetup -getremotelogin 2>/dev/null)"
+  echo "$RL" | grep -qi 'On'  && res "$G" warn "Entfernte Anmeldung (SSH)" "Eingeschaltet – der Mac ist über SSH erreichbar. Vor der Rückgabe ausschalten."
+  echo "$RL" | grep -qi 'Off' && res "$G" good "Entfernte Anmeldung (SSH)" "Aus."
+  if $SUDO launchctl print-disabled system 2>/dev/null | grep -E '"com\.apple\.screensharing"' | grep -qi 'false'; then
+    res "$G" warn "Bildschirmfreigabe" "Eingeschaltet – andere können den Bildschirm fernsteuern. Vor der Rückgabe ausschalten."
+  fi
+else
+  res "$G" info "Fernzugriff" "Fernzugriff (SSH, Bildschirmfreigabe) nicht geprüft – dafür wird das Passwort gebraucht."
+fi
+
+# ================= 7) Netzwerk & Werbe-Spuren =================
+# Traces that advertising/unwanted software leaves in the network settings. Read-only.
+G="Netzwerk & Werbe-Spuren"
+# /etc/hosts – adware often redirects domains here
+HOSTS="$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hosts 2>/dev/null | grep -viE '127\.0\.0\.1[[:space:]]+localhost|::1[[:space:]]+localhost|255\.255\.255\.255[[:space:]]+broadcasthost|fe80::1%lo0' | grep -E '^[[:space:]]*[0-9a-fA-F.:]')"
+NHOSTS="$(printf '%s\n' "$HOSTS" | grep -c . )"
+if [ "${NHOSTS:-0}" -ge 1 ]; then
+  SAMPLE="$(printf '%s\n' "$HOSTS" | awk '{print $2}' | grep . | head -5 | tr '\n' ' ')"
+  res "$G" warn "Hosts-Datei" "${NHOSTS} eigene Einträge in /etc/hosts (z. B. ${SAMPLE}). Werbe-/Schadsoftware lenkt darüber Adressen um – prüfen, ob gewollt."
+else res "$G" good "Hosts-Datei" "Keine umgeleiteten Adressen in /etc/hosts."; fi
+# system-wide proxy (adware installs a proxy to inject ads)
+PROXY="$(scutil --proxy 2>/dev/null)"
+if echo "$PROXY" | grep -qE '(HTTPEnable|HTTPSEnable|ProxyAutoConfigEnable)[[:space:]]*:[[:space:]]*1'; then
+  PURL="$(echo "$PROXY" | awk -F': ' '/ProxyAutoConfigURLString/{print $2; exit}')"
+  res "$G" warn "Proxy" "Ein Netzwerk-Proxy ist aktiv${PURL:+ ($PURL)}. Wenn keine Firma einen Proxy vorgibt, ist das oft eingeschleuste Werbung – abschalten."
+else res "$G" good "Proxy" "Kein Proxy gesetzt – der Datenverkehr läuft direkt."; fi
+# DNS servers (hijacked DNS redirects whole domains)
+DNS="$(scutil --dns 2>/dev/null | awk '/nameserver\[/{print $3}' | sort -u | grep -vE '^$' | tr '\n' ' ' | sed 's/ *$//')"
+if [ -n "$DNS" ]; then
+  case " $DNS " in
+    *" 127.0.0.1 "*|*" ::1 "*) res "$G" info "DNS-Server" "Ein lokaler DNS-Dienst läuft ($DNS) – oft ein Werbe-/Inhaltsfilter. Prüfen, ob gewollt.";;
+    *) res "$G" info "DNS-Server" "Namensauflösung über: $DNS.";;
+  esac
+fi
+# login hook (classic adware trick: run a script at every login)
+LHOOK="$(defaults read /Library/Preferences/com.apple.loginwindow LoginHook 2>/dev/null || $SUDO defaults read /Library/Preferences/com.apple.loginwindow LoginHook 2>/dev/null)"
+[ -n "$LHOOK" ] && res "$G" warn "Login-Skript" "Beim Anmelden wird ein Skript ausgeführt: $LHOOK. Alte Werbe-Software nutzt das – prüfen."
+# configuration profiles (can silently set proxy/DNS/restrictions) – needs the password
+if [ -n "$SUDO" ]; then
+  PROF="$($SUDO profiles list -all 2>/dev/null | grep -ciE 'attribute: name')"
+  [ "${PROF:-0}" -gt 0 ] && res "$G" info "Konfigurationsprofile" "${PROF} Konfigurationsprofil(e) installiert. Bei einem Privatgerät prüfen – Profile können Proxy, DNS und Einschränkungen setzen."
+fi
+
 # ================= build report.json (atomically, so the viewer never reads a half-written file) =================
 {
   printf '{\n'
