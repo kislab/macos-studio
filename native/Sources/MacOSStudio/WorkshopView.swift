@@ -546,6 +546,7 @@ struct WorkshopView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// Shown on the still-new, not-yet-hardware-tested tabs (Datenrettung, Software-Probleme).
