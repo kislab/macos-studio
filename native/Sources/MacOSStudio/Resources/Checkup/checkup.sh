@@ -37,6 +37,10 @@ fact() { printf '%s\t%s\n' "$(jesc "$1")" "$(jesc "$2")" >>"$FACTS"; }
 # result: <group> <level good|warn|bad|info> <name> <text>
 res() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$(jesc "$3")" "$(jesc "$4")" >>"$RES"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# Run a command with a hard time limit (macOS has no `timeout`): print its stdout, never hang the whole check.
+tmo() { local s=$1; shift; "$@" & local p=$!
+  ( sleep "$s"; kill -TERM "$p" 2>/dev/null; sleep 3; kill -KILL "$p" 2>/dev/null ) >/dev/null 2>&1 & local w=$!
+  wait "$p" 2>/dev/null; local rc=$?; kill "$w" 2>/dev/null; wait "$w" 2>/dev/null; return $rc; }
 
 # ---- identity (profile)
 MODEL="$(sysctl -n hw.model 2>/dev/null)"
@@ -73,13 +77,18 @@ if [ -n "$SMART" ]; then
     *) res "$G" bad "SMART-Zustand der Festplatte" "Meldet „$SMART“ – die Platte warnt vor einem Defekt. Daten sichern.";; esac
 fi
 # file system check (read-only)
-FSCK="$($SUDO diskutil verifyVolume / 2>&1)"; RC=$?
+FSCK="$(tmo 60 $SUDO diskutil verifyVolume / 2>&1)"; RC=$?
 if echo "$FSCK" | grep -qiE 'appears to be OK|scheint in Ordnung'; then res "$G" good "Dateisystem" "Erste Hilfe ohne Fehler – das Dateisystem ist in Ordnung."
 elif [ $RC -ne 0 ] && echo "$FSCK" | grep -qiE 'could not|live|busy|not supported|konnte'; then res "$G" info "Dateisystem" "Live-Prüfung des Startvolumes nicht möglich – in der macOS-Wiederherstellung mit „Erste Hilfe“ prüfen."
 elif [ $RC -ne 0 ]; then res "$G" warn "Dateisystem" "Die Prüfung meldete etwas – in der Wiederherstellung „Erste Hilfe“ laufen lassen."
 fi
 # Time Machine present?
 if have tmutil; then LATEST="$(tmutil latestbackup 2>/dev/null)"; [ -n "$LATEST" ] && res "$G" info "Time Machine" "Letzte Sicherung: $(basename "$LATEST")"; fi
+# local Time Machine snapshots (quietly take up space on a full disk)
+if have tmutil; then SNAPS="$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine')"
+  if [ "${SNAPS:-0}" -ge 10 ]; then res "$G" warn "Lokale Schnappschüsse" "${SNAPS} lokale Time-Machine-Schnappschüsse belegen Platz. macOS löscht sie bei Bedarf; bei knappem Speicher mit „tmutil thinlocalsnapshots /“ aufräumen."
+  elif [ "${SNAPS:-0}" -gt 0 ]; then res "$G" info "Lokale Schnappschüsse" "${SNAPS} lokale Time-Machine-Schnappschüsse (werden bei Bedarf automatisch gelöscht)."; fi
+fi
 
 # ================= 2) System & Updates =================
 G="System & Updates"
@@ -92,14 +101,59 @@ FV="$(fdesetup status 2>/dev/null)"
 echo "$FV" | grep -qi 'On\.' && res "$G" good "FileVault" "Festplattenverschlüsselung ist an."
 echo "$FV" | grep -qi 'Off\.' && res "$G" info "FileVault" "Festplattenverschlüsselung ist aus."
 # pending software updates (may use the network; be patient, fail softly)
-UPD="$(softwareupdate -l 2>&1)"
+UPD="$(tmo 35 softwareupdate -l 2>&1)"
 if echo "$UPD" | grep -qiE 'No new software|Keine neuen'; then res "$G" good "macOS-Updates" "Keine ausstehenden Updates."
 elif echo "$UPD" | grep -qiE '^\s*\* |Label:|Title:'; then N="$(echo "$UPD" | grep -ciE 'Label:|^\s*\* ')"; res "$G" warn "macOS-Updates" "${N} Update(s) stehen aus – unter Systemeinstellungen installieren."
 else res "$G" info "macOS-Updates" "Update-Stand ließ sich nicht abfragen (kein Internet?)."; fi
 # boot / startup disk
 BLESS="$(bless --info --getBoot 2>/dev/null)"; [ -n "$BLESS" ] && res "$G" good "Startvolume" "Ein Startvolume ist gesetzt ($BLESS)."
+# system clock (a wrong date breaks updates and secure connections)
+YEAR="$(date +%Y 2>/dev/null)"
+if [ -n "$YEAR" ] && [ "$YEAR" -lt 2024 ] 2>/dev/null; then res "$G" warn "Systemuhr" "Die Uhr steht auf Jahr $YEAR – ein falsches Datum bricht Updates und sichere Verbindungen. In den Einstellungen „Datum & Uhrzeit automatisch“ einschalten."; fi
+# device management (MDM) / configuration profiles – common on second-hand Macs
+ENR="$(profiles status -type enrollment 2>/dev/null)"
+if echo "$ENR" | grep -qi 'MDM enrollment:.*Yes'; then res "$G" warn "Geräteverwaltung (MDM)" "Dieser Mac ist in einer Geräteverwaltung angemeldet. Bei einem Gebraucht- oder Privatgerät entfernen lassen – sonst setzt die Verwaltung Einschränkungen."
+elif echo "$ENR" | grep -qi 'MDM enrollment:.*No'; then res "$G" good "Geräteverwaltung (MDM)" "Nicht in einer Geräteverwaltung – frei nutzbar."; fi
 
-# ================= 3) Apps & Schadsoftware =================
+# ================= 3) Leistung & Hardware =================
+G="Leistung & Hardware"
+# battery (laptops): condition + cycles + max capacity
+PWR="$(system_profiler SPPowerDataType 2>/dev/null)"
+if echo "$PWR" | grep -qi 'Cycle Count'; then
+  CYC="$(echo "$PWR" | awk -F': ' '/Cycle Count/{gsub(/ /,"",$2); print $2; exit}')"
+  COND="$(echo "$PWR" | awk -F': ' '/Condition/{print $2; exit}')"
+  MAXCAP="$(echo "$PWR" | awk -F': ' '/Maximum Capacity/{gsub(/ /,"",$2); print $2; exit}')"
+  EXTRA=""; [ -n "$CYC" ] && EXTRA="${CYC} Ladezyklen"; [ -n "$MAXCAP" ] && EXTRA="${EXTRA:+$EXTRA, }max. Kapazität ${MAXCAP}"
+  case "$COND" in
+    Normal) res "$G" good "Akku" "Zustand normal${EXTRA:+ · $EXTRA}.";;
+    ""|*Unknown*) [ -n "$EXTRA" ] && res "$G" info "Akku" "$EXTRA.";;
+    *) res "$G" warn "Akku" "Zustand „$COND“ – Akku bald tauschen${EXTRA:+ · $EXTRA}.";;
+  esac
+fi
+# memory pressure / swap usage (a lot of swapping = slow Mac, often too little RAM)
+SWAP="$(sysctl -n vm.swapusage 2>/dev/null)"
+USEDSWAP="$(printf '%s' "$SWAP" | sed -n 's/.*used = \([0-9.]*\)\([MG]\).*/\1\2/p')"
+if [ -n "$USEDSWAP" ]; then
+  UNIT="${USEDSWAP: -1}"; NUM="${USEDSWAP%?}"; INT="${NUM%.*}"
+  if [ "$UNIT" = G ] && [ "${INT:-0}" -ge 4 ] 2>/dev/null; then res "$G" warn "Arbeitsspeicher" "Starke Auslagerung (${USEDSWAP} auf der Platte) – der Arbeitsspeicher ist oft zu knapp, das bremst. Mehr RAM oder weniger Programme gleichzeitig."
+  elif [ "$UNIT" = G ] && [ "${INT:-0}" -ge 1 ] 2>/dev/null; then res "$G" info "Arbeitsspeicher" "Etwas Auslagerung (${USEDSWAP}) – bei vielen offenen Programmen normal."
+  else res "$G" good "Arbeitsspeicher" "Kaum Auslagerung – genug Arbeitsspeicher für die aktuelle Last."; fi
+fi
+# thermal pressure / CPU throttling (dust, blocked fans, failing cooling)
+THERM="$(pmset -g therm 2>/dev/null)"
+LIM="$(printf '%s' "$THERM" | sed -n 's/.*CPU_Speed_Limit[^0-9]*\([0-9]*\).*/\1/p' | head -1)"
+if [ -n "$LIM" ] && [ "$LIM" -lt 100 ] 2>/dev/null; then res "$G" warn "Temperatur / Drosselung" "Die CPU wird gerade auf ${LIM}% gedrosselt – meist zu warm (Staub, Lüfter, Kühlung). Lüftung prüfen."
+elif [ -n "$LIM" ]; then res "$G" good "Temperatur / Drosselung" "Keine Hitze-Drosselung – die CPU läuft mit voller Leistung."; fi
+# a process that uses a lot of CPU right now (snapshot)
+TOPCPU="$(ps -Aceo pcpu,comm 2>/dev/null | sort -rn | awk 'NR==1 && $1+0>=50 {c=$1; $1=""; sub(/^ /,""); print $0" ("int(c)"%)"}')"
+[ -n "$TOPCPU" ] && res "$G" info "CPU-Last" "Verbraucht gerade viel Prozessorleistung: $TOPCPU. Wenn das anhält, dieses Programm ansehen."
+# uptime (a very long run often explains slowness)
+BOOT="$(sysctl -n kern.boottime 2>/dev/null | grep -oE 'sec = [0-9]+' | head -1 | grep -oE '[0-9]+')"
+if [ -n "$BOOT" ]; then NOW="$(date +%s)"; UPDAYS=$(( (NOW - BOOT) / 86400 ))
+  if [ "$UPDAYS" -ge 30 ]; then res "$G" info "Laufzeit" "Seit ${UPDAYS} Tagen nicht neu gestartet – ein Neustart räumt Arbeitsspeicher und Dienste auf."; fi
+fi
+
+# ================= 4) Apps & Schadsoftware =================
 G="Apps & Schadsoftware"
 GK="$(spctl --status 2>/dev/null)"
 echo "$GK" | grep -qi 'assessments enabled' && res "$G" good "Gatekeeper" "Eingeschaltet – nur geprüfte Programme dürfen starten."
@@ -108,22 +162,31 @@ echo "$GK" | grep -qi 'assessments disabled' && res "$G" warn "Gatekeeper" "Ausg
 XP="$(defaults read /Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Info.plist CFBundleShortVersionString 2>/dev/null || defaults read /System/Library/CoreServices/XProtect.bundle/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)"
 [ -n "$XP" ] && res "$G" info "Virenschutz von Apple (XProtect)" "Stand der Liste: $XP"
 # broken / unsigned apps in /Applications (check code signature, read-only)
-BAD=""; CNT=0
+BAD=""; CNT=0; CUT=0; SECONDS=0
 for app in /Applications/*.app; do
-  [ -d "$app" ] || continue; CNT=$((CNT+1))
+  [ -d "$app" ] || continue
+  if [ "$SECONDS" -ge 25 ]; then CUT=1; break; fi
+  CNT=$((CNT+1))
   if ! codesign --verify --no-strict "$app" >/dev/null 2>&1; then B="$(basename "$app" .app)"; BAD="$BAD, $B"; fi
 done
 if [ -n "$BAD" ]; then res "$G" warn "App-Signaturen" "Beschädigte oder unsignierte Programme: ${BAD#, }. Neu installieren, wenn sie Probleme machen."
+elif [ "$CUT" = 1 ] && [ "$CNT" -gt 0 ]; then res "$G" good "App-Signaturen" "Die ersten $CNT Programme in „Programme“ sind korrekt signiert (Prüfung nach 25 s abgekürzt)."
 elif [ "$CNT" -gt 0 ]; then res "$G" good "App-Signaturen" "Alle $CNT Programme in „Programme“ sind korrekt signiert."; fi
 # known adware / junk hints in LaunchAgents/Daemons (by common names)
 JUNK="$(find /Library/LaunchAgents /Library/LaunchDaemons "$HOME/Library/LaunchAgents" -maxdepth 1 -type f 2>/dev/null | grep -iE 'MacKeeper|Genieo|VSearch|Conduit|Spigot|InstallMac|Advanced[Mm]ac|MyShopcoupon|search-?protect|Pcv|AuShop' )"
 [ -n "$JUNK" ] && res "$G" bad "Mögliche Schadsoftware" "Verdächtige Autostarts gefunden: $(echo "$JUNK" | awk -F/ '{print $NF}' | tr '\n' ' '). Entfernen prüfen."
 
-# ================= 4) Dienste & Logs =================
+# ================= 5) Dienste & Logs =================
 G="Dienste & Logs"
 # third-party launch items (outside Apple)
 LA=$(find /Library/LaunchAgents /Library/LaunchDaemons -maxdepth 1 -type f 2>/dev/null | grep -ivE '/com\.apple\.' | wc -l | tr -d ' ')
 res "$G" info "Hintergrund-Dienste" "${LA} Dienst(e) von anderen Herstellern laufen beim Start mit."
+# background services that keep failing (last exit code not 0)
+FAILED="$(launchctl list 2>/dev/null | awk 'NR>1 && $2!="0" && $2!="-" && $1=="-" {print $3}' | grep -ivE '^com\.apple\.' | head -6 | tr '\n' ' ')"
+[ -n "$FAILED" ] && res "$G" warn "Dienste mit Fehlern" "Diese Hintergrund-Dienste sind zuletzt mit einem Fehler beendet worden: ${FAILED}. Oft Reste alter Programme."
+# third-party system extensions (modern replacement for kernel extensions)
+SYSEXT="$(systemextensionsctl list 2>/dev/null | grep -icE 'activated enabled' )"
+[ "${SYSEXT:-0}" -gt 0 ] && res "$G" info "System-Erweiterungen" "${SYSEXT} aktive System-Erweiterung(en) von anderen Herstellern (z. B. VPN, Virenschutz, Treiber)."
 # user login items
 LI="$(osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null)"
 [ -n "$LI" ] && res "$G" info "Anmeldeobjekte" "Beim Anmelden starten: $LI"

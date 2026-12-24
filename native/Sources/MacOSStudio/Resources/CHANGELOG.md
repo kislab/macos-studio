@@ -1,3 +1,7 @@
+Version 1.29.0
+
+• Software-Probleme (Werkstatt): Die Prüfung des Kundenmac findet jetzt mehr – Akku-Zustand und Ladezyklen, zu wenig Arbeitsspeicher/Auslagerung, Überhitzung/Drosselung, Geräteverwaltung (MDM), fehlgeschlagene Hintergrund-Dienste, System-Erweiterungen, lange Laufzeit und eine falsch stehende Systemuhr. Netz-Prüfungen hängen nicht mehr (feste Zeitgrenze).
+
 Version 1.28.1
 
 • Kleiner Darstellungsfehler im Werkstatt-Reiter „Software-Probleme“ behoben: der Inhalt saß nicht mehr oben.
