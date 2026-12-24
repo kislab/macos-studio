@@ -1,3 +1,7 @@
+Version 1.28.1
+
+• Kleiner Darstellungsfehler im Werkstatt-Reiter „Software-Probleme“ behoben: der Inhalt saß nicht mehr oben.
+
 Version 1.28.0
 
 • Datenrettung in der Werkstatt: Der neue Tab „Datenrettung“ zeigt alle Festplatten-Rettungen deines Standorts mit Fortschritt, Zustand der Festplatte und Ergebnis. „Daten öffnen“ zeigt die geretteten Dateien im Finder, sobald die Zielfestplatte angeschlossen ist.
