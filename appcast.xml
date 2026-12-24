@@ -7,20 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.28.1</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.28.1 — Darstellungsfehler behoben</h3>
-<ul><li><b>Werkstatt → Software-Probleme:</b> Kleiner Darstellungsfehler behoben – der Inhalt des Reiters wurde vertikal zentriert und ließ oben einen leeren Bereich. Er sitzt jetzt wie bei den anderen Reitern oben.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 114.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.28.1 — Display glitch fixed</h3>
-<ul><li><b>Werkstatt → Software problems:</b> fixed a small display glitch — the tab&#x27;s content was vertically centred, leaving an empty area at the top. It now sits at the top like the other tabs.</li></ul>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 114.</p>]]></description>
-      <sparkle:version>114</sparkle:version>
-      <sparkle:shortVersionString>1.28.1</sparkle:shortVersionString>
+      <title>OS Studio 1.29.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.0 — Software-Probleme: gründlichere Mac-Prüfung</h3>
+<p>Die Prüfung „Software-Probleme&quot; in der Werkstatt untersucht den angeschlossenen Kundenmac jetzt gründlicher — weiterhin rein lesend, nichts wird verändert:</p>
+<ul><li><b>Akku:</b> Zustand, Ladezyklen und maximale Kapazität (bei Laptops).</li><li><b>Arbeitsspeicher:</b> erkennt starke Auslagerung (zu wenig RAM → langsam).</li><li><b>Temperatur:</b> meldet Hitze-Drosselung der CPU (Staub, Lüfter, Kühlung).</li><li><b>Geräteverwaltung (MDM):</b> warnt, wenn ein Gebrauchtgerät noch in einer Verwaltung hängt.</li><li><b>Hintergrund-Dienste mit Fehlern</b> und <b>System-Erweiterungen</b> anderer Hersteller.</li><li><b>Systemuhr</b> (falsches Datum bricht Updates und sichere Verbindungen) und <b>lange Laufzeit</b> ohne Neustart.</li></ul>
+<p>Dazu robuster: Netz-abhängige Prüfungen (z. B. die Update-Abfrage) haben jetzt eine feste Zeitgrenze und können die Prüfung nicht mehr aufhalten.</p>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 115.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.0 — Software problems: a more thorough Mac check</h3>
+<p>The Werkstatt &quot;Software problems&quot; check now inspects the connected customer Mac more thoroughly — still read-only, nothing is changed:</p>
+<ul><li><b>Battery:</b> condition, cycle count and maximum capacity (laptops).</li><li><b>Memory:</b> detects heavy swapping (too little RAM → slow).</li><li><b>Temperature:</b> reports CPU thermal throttling (dust, fans, cooling).</li><li><b>Device management (MDM):</b> warns when a second-hand Mac is still enrolled.</li><li><b>Failing background services</b> and third-party <b>system extensions</b>.</li><li><b>System clock</b> (a wrong date breaks updates and secure connections) and <b>long uptime</b> without a restart.</li></ul>
+<p>Also more robust: network-dependent checks (such as the update query) now have a hard time limit and can no longer stall the check.</p>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 115.</p>]]></description>
+      <sparkle:version>115</sparkle:version>
+      <sparkle:shortVersionString>1.29.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.28.1/OS-Studio-1.28.1-Universal.zip" sparkle:edSignature="5RIqTxrHexoh6hfFdVaghLr+TnY05mtSeVt+QKn+HncXcyghiSKVUuRgkSnI1aS/ZWWecRJCf6T4shmOHU5DAA==" length="156667672" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.29.0/OS-Studio-1.29.0-Universal.zip" sparkle:edSignature="YxTzOSrpD3MQ1V0sySYljw3Z3E5NLk526C1wWMgjxvsiBQ7bHIRhaAx9ix9Yabg/pcJAjbOrwLnuQk0tkqm9BA==" length="156670033" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: m1Ceqp0uurKzyGivZPSgrE92tb8DZ+YaaRE6785k6ulNn7Rw7pgtu3Vlg5O+n+Vaum1NmduWmqbsZ3S6zYntAw==
-length: 2009
+edSignature: QogPCcagHIec8079sJ9Vysg6VJaWmoROTknfh49d4ngjI/DYQ0ceom8u03SL0LJtUx7GZe9WoPXcq8SKlACTBA==
+length: 3361
 -->
