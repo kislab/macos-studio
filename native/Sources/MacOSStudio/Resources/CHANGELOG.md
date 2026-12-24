@@ -1,3 +1,7 @@
+Version 1.29.2
+
+• Datenrettung (Werkstatt): Deutlicher Hinweis, dass der Rettungs-Stick erstmal nur Intel-Macs und PCs startet – Macs mit Apple-Chip lassen sich damit nicht starten.
+
 Version 1.29.1
 
 • Software-Probleme: Zusätzliche Prüfungen auf dem Kundenmac – Spotlight-Suche (Index aus/kaputt), Alter der letzten Time-Machine-Sicherung (Warnung, wenn zu lange her) und Rosetta (ob Intel-Programme laufen können).
