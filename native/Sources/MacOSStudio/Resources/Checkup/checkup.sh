@@ -82,8 +82,23 @@ if echo "$FSCK" | grep -qiE 'appears to be OK|scheint in Ordnung'; then res "$G"
 elif [ $RC -ne 0 ] && echo "$FSCK" | grep -qiE 'could not|live|busy|not supported|konnte'; then res "$G" info "Dateisystem" "Live-Prüfung des Startvolumes nicht möglich – in der macOS-Wiederherstellung mit „Erste Hilfe“ prüfen."
 elif [ $RC -ne 0 ]; then res "$G" warn "Dateisystem" "Die Prüfung meldete etwas – in der Wiederherstellung „Erste Hilfe“ laufen lassen."
 fi
-# Time Machine present?
-if have tmutil; then LATEST="$(tmutil latestbackup 2>/dev/null)"; [ -n "$LATEST" ] && res "$G" info "Time Machine" "Letzte Sicherung: $(basename "$LATEST")"; fi
+# Time Machine present + age of the last backup
+if have tmutil; then LATEST="$(tmutil latestbackup 2>/dev/null)"
+  if [ -n "$LATEST" ]; then
+    BN="$(basename "$LATEST")"
+    STAMP="$(printf '%s' "$BN" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}' | head -1)"
+    BTS="$(date -j -f '%Y-%m-%d-%H%M%S' "$STAMP" +%s 2>/dev/null)"
+    if [ -n "$BTS" ]; then AGE=$(( ( $(date +%s) - BTS ) / 86400 ))
+      if [ "$AGE" -ge 30 ]; then res "$G" warn "Time Machine" "Letzte Sicherung vor ${AGE} Tagen – so lange ohne Backup ist riskant. Time Machine prüfen."
+      elif [ "$AGE" -ge 7 ]; then res "$G" info "Time Machine" "Letzte Sicherung vor ${AGE} Tagen."
+      else res "$G" good "Time Machine" "Aktuelle Sicherung vorhanden (vor ${AGE} Tag(en))."; fi
+    else res "$G" info "Time Machine" "Letzte Sicherung: $BN"; fi
+  fi
+fi
+# Spotlight index (a disabled/broken index = "search finds nothing")
+MDU="$(mdutil -s / 2>/dev/null)"
+if printf '%s' "$MDU" | grep -qi 'Indexing enabled'; then res "$G" good "Spotlight-Suche" "Der Suchindex ist aktiv – die Suche funktioniert."
+elif printf '%s' "$MDU" | grep -qi 'disabled'; then res "$G" warn "Spotlight-Suche" "Die Spotlight-Suche ist ausgeschaltet – findet nichts. Mit „sudo mdutil -i on /“ wieder einschalten."; fi
 # local Time Machine snapshots (quietly take up space on a full disk)
 if have tmutil; then SNAPS="$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine')"
   if [ "${SNAPS:-0}" -ge 10 ]; then res "$G" warn "Lokale Schnappschüsse" "${SNAPS} lokale Time-Machine-Schnappschüsse belegen Platz. macOS löscht sie bei Bedarf; bei knappem Speicher mit „tmutil thinlocalsnapshots /“ aufräumen."
@@ -161,6 +176,11 @@ echo "$GK" | grep -qi 'assessments disabled' && res "$G" warn "Gatekeeper" "Ausg
 # XProtect version (Apple's built-in malware protection)
 XP="$(defaults read /Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Info.plist CFBundleShortVersionString 2>/dev/null || defaults read /System/Library/CoreServices/XProtect.bundle/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)"
 [ -n "$XP" ] && res "$G" info "Virenschutz von Apple (XProtect)" "Stand der Liste: $XP"
+# Rosetta (Apple Silicon only): needed to run Intel programs
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+  if [ -f /Library/Apple/usr/libexec/oah/libRosettaRuntime ]; then res "$G" good "Rosetta (Intel-Programme)" "Installiert – ältere Intel-Programme laufen auf diesem Apple-Silicon-Mac."
+  else res "$G" info "Rosetta (Intel-Programme)" "Nicht installiert – Intel-Programme laufen erst nach der Installation (macOS fragt beim ersten Start automatisch)."; fi
+fi
 # broken / unsigned apps in /Applications (check code signature, read-only)
 BAD=""; CNT=0; CUT=0; SECONDS=0
 for app in /Applications/*.app; do

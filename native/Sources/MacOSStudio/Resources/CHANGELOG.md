@@ -1,3 +1,7 @@
+Version 1.29.1
+
+• Software-Probleme: Zusätzliche Prüfungen auf dem Kundenmac – Spotlight-Suche (Index aus/kaputt), Alter der letzten Time-Machine-Sicherung (Warnung, wenn zu lange her) und Rosetta (ob Intel-Programme laufen können).
+
 Version 1.29.0
 
 • Software-Probleme (Werkstatt): Die Prüfung des Kundenmac findet jetzt mehr – Akku-Zustand und Ladezyklen, zu wenig Arbeitsspeicher/Auslagerung, Überhitzung/Drosselung, Geräteverwaltung (MDM), fehlgeschlagene Hintergrund-Dienste, System-Erweiterungen, lange Laufzeit und eine falsch stehende Systemuhr. Netz-Prüfungen hängen nicht mehr (feste Zeitgrenze).
