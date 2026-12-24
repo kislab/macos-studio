@@ -12,7 +12,7 @@ public struct SystemRescue: Equatable, Sendable {
     }
 
     /// Version of the OSStudio Revive image, published with the matching OS Studio GitHub release.
-    public static let imageVersion = "1.28.0"
+    public static let imageVersion = "1.29.1"
     /// The image shipped with this app: SystemRescue 13.04 with OSStudio Revive already baked in
     /// (rescue program, scanner and boot menu). Loaded from the OS Studio GitHub release and
     /// verified against this fixed SHA-256 — the version string stays the SystemRescue base "13.04".

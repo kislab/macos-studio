@@ -123,7 +123,7 @@ final class CoreTests {
         XCTAssertEqual(SystemRescue.checksum(text: hash + " *a.iso\n", fileName: "a.iso"), hash)
         XCTAssertNil(SystemRescue.checksum(text: hash + " *b.iso", fileName: "a.iso"))
         XCTAssertNil(SystemRescue.checksum(text: "1234 *a.iso", fileName: "a.iso"))
-        XCTAssertEqual(SystemRescue.fallback.url.absoluteString, "https://github.com/kislab/macos-studio/releases/download/v1.28.0/osstudio-revive-1.28.0-amd64.iso")
+        XCTAssertEqual(SystemRescue.fallback.url.absoluteString, "https://github.com/kislab/macos-studio/releases/download/v1.29.1/osstudio-revive-1.29.1-amd64.iso")
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("abc".utf8).write(to: file); defer { try? FileManager.default.removeItem(at: file) }
         XCTAssertEqual(try SystemRescue.sha256(of: file), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
