@@ -538,7 +538,7 @@ struct WorkshopView: View {
                 SearchField(prompt: tab == 2 ? String(localized: "Auftrag, Festplatte oder Rechner suchen") : String(localized: "Modell, Name, Seriennummer oder Fehlercode suchen"), text: $query)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        if tab == 2 { experimentalBanner }
+                        if tab == 2 { experimentalBanner; rescueIntelHint }
                         if tab == 0 { loanerList } else if tab == 2 { RescueList(store: store, studio: studio, query: query) { creatingStick = true } } else { notesList }
                         if tab != 2 { RemoteStatusCard().padding(.top, 6) }
                     }
@@ -562,6 +562,21 @@ struct WorkshopView: View {
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.3)))
+    }
+
+    /// Shown only on the Datenrettung tab: the Revive stick is x86_64, so it boots Intel Macs and PCs, not Apple-chip Macs.
+    private var rescueIntelHint: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "cpu").foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Erstmal nur für Intel-Macs").font(.callout.weight(.semibold))
+                Text("Der Rettungs-Stick startet Intel-Macs und PCs. Macs mit Apple-Chip (M1/M2/M3/M4) lassen sich damit nicht starten.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.blue.opacity(0.3)))
     }
 
     // MARK: Loaners

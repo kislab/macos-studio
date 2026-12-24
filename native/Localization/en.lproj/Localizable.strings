@@ -1347,3 +1347,5 @@
 /* Experimental marker on new Werkstatt tabs */
 "Experimentell" = "Experimental";
 "Neu und noch nicht an echter Hardware getestet. Bitte mit Bedacht einsetzen." = "New and not yet tested on real hardware. Please use with care.";
+"Erstmal nur für Intel-Macs" = "For now, Intel Macs only";
+"Der Rettungs-Stick startet Intel-Macs und PCs. Macs mit Apple-Chip (M1/M2/M3/M4) lassen sich damit nicht starten." = "The rescue stick boots Intel Macs and PCs. Macs with Apple silicon (M1/M2/M3/M4) cannot be booted with it.";
