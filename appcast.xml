@@ -7,24 +7,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.29.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.0 — Software-Probleme: gründlichere Mac-Prüfung</h3>
-<p>Die Prüfung „Software-Probleme&quot; in der Werkstatt untersucht den angeschlossenen Kundenmac jetzt gründlicher — weiterhin rein lesend, nichts wird verändert:</p>
-<ul><li><b>Akku:</b> Zustand, Ladezyklen und maximale Kapazität (bei Laptops).</li><li><b>Arbeitsspeicher:</b> erkennt starke Auslagerung (zu wenig RAM → langsam).</li><li><b>Temperatur:</b> meldet Hitze-Drosselung der CPU (Staub, Lüfter, Kühlung).</li><li><b>Geräteverwaltung (MDM):</b> warnt, wenn ein Gebrauchtgerät noch in einer Verwaltung hängt.</li><li><b>Hintergrund-Dienste mit Fehlern</b> und <b>System-Erweiterungen</b> anderer Hersteller.</li><li><b>Systemuhr</b> (falsches Datum bricht Updates und sichere Verbindungen) und <b>lange Laufzeit</b> ohne Neustart.</li></ul>
-<p>Dazu robuster: Netz-abhängige Prüfungen (z. B. die Update-Abfrage) haben jetzt eine feste Zeitgrenze und können die Prüfung nicht mehr aufhalten.</p>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 115.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.0 — Software problems: a more thorough Mac check</h3>
-<p>The Werkstatt &quot;Software problems&quot; check now inspects the connected customer Mac more thoroughly — still read-only, nothing is changed:</p>
-<ul><li><b>Battery:</b> condition, cycle count and maximum capacity (laptops).</li><li><b>Memory:</b> detects heavy swapping (too little RAM → slow).</li><li><b>Temperature:</b> reports CPU thermal throttling (dust, fans, cooling).</li><li><b>Device management (MDM):</b> warns when a second-hand Mac is still enrolled.</li><li><b>Failing background services</b> and third-party <b>system extensions</b>.</li><li><b>System clock</b> (a wrong date breaks updates and secure connections) and <b>long uptime</b> without a restart.</li></ul>
-<p>Also more robust: network-dependent checks (such as the update query) now have a hard time limit and can no longer stall the check.</p>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 115.</p>]]></description>
-      <sparkle:version>115</sparkle:version>
-      <sparkle:shortVersionString>1.29.0</sparkle:shortVersionString>
+      <title>OS Studio 1.29.1</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.1 — Software-Probleme: drei weitere Prüfungen</h3>
+<p>Die Prüfung „Software-Probleme&quot; untersucht den Kundenmac jetzt zusätzlich — weiterhin rein lesend:</p>
+<ul><li><b>Spotlight-Suche:</b> meldet, wenn der Suchindex aus oder kaputt ist („findet nichts&quot;).</li><li><b>Time-Machine-Alter:</b> warnt, wenn die letzte Sicherung zu lange her ist (statt nur das Datum zu zeigen).</li><li><b>Rosetta:</b> zeigt auf Apple-Silicon-Macs, ob ältere Intel-Programme laufen können.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 116.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.29.1 — Software problems: three more checks</h3>
+<p>The &quot;Software problems&quot; check now also inspects — still read-only:</p>
+<ul><li><b>Spotlight search:</b> reports when the search index is off or broken (&quot;finds nothing&quot;).</li><li><b>Time Machine age:</b> warns when the last backup is too old (instead of only showing the date).</li><li><b>Rosetta:</b> on Apple Silicon Macs, shows whether older Intel apps can run.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 116.</p>]]></description>
+      <sparkle:version>116</sparkle:version>
+      <sparkle:shortVersionString>1.29.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.29.0/OS-Studio-1.29.0-Universal.zip" sparkle:edSignature="YxTzOSrpD3MQ1V0sySYljw3Z3E5NLk526C1wWMgjxvsiBQ7bHIRhaAx9ix9Yabg/pcJAjbOrwLnuQk0tkqm9BA==" length="156670033" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.29.1/OS-Studio-1.29.1-Universal.zip" sparkle:edSignature="jZ4kEKiOtO3Vi7jsHN1cIhpTd/VdzH7jpxRKsSYd5xe+B96dAdAMSb2XCARTeKdT+e+qTwfWcRzFY2GSaU+WDw==" length="156670645" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QogPCcagHIec8079sJ9Vysg6VJaWmoROTknfh49d4ngjI/DYQ0ceom8u03SL0LJtUx7GZe9WoPXcq8SKlACTBA==
-length: 3361
+edSignature: SS/lzDWJsr/jCuPtCmp7+4FKm8yfMDChv+FGRuBoYxQdZWumVUz0+Sc9TvpG3aqclxZa+MOlyTFaRH0bim/5AA==
+length: 2440
 -->
