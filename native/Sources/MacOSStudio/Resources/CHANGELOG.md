@@ -1,3 +1,9 @@
+Version 1.31.0
+
+• Gerät (iPhone/iPad): Neuer Schalter „Nach dem Laden automatisch flashen“. Ist er an, wird direkt nach „Firmware laden“ ohne weiteren Klick gelöscht und installiert – praktisch zum Hinstellen und Weggehen. Bei aktivem „Wo ist?“ fragt die App zur Sicherheit weiterhin nach, die Prüfsummen-Kontrolle vor dem Flashen bleibt.
+
+• Gerät: Jetzt lassen sich auch Macs mit Apple-Chip neu flashen. „Reparieren“ (Daten bleiben) ging schon; neu ist „Neueste macOS installieren …“ – der Mac wird im DFU-Modus gelöscht und die aktuelle macOS-Version direkt von Apple geladen und neu installiert.
+
 Version 1.30.0
 
 • Software-Probleme (Werkstatt): Das Ergebnis wird jetzt im Werkstatt-Konto am Auftrag gespeichert – jeder Standort sieht nur die eigenen Prüfungen. Mit „PDF für den Kunden …“ entsteht ein sauberer A4-Bericht zum Ausdrucken oder Mitgeben; er wird auch an den gespeicherten Befund angehängt.

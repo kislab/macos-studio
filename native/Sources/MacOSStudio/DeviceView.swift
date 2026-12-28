@@ -15,6 +15,8 @@ struct DeviceView: View {
     @State private var reportDevice: FlashDevice?
     @State private var labelDevice: FlashDevice?
     @State private var confirmRecovery: DeviceMonitor.Device?
+    /// Mac: cfgutil downloads and installs the newest macOS itself (no local IPSW catalog).
+    @State private var confirmMacRestore: FlashDevice?
     /// ECID of the device shown on the right.
     @State private var picked: String?
     private var current: FlashDevice? { store.devices.first { $0.ecid == picked } ?? store.devices.first }
@@ -100,6 +102,21 @@ struct DeviceView: View {
         .alert("Hinweis", isPresented: Binding(get: { monitor.message != nil }, set: { if !$0 { monitor.message = nil } })) {
             Button("OK") { monitor.message = nil }
         } message: { Text(monitor.message ?? "") }
+        .confirmationDialog(FindMyCheck.macTitle, isPresented: Binding(get: { confirmMacRestore != nil }, set: { if !$0 { confirmMacRestore = nil } }), titleVisibility: .visible) {
+            if let device = confirmMacRestore {
+                Button("Mac löschen und neueste macOS installieren", role: .destructive) {
+                    store.lastWasRepair = true
+                    Task { await store.repair(device, .restoreLatest, studio: studio) }
+                    confirmMacRestore = nil
+                }
+            }
+            Button("Abbrechen", role: .cancel) { confirmMacRestore = nil }
+        } message: {
+            if let device = confirmMacRestore {
+                Text(verbatim: String(localized: "\(device.modelName) (ECID \(device.ecid)) wird vollständig gelöscht. Die neueste von Apple signierte macOS-Version wird geladen und neu installiert. Kabel nicht trennen.")
+                     + "\n\n" + FindMyCheck.macMessage)
+            }
+        }
         .confirmationDialog("Gerät reparieren?", isPresented: Binding(get: { store.confirmRevive != nil }, set: { if !$0 { store.confirmRevive = nil } }), titleVisibility: .visible) {
             Button("Reparieren – Daten bleiben erhalten") {
                 if let device = store.confirmRevive { Task { await store.repair(device, .revive, studio: studio) } }
@@ -158,7 +175,7 @@ struct DeviceView: View {
             if pendingUSB > 0 { pendingLabel } else {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Warte auf ein iPhone oder iPad – per USB anstecken, gern direkt im DFU- oder Wiederherstellungsmodus.")
+                    Text("Warte auf ein iPhone, iPad oder Mac (Apple Silicon) – per USB anstecken, gern direkt im DFU- oder Wiederherstellungsmodus.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -256,7 +273,11 @@ struct DeviceView: View {
             }
             HStack(alignment: .top, spacing: 14) {
                 repairCard(device, mode: mode, idle: idle)
-                flashCard(device, item: item, downloaded: downloaded, idle: idle)
+                if DeviceDiscovery.isMac(device.productType) {
+                    macFlashCard(device, mode: mode, idle: idle)
+                } else {
+                    flashCard(device, item: item, downloaded: downloaded, idle: idle)
+                }
             }
             if usb(for: device)?.viaHub == true {
                 Label("Über Hub/Dock angeschlossen. Flashen klappt, kann aber länger dauern: Die App wartet länger auf das Gerät und versucht es bei Verbindungsabbruch automatisch bis zu dreimal. Klappt es dann nicht, direkt am Mac anschließen.", systemImage: "info.circle")
@@ -416,6 +437,41 @@ struct DeviceView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { flashButtons(device, item: item, downloaded: downloaded, idle: idle) }
                 VStack(alignment: .leading, spacing: 8) { flashButtons(device, item: item, downloaded: downloaded, idle: idle) }
+            }
+            if item != nil {
+                Divider().padding(.vertical, 2)
+                Toggle(isOn: $store.autoFlashAfterDownload) { Text("Nach dem Laden automatisch flashen") }
+                    .toggleStyle(.switch).controlSize(.small).font(.callout)
+                    .help("Wenn an: Nach „Firmware laden“ wird ohne weiteren Klick gelöscht und installiert. Bei aktivem „Wo ist?“ wird trotzdem nachgefragt.")
+                if store.autoFlashAfterDownload {
+                    Label("Löscht und installiert direkt nach dem Download – ohne weitere Rückfrage.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card()
+    }
+
+    /// Apple Silicon Macs: there is no local IPSW catalog – cfgutil loads and installs the newest signed
+    /// macOS itself (Apple "Restore"). Only in DFU mode; erases the Mac. "Reparieren" (data kept) is in the
+    /// card next to it and works the same as for iPhone/iPad.
+    private func macFlashCard(_ device: FlashDevice, mode: Mode, idle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconTile(symbol: "bolt.fill", color: .red, size: 40)
+                Text("Neu flashen").font(.headline)
+                StatusBadge(text: String(localized: "löscht alles"), color: .red)
+            }
+            Text("Lädt die neueste von Apple signierte macOS-Version und installiert sie neu. Der Mac muss im DFU-Modus sein; eine Internetverbindung ist nötig.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if mode == .normal {
+                Text("Nur im DFU-Modus möglich – Anleitung unter „Extras“.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("Neueste macOS installieren …", systemImage: "bolt.fill") { confirmMacRestore = device }
+                    .buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(!idle)
+                    .help("Löscht den Mac und installiert die neueste macOS-Version (Apple „Restore“) – nach Rückfrage")
             }
         }
         .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

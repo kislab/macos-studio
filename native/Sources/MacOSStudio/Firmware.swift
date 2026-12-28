@@ -385,7 +385,7 @@ struct FirmwareView: View {
     private var subtitle: String {
         switch store.section {
         case .download: String(localized: "Aktuelle Firmware (IPSW) direkt von Apple laden. Es wird nur heruntergeladen – kein Gerät wird verändert.")
-        case .device: String(localized: "Angeschlossenes iPhone oder iPad – reparieren (Daten bleiben) oder neu flashen.")
+        case .device: String(localized: "Angeschlossenes iPhone, iPad oder Mac (Apple Silicon) – reparieren (Daten bleiben) oder neu flashen.")
         case .flasher: String(localized: "Eine eigene IPSW-Datei auf ein angeschlossenes iPhone oder iPad bringen.")
         }
     }

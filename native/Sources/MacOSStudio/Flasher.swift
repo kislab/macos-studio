@@ -152,16 +152,36 @@ import StudioCore
     /// Result of the last checksum check before flashing (shown in the progress card).
     @Published var preflightNote: FirmwareStore.Preflight?
 
-    /// Device tab: ECID whose firmware is downloading right now. Downloading never flashes by itself.
+    /// Device tab: ECID whose firmware is downloading right now. Downloading never flashes by itself,
+    /// unless the user switched on "flash right after the download" below.
     @Published var pendingFlash: String?
     @Published var confirmFlash: (device: FlashDevice, item: Firmware)?
 
+    /// Opt-in (device tab): flash right after the firmware finished downloading, without a second click.
+    /// Off by default. A Mac or an active "Wo ist?" still always asks first (activation lock).
+    @Published var autoFlashAfterDownload = UserDefaults.standard.bool(forKey: "autoFlashAfterDownload") {
+        didSet { UserDefaults.standard.set(autoFlashAfterDownload, forKey: "autoFlashAfterDownload") }
+    }
+
     /// Step 1 in the device tab: only downloads (SHA-1 checked) the firmware for this device.
+    /// With "automatically install after download" on, it continues straight to the flash (see safety below).
     func download(for target: FlashDevice, _ item: Firmware, firmware: FirmwareStore, studio: StudioModel) async {
         guard !running, pendingFlash == nil, firmware.existing(item) == nil else { return }
         pendingFlash = target.ecid
         await firmware.start(item, studio: studio)
         pendingFlash = nil
+        // Auto-install only after a confirmed, complete download.
+        guard autoFlashAfterDownload, firmware.existing(item) != nil, !running else { return }
+        let findMy = DeviceMonitor.shared.findMy(target)
+        // Safety: a Mac (activation lock not readable over the cable) or a device with "Wo ist?" on
+        // never erases unattended – it falls back to the one explicit confirmation.
+        if DeviceDiscovery.isMac(target.productType) || findMy == true {
+            confirmFlash = (target, item)
+        } else {
+            lastWasRepair = true
+            historyNote = FindMyCheck.historyNote(findMy)
+            await flashDownloaded(target, item, firmware: firmware, studio: studio)
+        }
     }
 
     /// Step 2, only after the user pressed "Flashen" and confirmed: erases the device and installs the

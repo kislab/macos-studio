@@ -141,7 +141,7 @@
 "Gerät im DFU- oder Wiederherstellungsmodus erkannt – Modell wird gelesen …" = "Device detected in DFU or recovery mode – reading the model …";
 "Angeschlossene Geräte" = "Connected Devices";
 "Geräte neu suchen" = "Search Devices Again";
-"Warte auf ein iPhone oder iPad – per USB anstecken, gern direkt im DFU- oder Wiederherstellungsmodus." = "Waiting for an iPhone or iPad – connect it via USB, directly in DFU or recovery mode if you like.";
+"Warte auf ein iPhone, iPad oder Mac (Apple Silicon) – per USB anstecken, gern direkt im DFU- oder Wiederherstellungsmodus." = "Waiting for an iPhone, iPad or Mac (Apple silicon) – connect it via USB, directly in DFU or recovery mode if you like.";
 "Über Hub/Dock angeschlossen. Flashen klappt, kann aber länger dauern: Die App wartet länger auf das Gerät und versucht es bei Verbindungsabbruch automatisch bis zu dreimal. Klappt es dann nicht, direkt am Mac anschließen." = "Connected through a hub/dock. Flashing works but may take longer: the app waits longer for the device and retries automatically up to three times if the connection drops. If it still fails, connect it directly to the Mac.";
 "Steckt im Wiederherstellungs-System fest (z. B. nach einem Abbruch). Gerät in den DFU-Modus bringen (Extras) – am besten direkt am Mac – und erneut flashen." = "Stuck in the restore system (e.g. after a cancelled restore). Put the device into DFU mode (Extras) – ideally directly on the Mac – and flash again.";
 "Apple-Firmwareliste wird geladen …" = "Loading Apple’s firmware list …";
@@ -663,7 +663,7 @@
 "0 %" = "0 %";
 "1 Erweiterung" = "1 extension";
 "Andere Installer-App …" = "Other installer app …";
-"Angeschlossenes iPhone oder iPad – reparieren (Daten bleiben) oder neu flashen." = "Connected iPhone or iPad – repair (data stays) or flash it again.";
+"Angeschlossenes iPhone, iPad oder Mac (Apple Silicon) – reparieren (Daten bleiben) oder neu flashen." = "Connected iPhone, iPad or Mac (Apple silicon) – repair (data stays) or flash it again.";
 "Bereit für USB" = "Ready for USB";
 "Datei" = "File";
 "Datei auswählen …" = "Choose file …";
@@ -1364,3 +1364,14 @@
 "Neu und noch nicht an echter Hardware getestet. Bitte mit Bedacht einsetzen." = "New and not yet tested on real hardware. Please use with care.";
 "Erstmal nur für Intel-Macs" = "For now, Intel Macs only";
 "Der Rettungs-Stick startet Intel-Macs und PCs. Macs mit Apple-Chip (M1/M2/M3/M4) lassen sich damit nicht starten." = "The rescue stick boots Intel Macs and PCs. Macs with Apple silicon (M1/M2/M3/M4) cannot be booted with it.";
+
+/* Device tab: automatic install after download + Mac flashing */
+"Nach dem Laden automatisch flashen" = "Flash automatically after the download";
+"Wenn an: Nach „Firmware laden“ wird ohne weiteren Klick gelöscht und installiert. Bei aktivem „Wo ist?“ wird trotzdem nachgefragt." = "When on: after “Load firmware” it erases and installs without another click. With Find My on it still asks first.";
+"Löscht und installiert direkt nach dem Download – ohne weitere Rückfrage." = "Erases and installs right after the download – without another prompt.";
+"Lädt die neueste von Apple signierte macOS-Version und installiert sie neu. Der Mac muss im DFU-Modus sein; eine Internetverbindung ist nötig." = "Downloads the newest macOS version signed by Apple and reinstalls it. The Mac must be in DFU mode; an internet connection is required.";
+"Nur im DFU-Modus möglich – Anleitung unter „Extras“." = "Only possible in DFU mode – see the guide under “Extras”.";
+"Neueste macOS installieren …" = "Install the newest macOS …";
+"Löscht den Mac und installiert die neueste macOS-Version (Apple „Restore“) – nach Rückfrage" = "Erases the Mac and installs the newest macOS version (Apple “Restore”) – after a prompt";
+"Mac löschen und neueste macOS installieren" = "Erase Mac and install the newest macOS";
+"%@ (ECID %@) wird vollständig gelöscht. Die neueste von Apple signierte macOS-Version wird geladen und neu installiert. Kabel nicht trennen." = "%@ (ECID %@) will be erased completely. The newest macOS version signed by Apple will be downloaded and reinstalled. Do not disconnect the cable.";
