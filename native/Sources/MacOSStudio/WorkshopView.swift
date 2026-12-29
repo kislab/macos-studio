@@ -413,6 +413,7 @@ struct WorkshopView: View {
     @ObservedObject var store = WorkshopStore.shared
     @ObservedObject var monitor: DeviceMonitor
     @ObservedObject var studio: StudioModel
+    @ObservedObject var photos: DevicePhotoStore
     @State private var creatingStick = false
     @State private var tab = 0
     @State private var password = ""
@@ -608,54 +609,101 @@ struct WorkshopView: View {
     }
     private func loanerRow(_ loaner: Workshop.Loaner) -> some View {
         let overdue = loaner.isOverdue()
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                IconTile(symbol: loaner.isOpen ? "arrow.up.forward.app" : "checkmark.circle", color: overdue ? .red : loaner.isOpen ? .accentColor : .green)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(loaner.device.isEmpty ? String(localized: "Leihgerät") : loaner.device).font(.headline)
-                    Text(verbatim: [loaner.serviceNumber.isEmpty ? "" : "Service \(loaner.serviceNumber)", loaner.borrowerName, loaner.borrowerPhone, loaner.serial].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        let status: (text: LocalizedStringKey, color: Color) =
+            !loaner.isOpen ? ("zurück", .green) : overdue ? ("überfällig", .red) : ("verliehen", .accentColor)
+        return HStack(spacing: 0) {
+            // Hero panel: the real model photo, or a device glyph when none is cached yet.
+            ZStack {
+                status.color.opacity(0.12)
+                if let image = modelPhoto(loaner.device) {
+                    Image(nsImage: image).resizable().scaledToFit().padding(10)
+                } else {
+                    Image(systemName: Self.deviceGlyph(loaner.device)).font(.system(size: 42, weight: .light)).foregroundStyle(status.color)
                 }
-                Spacer()
-                LoanerInfoButton(loaner: loaner)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let lent = loaner.lentAt { Text("seit \(lent.formatted(date: .abbreviated, time: .omitted))").font(.caption) }
+            }
+            .frame(width: 108).frame(maxHeight: .infinity)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(loaner.device.isEmpty ? String(localized: "Leihgerät") : loaner.device)
+                        .font(.system(size: 16, weight: .semibold))
+                    Text(status.text).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(status.color, in: Capsule())
+                    Spacer(minLength: 4)
+                    LoanerInfoButton(loaner: loaner)
+                    Menu {
+                        Button("Bearbeiten …") { editLoaner = loaner }
+                        Button("Dokument hinzufügen …") { pickDocuments(for: loaner) }
+                        Button("Löschen …", role: .destructive) { ask(String(localized: "Leihe „\(loaner.device)“ löschen?")) { Task { await store.delete(loaner) } } }
+                    } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                }
+                if !loaner.borrowerName.isEmpty || !loaner.borrowerPhone.isEmpty {
+                    Text(verbatim: [loaner.borrowerName, loaner.borrowerPhone].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    if !loaner.serviceNumber.isEmpty { fact("Service", loaner.serviceNumber) }
+                    if !loaner.serial.isEmpty { fact("Serie", loaner.serial) }
                     if let returned = loaner.returnedAt {
-                        Text("zurück am \(returned.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.green)
+                        fact("zurück", returned.formatted(date: .abbreviated, time: .omitted), .green)
                     } else if let due = loaner.dueAt {
-                        Text(overdue ? "überfällig seit \(due.formatted(date: .abbreviated, time: .omitted))" : "bis \(due.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.caption.weight(overdue ? .bold : .regular)).foregroundStyle(overdue ? Color.red : Color.secondary)
+                        fact(overdue ? "überfällig" : "bis", due.formatted(date: .abbreviated, time: .omitted), overdue ? .red : nil)
                     }
                 }
-                Button(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen") { Task { await store.markReturned(loaner, loaner.isOpen) } }
-                Menu {
-                    Button("Leihvertrag erstellen") { Task { await store.makeContract(loaner) } }
-                    Button("Dokument hinzufügen …") { pickDocuments(for: loaner) }
-                    Button("Bearbeiten …") { editLoaner = loaner }
-                    Button("Löschen …", role: .destructive) { ask(String(localized: "Leihe „\(loaner.device)“ löschen?")) { Task { await store.delete(loaner) } } }
-                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                HStack(spacing: 8) {
+                    Button(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen") { Task { await store.markReturned(loaner, loaner.isOpen) } }
+                        .controlSize(.small)
+                    ForEach(loaner.documents, id: \.self) { name in
+                        Menu {
+                            Button("Öffnen") { Task { await store.open(name, of: loaner) } }
+                            Button("Entfernen …", role: .destructive) { ask(String(localized: "Dokument entfernen?")) { Task { await store.detach(name, from: loaner) } } }
+                        } label: { Label(Self.displayName(name), systemImage: "doc.text") } primaryAction: { Task { await store.open(name, of: loaner) } }
+                            .menuStyle(.borderedButton).controlSize(.small).fixedSize()
+                    }
+                    Button { Task { await store.makeContract(loaner) } } label: { Label("Leihvertrag", systemImage: "doc.badge.plus") }
+                        .controlSize(.small)
+                        .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
+                    Button { pickDocuments(for: loaner) } label: { Label(loaner.documents.isEmpty ? "Vertrag/Foto …" : "Dokument …", systemImage: "paperclip") }
+                        .controlSize(.small)
+                        .help("PDF oder Foto, z. B. den unterschriebenen Leihvertrag oder das Übergabeprotokoll")
+                    if !loaner.note.isEmpty { Text(loaner.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
             }
-            HStack(spacing: 6) {
-                ForEach(loaner.documents, id: \.self) { name in
-                    Menu {
-                        Button("Öffnen") { Task { await store.open(name, of: loaner) } }
-                        Button("Entfernen …", role: .destructive) { ask(String(localized: "Dokument entfernen?")) { Task { await store.detach(name, from: loaner) } } }
-                    } label: { Label(Self.displayName(name), systemImage: "doc.text") } primaryAction: { Task { await store.open(name, of: loaner) } }
-                        .menuStyle(.borderedButton).fixedSize()
-                }
-                Button { Task { await store.makeContract(loaner) } } label: {
-                    Label("Leihvertrag erstellen", systemImage: "doc.badge.plus")
-                }
-                .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
-                Button { pickDocuments(for: loaner) } label: {
-                    Label(loaner.documents.isEmpty ? "Leihvertrag hinzufügen …" : "Dokument …", systemImage: "paperclip")
-                }
-                .help("PDF oder Foto, z. B. den unterschriebenen Leihvertrag oder das Übergabeprotokoll")
-                if !loaner.note.isEmpty { Text(loaner.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            .padding(.leading, 42)
+            .padding(.vertical, 12).padding(.horizontal, 14)
+            Spacer(minLength: 0)
         }
-        .padding(12).card(radius: 12, tint: overdue ? .red : nil)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(overdue ? Color.red.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.5)))
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The official model photo for a loaner's free-text device name ("iPhone XR (weiß)" → Apple's iPhone XR photo).
+    private func modelPhoto(_ device: String) -> NSImage? {
+        let base = device.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return photos.image(for: base) ?? (base == device ? nil : photos.image(for: device))
+    }
+
+    private static func deviceGlyph(_ device: String) -> String {
+        let d = device.lowercased()
+        if d.contains("ipad") { return "ipad" }
+        if d.contains("imac") { return "desktopcomputer" }
+        if d.contains("macbook") || d.contains("mac mini") || d.contains("mac studio") || d.contains("mac ") { return "laptopcomputer" }
+        if d.contains("watch") { return "applewatch" }
+        if d.contains("airpod") { return "airpodspro" }
+        return "iphone"
+    }
+
+    /// A small labelled fact chip for the loaner row (service number, serial, due date).
+    private func fact(_ label: LocalizedStringKey, _ value: String, _ valueColor: Color? = nil) -> some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(.secondary)
+            Text(verbatim: value).fontWeight(.medium).foregroundStyle(valueColor ?? .primary)
+        }
+        .font(.caption)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor).opacity(0.5)))
     }
     /// "vertrag_ab12cd34ef.pdf" → "vertrag.pdf" (PocketBase adds a random suffix).
     static func displayName(_ stored: String) -> String {

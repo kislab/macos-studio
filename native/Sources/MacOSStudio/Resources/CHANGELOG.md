@@ -1,3 +1,11 @@
+Version 1.39.0
+
+• Leihgeräte neu gestaltet: Jede Leihe ist jetzt eine Karte mit dem echten Modellfoto des Geräts (automatisch zum Gerätenamen, z. B. iPhone XR). Gibt es kein Foto (z. B. Mac), kommt ein passendes Geräte-Symbol.
+
+• Der Status ist farbig auf einen Blick: verliehen (blau), überfällig (rot) und zurück (grün) – mit Statuspille und farbigem Rahmen bei überfällig.
+
+• Übersichtlichere Schrift und Aufteilung: Gerätename groß, Kunde als Zweitzeile, Service-Nummer, Seriennummer und Frist als kleine Chips. Alle Knöpfe (Zurückgeben, Leihvertrag, Dokument, Info, Bearbeiten/Löschen) bleiben erhalten.
+
 Version 1.38.0
 
 • Alle druckbaren Berichte (Geräte-, Mac-, Software-, Rettungs- und Datenrettungs-Bericht) sind jetzt für das compu-store-Briefpapier gemacht – Inhalt im weißen Mittelbereich, der vorgedruckte Logo-Kopf oben und das Fußband unten bleiben frei, auch über mehrere Seiten. Kein eigenes OS-Studio-Logo mehr im PDF.
