@@ -38,8 +38,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>OS Studio</string>
 <key>CFBundleDisplayName</key><string>OS Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.32.2</string>
-<key>CFBundleVersion</key><string>122</string>
+<key>CFBundleShortVersionString</key><string>1.33.0</string>
+<key>CFBundleVersion</key><string>123</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
@@ -72,4 +72,8 @@ else
   codesign --force --sign - "$CHECKUP_DIR/viewer"
   codesign --force --deep --sign - "$APP"
 fi
+# Also place the signed universal viewer on its own in dist/, so it can be attached to the release as "checkup-viewer".
+# checkup.sh downloads it from the latest release and shows it full-screen on the customer Mac.
+cp "$CHECKUP_DIR/viewer" "../dist/checkup-viewer"
 printf 'App erstellt: %s\n' "$APP"
+printf 'Viewer erstellt: %s\n' "../dist/checkup-viewer"

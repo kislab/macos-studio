@@ -61,6 +61,18 @@ fi
 printf 'angemeldet.\n'
 printf 'Bitte dieses Fenster offen lassen. Die Werkstatt startet die Prüfung gleich …\n'
 
+# ---- open the native full-screen status window (OS Studio look). It is a small, signed universal program
+# downloaded from the latest release; it only displays the live state of this record (via its token) and never
+# shows the findings. Best-effort: if the download or GUI fails, the terminal still shows everything.
+VIEWER="$TMP/checkup-viewer"
+if curl -fsSL --max-time 45 "https://github.com/kislab/macos-studio/releases/latest/download/checkup-viewer" -o "$VIEWER" 2>/dev/null && [ -s "$VIEWER" ]; then
+  chmod +x "$VIEWER" 2>/dev/null
+  xattr -c "$VIEWER" 2>/dev/null   # remove the download quarantine so it opens without a Gatekeeper warning
+  "$VIEWER" "$ID" "$TOKEN" >/dev/null 2>&1 &
+  disown 2>/dev/null || true
+  printf 'Ein Fenster mit dem Prüf-Status wurde geöffnet.\n'
+fi
+
 REC=""; STATE="waiting"; TESTS=""
 # poll politely for up to ~30 minutes
 i=0
@@ -85,8 +97,17 @@ printf 'Das dauert meist ein bis zwei Minuten – bitte warten:\n\n'
 
 # The customer's password is needed only for the deeper checks (file-system check, panic logs, profiles).
 # Everything else runs as the logged-in user. Without a password those few checks are simply skipped.
+# Ask via a native password dialog, so it also works while the full-screen status window covers the terminal.
 SUDO=""
-if [ -t 2 ] && sudo -v 2>/dev/null; then SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!; fi
+PW="$(/usr/bin/osascript \
+  -e 'display dialog "Für die vollständige Prüfung einmal das Passwort dieses Macs eingeben. Es wird nur gelesen, nichts verändert. Ohne Passwort werden einige Tiefen-Prüfungen übersprungen." with title "OS Studio · Checkup" default answer "" with hidden answer with icon note buttons {"Überspringen","OK"} default button "OK" cancel button "Überspringen"' \
+  -e 'text returned of result' 2>/dev/null)"
+if [ -n "$PW" ] && printf '%s\n' "$PW" | /usr/bin/sudo -S -p '' -v 2>/dev/null; then
+  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
+elif sudo -n -v 2>/dev/null; then
+  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
+fi
+unset PW
 
 fact "Rechner" "$MACHINE"
 fact "Chip / Prozessor" "${CHIP:-unbekannt}${CORES:+ · $CORES Kerne}"

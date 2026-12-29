@@ -1,3 +1,9 @@
+Version 1.33.0
+
+• Software-Probleme: Auf dem Kundenmac geht jetzt sofort ein Vollbild-Fenster im OS-Studio-Look auf. Es zeigt live den Stand – angemeldet, Prüfung läuft, fertig – und ganz am Ende „Dieser Mac ist sauber“. Es wird kein Befund angezeigt (die bleiben in der Werkstatt). Das Fenster wird einmalig vom Server geladen; nichts wird dauerhaft installiert.
+
+• Das Passwort des Kunden (nur für die tieferen Prüfungen) wird jetzt über ein eigenes Fenster abgefragt, damit es auch hinter dem Vollbild-Fenster funktioniert.
+
 Version 1.32.2
 
 • Software-Probleme: Der kopierbare Befehl für den Kunden nutzt jetzt „https://“. Dadurch kann es nicht mehr passieren, dass statt des Skripts eine Fehlerseite im Terminal landet (Umleitung http→https).
