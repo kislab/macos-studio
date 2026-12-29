@@ -1,3 +1,15 @@
+Version 1.32.0
+
+• Software-Probleme ganz neu: kein Kabel mehr nötig. Der Kunde führt auf seinem Mac einen kurzen Befehl aus (von osstudio.shop), der Mac meldet sich in OS Studio an und wartet – von selbst passiert nichts.
+
+• Zentrale Steuerung: Jeder Standort sieht die wartenden Macs (wie bei den Rettungs-PCs), ordnet einen Mac seinem Standort zu und startet die Prüfung. Die Auftragsnummer vergibst du bequem in OS Studio.
+
+• Einzeln wählbare Prüfungen: Vor dem Start kreuzt du an, was geprüft werden soll – von Festplatte und System über Leistung, Apps/Schadsoftware und Dienste bis zu Sicherheit vor der Übergabe und Werbe-Spuren – oder alles auf einmal. Jede Prüfgruppe ist kurz beschrieben.
+
+• „Beenden“: Mit einem Klick gibst du den Kundenmac frei – er räumt alle temporären Dateien weg (installiert wurde ohnehin nichts) und zeigt dem Kunden, dass der Mac sauber ist. Der gespeicherte Befund bleibt am Auftrag.
+
+• Es wird weiterhin nur gelesen, nichts verändert; nur das Passwort des Kunden wird für die tieferen Prüfungen gebraucht.
+
 Version 1.31.0
 
 • Gerät (iPhone/iPad): Neuer Schalter „Nach dem Laden automatisch flashen“. Ist er an, wird direkt nach „Firmware laden“ ohne weiteren Klick gelöscht und installiert – praktisch zum Hinstellen und Weggehen. Bei aktivem „Wo ist?“ fragt die App zur Sicherheit weiterhin nach, die Prüfsummen-Kontrolle vor dem Flashen bleibt.

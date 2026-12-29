@@ -1313,51 +1313,29 @@
 "Stick erstellen …" = "Create stick …";
 
 /* Werkstatt – Software-Probleme (cable software check) */
-"Am Kundenmac einmal das Terminal öffnen und den Befehl einfügen. Kein Dienst nötig." = "On the customer Mac, open Terminal once and paste the command. No service needed.";
-"Am Kundenmac: Terminal öffnen, einfügen, Return – dann das Kundenpasswort." = "On the customer Mac: open Terminal, paste, Return – then the customer's password.";
-"Befehl auf den Kundenmac bringen" = "Get the command onto the customer Mac";
 "Befehl kopieren" = "Copy command";
-"Bildschirm des Kundenmac öffnen" = "Open the customer Mac's screen";
-"Bildschirmfreigabe" = "Screen Sharing";
-"Das Prüfprogramm fehlt in OS Studio." = "The check program is missing in OS Studio.";
-"Der Kabel-Server ließ sich nicht starten: %@" = "The cable server could not start: %@";
 "Die Prüfung läuft auf dem Kundenmac …" = "The check is running on the customer Mac …";
 "Ein paar Hinweise – siehe unten." = "A few notes – see below.";
-"Entfernte Anmeldung (SSH)" = "Remote Login (SSH)";
 "Es wurden Probleme gefunden." = "Problems were found.";
 "Info" = "Info";
 "Keine Probleme gefunden." = "No problems found.";
-"Kunde startet selbst" = "Customer starts it";
-"Kundenmac über das Kabel" = "Customer Mac over the cable";
-"Neue Prüfung" = "New check";
-"OS Studio führt den Befehl direkt über das Kabel aus. Am Kundenmac muss „Entfernte Anmeldung“ an sein." = "OS Studio runs the command directly over the cable. “Remote Login” must be on on the customer Mac.";
-"OS Studio öffnet den Bildschirm des Kundenmac und du fügst den Befehl dort ins Terminal ein. Am Kundenmac muss „Bildschirmfreigabe“ an sein." = "OS Studio opens the customer Mac's screen and you paste the command into Terminal there. “Screen Sharing” must be on on the customer Mac.";
 "Problem" = "Problem";
-"Prüft die komplette macOS-Installation eines Kundenmac, der per Kabel (Thunderbolt/USB) angeschlossen ist – von Festplatte, System und Leistung über Apps und Schadsoftware bis zu Sicherheit vor der Übergabe und Werbe-Spuren im Netzwerk. Es wird nur gelesen, nichts verändert, und nichts am Kundenmac installiert. Nur das Passwort des Kunden wird gebraucht. Das Ergebnis wird im Werkstatt-Konto am Auftrag gespeichert." = "Checks the complete macOS installation of a customer Mac connected by cable (Thunderbolt/USB) – from storage, system and performance through apps and malware to security before handover and adware traces in the network. It only reads, changes nothing, and installs nothing on the customer Mac. Only the customer's password is needed. The result is saved to the order in the Werkstatt account.";
 "%lld Punkt(e) brauchen Aufmerksamkeit – siehe unten." = "%lld point(s) need attention – see below.";
 "Alle geprüften Punkte sind in Ordnung." = "All checked points are fine.";
 "Ein paar Hinweise" = "A few hints";
 "Ergebnis der Prüfung" = "Check result";
 "Es wurden Probleme gefunden" = "Problems were found";
 "Geprüft am" = "Checked on";
-"Im Werkstatt-Konto gespeichert." = "Saved to the Werkstatt account.";
 "In Ordnung: " = "Fine: ";
 "Keine Probleme gefunden" = "No problems found";
-"Konnte nicht im Werkstatt-Konto gespeichert werden." = "Could not be saved to the Werkstatt account.";
 "PDF für den Kunden" = "PDF for the customer";
 "PDF für den Kunden …" = "PDF for the customer …";
 "Software-Bericht" = "Software report";
 "Software-Bericht %@ %@.pdf" = "Software report %@ %@.pdf";
 "Software-Bericht · %@" = "Software report · %@";
-"Prüfung vorbereiten" = "Prepare check";
 "Software-Probleme" = "Software Problems";
 "Software-Probleme prüfen" = "Check for software problems";
-"Steckbrief" = "Profile";
-"Warte auf das Ergebnis vom Kundenmac …" = "Waiting for the result from the customer Mac …";
-"Weg" = "Method";
-"z. B. 169.254.0.2" = "e.g. 169.254.0.2";
 "z. B. 4711" = "e.g. 4711";
-"Über SSH ausführen" = "Run over SSH";
 
 /* Experimental marker on new Werkstatt tabs */
 "Experimentell" = "Experimental";
@@ -1375,3 +1353,43 @@
 "Löscht den Mac und installiert die neueste macOS-Version (Apple „Restore“) – nach Rückfrage" = "Erases the Mac and installs the newest macOS version (Apple “Restore”) – after a prompt";
 "Mac löschen und neueste macOS installieren" = "Erase Mac and install the newest macOS";
 "%@ (ECID %@) wird vollständig gelöscht. Die neueste von Apple signierte macOS-Version wird geladen und neu installiert. Kabel nicht trennen." = "%@ (ECID %@) will be erased completely. The newest macOS version signed by Apple will be downloaded and reinstalled. Do not disconnect the cable.";
+
+/* Software-Probleme (1.32.0) */
+"Akkuzustand und Ladezyklen, Arbeitsspeicher-Auslagerung, Hitze-Drosselung der CPU, aktuelle Prozessorlast und Laufzeit seit dem letzten Neustart." = "Battery health and charge cycles, memory swapping, CPU thermal throttling, current processor load and uptime since the last restart.";
+"Alles" = "All";
+"Apps & Schadsoftware" = "Apps & malware";
+"Auftragsnummer oder Name (optional)" = "Order number or name (optional)";
+"Beenden (Mac freigeben)" = "Finish (release the Mac)";
+"Befehl für den Kunden" = "Command for the customer";
+"Bereit zum Start" = "Ready to start";
+"Der Kunde öffnet auf seinem Mac das Terminal, fügt diesen Befehl ein und drückt Return. Der Mac erscheint danach unten unter „Wartende Macs“." = "On their Mac the customer opens Terminal, pastes this command and presses Return. The Mac then appears below under “Waiting Macs”.";
+"Diagnose starten" = "Start diagnosis";
+"Dienste & Logs" = "Services & logs";
+"Dieser Server kennt die Software-Prüfung noch nicht. Bitte zuerst das Server-Update einspielen." = "This server does not know the software check yet. Please install the server update first.";
+"Entfernen" = "Remove";
+"Festplatte & Speicher" = "Disk & storage";
+"Firewall, automatische Anmeldung, Gastkonto, Administrator-Konten und Fernzugriff (SSH, Bildschirmfreigabe) – alles, was vor der Rückgabe stimmen sollte." = "Firewall, automatic login, guest account, administrator accounts and remote access (SSH, screen sharing) – everything that should be right before handover.";
+"Freier Speicherplatz, SMART-Zustand der Platte, Dateisystem-Prüfung, Time-Machine-Sicherung, Spotlight-Suchindex und lokale Schnappschüsse." = "Free disk space, the drive’s SMART status, file-system check, Time Machine backup, Spotlight search index and local snapshots.";
+"Gatekeeper, Apples Virenschutz (XProtect), Rosetta, beschädigte oder unsignierte Programme und bekannte Werbe-/Schadsoftware im Autostart." = "Gatekeeper, Apple’s malware protection (XProtect), Rosetta, damaged or unsigned apps and known adware/malware in the startup items.";
+"Hintergrund-Dienste anderer Hersteller, Dienste mit Fehlern, System-Erweiterungen, Anmeldeobjekte, Programmabstürze und Kernel-Paniken." = "Third-party background services, failing services, system extensions, login items, app crashes and kernel panics.";
+"Leistung & Hardware" = "Performance & hardware";
+"Läuft …" = "Running …";
+"Mac" = "Mac";
+"Meine Prüfungen" = "My checks";
+"Melde dich zuerst im Tab „Werkstatt“ mit deinem Standort an – dann erscheinen hier die wartenden Macs." = "First sign in with your location in the “Workshop” tab – then the waiting Macs appear here.";
+"Netzwerk & Werbe-Spuren" = "Network & adware traces";
+"Noch kein Mac angemeldet. Sobald ein Kunde den Befehl ausführt, erscheint sein Mac hier." = "No Mac has registered yet. As soon as a customer runs the command, their Mac appears here.";
+"Prüft die komplette macOS-Installation eines Kundenmac – von Festplatte, System und Leistung über Apps und Schadsoftware bis zu Sicherheit vor der Übergabe und Werbe-Spuren. Der Kunde führt einen kurzen Befehl aus, der Mac meldet sich hier an und wartet. Du weist ihn deinem Standort zu, wählst die Prüfungen und startest. Es wird nur gelesen, nichts installiert; nur das Passwort des Kunden wird gebraucht." = "Checks the whole macOS installation of a customer Mac – from disk, system and performance through apps and malware to security before handover and adware traces. The customer runs a short command, the Mac registers here and waits. You assign it to your location, choose the checks and start. It only reads, installs nothing; only the customer’s password is needed.";
+"Sicherheit vor Übergabe" = "Security before handover";
+"System & Updates" = "System & updates";
+"Systemschutz (SIP), signiertes System, FileVault, ausstehende macOS-Updates, Systemuhr und Geräteverwaltung (MDM)." = "System protection (SIP), signed system, FileVault, pending macOS updates, the system clock and device management (MDM).";
+"Umgeleitete Adressen in der Hosts-Datei, Netzwerk-Proxy, DNS-Server, Login-Skripte und installierte Konfigurationsprofile." = "Redirected addresses in the hosts file, network proxy, DNS servers, login scripts and installed configuration profiles.";
+"Wartende Macs" = "Waiting Macs";
+"Was soll geprüft werden?" = "What should be checked?";
+
+/* CheckupViewer */
+"Einen Moment bitte – die komplette Software wird auf Probleme getestet. Es wird nur gelesen, nichts verändert." = "One moment please – the whole software is being checked for problems. It only reads, nothing is changed.";
+"Erstellt am %@ · nur gelesen, es wurde nichts verändert · Esc zum Schließen" = "Created on %@ · read only, nothing was changed · Esc to close";
+"OSStudio Checkup" = "OSStudio Checkup";
+"Software-Prüfung der kompletten macOS-Installation" = "Software check of the whole macOS installation";
+"macOS wird vom Support geprüft" = "macOS is being checked by support";

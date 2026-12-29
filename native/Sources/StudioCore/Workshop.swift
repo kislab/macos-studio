@@ -92,6 +92,52 @@ public enum Workshop {
         }
     }
 
+    /// "Software-Probleme": the macOS checkup of a customer Mac. The customer runs a short script that registers a
+    /// WAITING record here (no location) and waits; a location takes it, picks the modules and starts it; the script
+    /// posts the result and finishes. `state`: waiting → running → done → ended. `tests`: "1,4,6" or "all".
+    public struct SoftwareCheck: Codable, Identifiable, Equatable, Sendable {
+        public var id: String
+        public var collectionId: String
+        public var state: String
+        public var tests: String
+        public var title: String
+        public var machine: String
+        public var serial: String
+        public var macos: String
+        public var level: String
+        public var facts: [[String]]
+        public var results: [[String]]     // [group, level, name, text]
+        public var documents: [String]     // attached customer PDF(s)
+        public var created: Date?
+        public var locationId: String
+
+        public var isFree: Bool { locationId.isEmpty }
+        public var isWaiting: Bool { state == "waiting" }
+        public var isRunning: Bool { state == "running" }
+        public var isDone: Bool { state == "done" || state == "ended" }
+
+        enum CodingKeys: String, CodingKey {
+            case id, collectionId, state, tests, title, machine, serial, macos, level, data, created
+            case documents = "report", locationId = "location"
+        }
+        struct Payload: Codable { var facts: [[String]] = []; var results: [[String]] = [] }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            collectionId = c.string(.collectionId); state = c.string(.state); tests = c.string(.tests); title = c.string(.title)
+            machine = c.string(.machine); serial = c.string(.serial); macos = c.string(.macos); level = c.string(.level)
+            locationId = c.string(.locationId); created = Workshop.date(c.string(.created))
+            let data = (try? c.decode(Payload.self, forKey: .data)) ?? Payload()
+            facts = data.facts; results = data.results
+            if let list = try? c.decode([String].self, forKey: .documents) { documents = list }
+            else { documents = [c.string(.documents)].filter { !$0.isEmpty } }
+        }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+        }
+    }
+
     // MARK: Helpers
 
     /// Same iPhone model, ignoring case, spaces and extras: "iPhone 13 Pro" = "13 Pro" = "Apple iPhone13 pro" = "iPhone 13 Pro (A2638)".
