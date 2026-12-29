@@ -32,5 +32,10 @@ jobs:
           while IFS= read -r tag; do
             [ -n "$tag" ] || continue
             if [ "$tag" = "$keep" ]; then echo "Keeping $tag (referenced by appcast.xml)"; continue; fi
+            # The Revive ISO is reused across versions and not re-uploaded each release; keep whatever
+            # release still carries it, so the download URL the app points to never breaks.
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q 'osstudio-revive-.*-amd64\.iso'; then
+              echo "Keeping $tag (carries the Revive ISO)"; continue
+            fi
             gh release delete "$tag" --yes
           done < /tmp/old-releases.txt
