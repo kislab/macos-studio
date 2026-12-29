@@ -1,6 +1,10 @@
+Version 1.35.0
+
+• Software-Probleme: Jedes Prüfergebnis hat jetzt ein Log-Symbol. Ein Klick zeigt dem Techniker die genaue Roh-Ausgabe zu genau diesem Test – in Monospace, scrollbar und mit „Kopieren”. Die Logs sind nur in der Werkstatt sichtbar, nicht auf dem Kundenmac und nicht im PDF.
+
 Version 1.34.0
 
-• Leihgeräte: Mit „Leihvertrag erstellen“ wird jetzt aus den erfassten Daten (Standort, Entleiher, Gerät, Daten) automatisch ein fertiger Leihvertrag als PDF erzeugt – zum Ausdrucken und Unterschreiben. Er wird gleich an die Leihe angehängt und zum Drucken geöffnet.
+• Leihgeräte: Mit „Leihvertrag erstellen” wird jetzt aus den erfassten Daten (Standort, Entleiher, Gerät, Daten) automatisch ein fertiger Leihvertrag als PDF erzeugt – zum Ausdrucken und Unterschreiben. Er wird gleich an die Leihe angehängt und zum Drucken geöffnet.
 
 • Software-Probleme: Wenn die Werkstatt den Mac freigibt, schließt sich das Fenster auf dem Kundenmac jetzt von selbst – ohne Ladebalken und ohne Schließen-Knopf.
 

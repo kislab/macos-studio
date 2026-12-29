@@ -994,6 +994,7 @@
 "Leihgerät verleihen" = "Lend Device";
 "Leihgeräte" = "Loaners";
 "Leihvertrag erstellen" = "Create Loan Agreement";
+"Genaue Logs zu diesem Test anzeigen" = "Show detailed logs for this test";
 "Leihvertrag hinzufügen …" = "Add Loan Agreement …";
 "Leihvertrag oder Übergabeprotokoll wählen (PDF oder Foto, bis 20 MB)" = "Choose the loan agreement or handover record (PDF or photo, up to 20 MB)";
 "Löschen" = "Delete";

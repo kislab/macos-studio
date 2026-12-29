@@ -161,7 +161,7 @@ struct SoftwareReport: Codable {
     var facts: [[String]] = []
     var results: [[String]] = []     // [group, level, name, text]
 
-    struct Item: Identifiable { let id = UUID(); let group: String; let level: String; let name: String; let text: String }
-    var items: [Item] { results.compactMap { $0.count >= 4 ? Item(group: $0[0], level: $0[1], name: $0[2], text: $0[3]) : nil } }
+    struct Item: Identifiable { let id = UUID(); let group: String; let level: String; let name: String; let text: String; let log: String }
+    var items: [Item] { results.compactMap { $0.count >= 4 ? Item(group: $0[0], level: $0[1], name: $0[2], text: $0[3], log: $0.count >= 5 ? $0[4] : "") : nil } }
     var groups: [String] { var seen = Set<String>(); return items.map(\.group).filter { seen.insert($0).inserted } }
 }

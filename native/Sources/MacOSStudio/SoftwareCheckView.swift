@@ -8,6 +8,7 @@ struct SoftwareCheckView: View {
     @State private var selected: [String: Set<Int>] = [:]
     @State private var order: [String: String] = [:]
     @State private var reportFor: Workshop.SoftwareCheck?
+    @State private var logItem: SoftwareReport.Item?
 
     private static func color(_ level: String) -> Color {
         switch level { case "good": return .green; case "warn": return .orange; case "bad": return .red; default: return .secondary }
@@ -42,6 +43,7 @@ struct SoftwareCheckView: View {
                 if let url = DeviceReport.saveSoftwareCheck(store.report(session), job: job) { store.attach(pdf: url, to: session) }
             }
         }
+        .sheet(item: $logItem) { item in LogSheet(item: item) }
     }
 
     // MARK: Header & hints
@@ -239,6 +241,10 @@ struct SoftwareCheckView: View {
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .background(Self.color(item.level).opacity(0.15), in: Capsule())
                                 .foregroundStyle(Self.color(item.level))
+                            if !item.log.isEmpty {
+                                Button { logItem = item } label: { Image(systemName: "doc.plaintext") }
+                                    .buttonStyle(.borderless).help(Text("Genaue Logs zu diesem Test anzeigen"))
+                            }
                         }
                     }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -280,5 +286,37 @@ struct SoftwareCheckView: View {
     private func selection(_ id: String) -> Set<Int> { selected[id] ?? Set(SoftwareCheckStore.modules.map(\.id)) }
     private func toggle(_ id: String, _ module: Int) {
         var s = selection(id); if s.contains(module) { s.remove(module) } else { s.insert(module) }; selected[id] = s
+    }
+}
+
+/// Technician view of one test's raw output ("genaue Logs auf Knopfdruck"). Read-only, scrollable, copyable.
+private struct LogSheet: View {
+    let item: SoftwareReport.Item
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: item.name).font(.headline)
+                    Text(verbatim: item.group).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(item.log, forType: .string)
+                } label: { Label("Kopieren", systemImage: "doc.on.doc") }
+            }
+            ScrollView {
+                Text(verbatim: item.log.isEmpty ? "—" : item.log)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+            }
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+            .frame(minHeight: 260)
+            HStack { Spacer(); Button("Schließen") { dismiss() }.keyboardShortcut(.defaultAction) }
+        }
+        .padding(16).frame(width: 640, height: 470)
     }
 }
