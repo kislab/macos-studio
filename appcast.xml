@@ -7,22 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.33.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.33.0 — Vollbild-Statusfenster beim Kunden</h3>
-<ul><li><b>Natives Vollbild-Fenster:</b> Sobald der Kunde den Befehl ausführt, öffnet sich auf seinem Mac ein Fenster im OS-Studio-Look. Es zeigt live den Stand – *angemeldet*, *Prüfung läuft* (mit den gewählten Bereichen), *fertig* – und am Ende *„Dieser Mac ist sauber“* mit Schließen-Knopf. Befunde werden dort <b>nicht</b> angezeigt; die bleiben in der Werkstatt.</li><li><b>Ohne Installation:</b> Das Fenster ist ein kleines, signiertes Programm (~250 KB), das einmalig vom neuesten Release geladen und gestartet wird. Nichts bleibt dauerhaft auf dem Kundenmac.</li><li><b>Passwort per Fenster:</b> Das Mac-Passwort des Kunden (nur für die tieferen Prüfungen, reines Lesen) wird jetzt über einen eigenen Dialog abgefragt – so funktioniert es auch hinter dem Vollbild-Fenster. Ohne Passwort werden nur die wenigen Tiefen-Prüfungen übersprungen.</li></ul>
-<p>Es wird weiterhin nur gelesen, nichts verändert.</p>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 123.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.33.0 — Full-screen status window on the customer Mac</h3>
-<ul><li><b>Native full-screen window:</b> as soon as the customer runs the command, a window in OS Studio’s look opens on their Mac. It shows the live state — *registered*, *check running* (with the selected areas), *finished* — and at the end *“This Mac is clean”* with a close button. Findings are <b>not</b> shown there; they stay with the workshop.</li><li><b>No install:</b> the window is a small signed program (~250 KB) downloaded once from the latest release and launched. Nothing stays on the customer Mac.</li><li><b>Password via a dialog:</b> the customer’s Mac password (only for the deeper, read-only checks) is now asked through its own dialog, so it also works behind the full-screen window. Without a password only the few deep checks are skipped.</li></ul>
-<p>It still only reads and changes nothing.</p>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 123.</p>]]></description>
-      <sparkle:version>123</sparkle:version>
-      <sparkle:shortVersionString>1.33.0</sparkle:shortVersionString>
+      <title>OS Studio 1.33.1</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.33.1 — Passwort vorab, Ladebalken, Standort-Anzeige</h3>
+<p>Kleine Verbesserungen am Vollbild-Fenster auf dem Kundenmac (aus 1.33.0):</p>
+<ul><li><b>Passwort zuerst:</b> Das Mac-Passwort des Kunden (nur für die tieferen, rein lesenden Prüfungen) wird jetzt direkt am Anfang abgefragt – noch bevor das Vollbild-Fenster aufgeht. Ohne Passwort werden nur die wenigen Tiefen-Prüfungen übersprungen.</li><li><b>Ladebalken:</b> Während der Prüfung zeigt das Fenster einen Fortschrittsbalken mit Prozentanzeige.</li><li><b>Standort-Anzeige:</b> Sobald die Werkstatt den Mac einem Standort zuweist, steht im Fenster *„Zugewiesen zu &amp;lt;Standort&amp;gt; – einen Moment bitte“*.</li></ul>
+<p>Für die Standort-Anzeige muss einmalig die Datenbank-Erweiterung <code>1767500000_software_assigned.js</code> eingespielt werden (fügt das Feld „assigned“ hinzu).</p>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 124.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.33.1 — password first, progress bar, location label</h3>
+<p>Small refinements to the full-screen window on the customer Mac (from 1.33.0):</p>
+<ul><li><b>Password first:</b> the customer’s Mac password (only for the deeper, read-only checks) is now asked right at the start — before the full-screen window opens. Without it only the few deep checks are skipped.</li><li><b>Progress bar:</b> while the check runs the window shows a progress bar with a percentage.</li><li><b>Location label:</b> as soon as the workshop assigns the Mac to a location, the window reads *“Assigned to &amp;lt;location&amp;gt; — one moment please”*.</li></ul>
+<p>The location label needs the one-time database add-on <code>1767500000_software_assigned.js</code> (adds the “assigned” field).</p>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 124.</p>]]></description>
+      <sparkle:version>124</sparkle:version>
+      <sparkle:shortVersionString>1.33.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.33.0/OS-Studio-1.33.0-Universal.zip" sparkle:edSignature="jbju+DjCZ/tgvuWgnxkuK23QR1JjxuZ97ItXDT0fkTbaBlc64S28SQasscxe/4XGsnhG+BqaSMtOuKIbjq+zCQ==" length="156896745" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.33.1/OS-Studio-1.33.1-Universal.zip" sparkle:edSignature="AypwUe2UncJSoeWdRIo+e+KQ1YnkxFX8YN7dSuY34CEULiLEYR+eUieLkypZxulxZmy/NPuPIAYacDFeFg5PAg==" length="156914854" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: lwW25B4OLhO/+fRUgsbnI15XDPzQOBnYOCjOrz080pXjwtiggKYH6CcGMKtjgu9WlGU75VtiXuyGgywxarVPBQ==
-length: 3366
+edSignature: GgnioAzef7mqKbQGCk/XOFmbExBLyUb+epBaAuzjDxJjyAZTu50t1NIYs9NJtqos3PVc9MELBcYXtodPgYd6Bw==
+length: 3150
 -->
