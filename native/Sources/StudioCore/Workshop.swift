@@ -115,6 +115,7 @@ public enum Workshop {
         public var isWaiting: Bool { state == "waiting" }
         public var isRunning: Bool { state == "running" }
         public var isDone: Bool { state == "done" || state == "ended" }
+        public var isEnded: Bool { state == "ended" }
 
         enum CodingKeys: String, CodingKey {
             case id, collectionId, state, tests, title, machine, serial, macos, level, data, created

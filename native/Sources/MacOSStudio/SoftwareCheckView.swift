@@ -251,8 +251,13 @@ struct SoftwareCheckView: View {
             }
 
             HStack {
-                Button { Task { await store.end(session) } } label: { Label("Beenden (Mac freigeben)", systemImage: "checkmark.circle") }
-                    .buttonStyle(.borderedProminent).disabled(store.busy)
+                if session.isEnded {
+                    Label("Freigegeben – der Mac kann zurück", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green).font(.callout.weight(.semibold))
+                } else {
+                    Button { Task { await store.end(session) } } label: { Label("Beenden (Mac freigeben)", systemImage: "checkmark.circle") }
+                        .buttonStyle(.borderedProminent).disabled(store.busy)
+                }
                 Button("Entfernen", role: .destructive) { Task { await store.delete(session) } }.disabled(store.busy)
             }
         }
@@ -273,6 +278,7 @@ struct SoftwareCheckView: View {
     private func statusChip(_ session: Workshop.SoftwareCheck) -> some View {
         let (text, color): (String, Color) = session.isWaiting ? (String(localized: "Bereit zum Start"), .accentColor)
             : session.isRunning ? (String(localized: "Läuft …"), .orange)
+            : session.isEnded ? (String(localized: "Freigegeben"), .green)
             : (Self.badge(session.level), Self.color(session.level))
         return Text(text).font(.caption.weight(.bold))
             .padding(.horizontal, 8).padding(.vertical, 3)

@@ -1,3 +1,7 @@
+Version 1.37.0
+
+• Software-Probleme: Wenn du „Mac freigeben" drückst, zeigt OS Studio das jetzt sofort an – die Prüfung steht auf „Freigegeben" und der Freigeben-Knopf verschwindet. Vorher sah es so aus, als würde sich nichts ändern.
+
 Version 1.36.0
 
 • Leihgeräte: Der Leihvertrag ist jetzt für das compu-store-Briefpapier gemacht – Inhalt im weißen Mittelbereich, der vorgedruckte Logo-Kopf oben und das Fußband unten bleiben frei (kein eigenes Logo im PDF).
