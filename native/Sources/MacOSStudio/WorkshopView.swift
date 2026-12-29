@@ -613,10 +613,11 @@ struct WorkshopView: View {
                 IconTile(symbol: loaner.isOpen ? "arrow.up.forward.app" : "checkmark.circle", color: overdue ? .red : loaner.isOpen ? .accentColor : .green)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(loaner.device.isEmpty ? String(localized: "Leihgerät") : loaner.device).font(.headline)
-                    Text(verbatim: [loaner.borrowerName, loaner.borrowerPhone, loaner.serial].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text(verbatim: [loaner.serviceNumber.isEmpty ? "" : "Service \(loaner.serviceNumber)", loaner.borrowerName, loaner.borrowerPhone, loaner.serial].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                LoanerInfoButton(loaner: loaner)
                 VStack(alignment: .trailing, spacing: 2) {
                     if let lent = loaner.lentAt { Text("seit \(lent.formatted(date: .abbreviated, time: .omitted))").font(.caption) }
                     if let returned = loaner.returnedAt {
@@ -730,12 +731,17 @@ private struct LoanerEditor: View {
     private var hasDue: Binding<Bool> {
         Binding(get: { loaner.dueAt != nil }, set: { loaner.dueAt = $0 ? (loaner.dueAt ?? Calendar.current.date(byAdding: .day, value: 7, to: Date())) : nil })
     }
+    /// Name, phone and serial are required (plus the device), so a loan can always be identified and the borrower reached.
+    private var valid: Bool {
+        [loaner.device, loaner.serial, loaner.borrowerName, loaner.borrowerPhone].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(loaner.id.isEmpty ? "Leihgerät verleihen" : "Leihe bearbeiten").font(.title2.bold())
             Form {
                 TextField(text: $loaner.device, prompt: Text("z. B. Leih-iPhone 13 (weiß)")) { Text("Gerät") }
                 TextField("Seriennummer", text: $loaner.serial)
+                TextField(text: $loaner.serviceNumber, prompt: Text(verbatim: "z. B. Reparatur-/Service-Nr.")) { Text("Service-Nummer") }
                 TextField("Kunde", text: $loaner.borrowerName)
                 TextField("Telefon", text: $loaner.borrowerPhone)
                 DatePicker("Verliehen am", selection: Binding(get: { loaner.lentAt ?? Date() }, set: { loaner.lentAt = $0 }), displayedComponents: .date)
@@ -745,16 +751,60 @@ private struct LoanerEditor: View {
                 }
                 TextField("Notiz", text: $loaner.note, axis: .vertical).lineLimit(2...4)
             }
-            Text("Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(valid ? "Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an."
+                       : "Pflicht: Gerät, Seriennummer, Kunde und Telefon ausfüllen.")
+                .font(.caption).foregroundStyle(valid ? Color.secondary : Color.orange)
             HStack {
                 Spacer()
                 Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Sichern") { save(loaner); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                    .disabled(loaner.device.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!valid)
             }
         }
         .padding(20).frame(width: 460)
+    }
+}
+
+/// Small ⓘ button that shows all of a loan's data at a glance in a popover ("schnell die Infos sehen").
+private struct LoanerInfoButton: View {
+    let loaner: Workshop.Loaner
+    @State private var show = false
+    var body: some View {
+        Button { show.toggle() } label: { Image(systemName: "info.circle") }
+            .buttonStyle(.borderless).help(Text(verbatim: "Alle Infos zu dieser Leihe"))
+            .popover(isPresented: $show, arrowEdge: .bottom) { LoanerInfoCard(loaner: loaner).frame(width: 320) }
+    }
+}
+
+/// The complete loan at a glance (device, service number, borrower, dates, note).
+private struct LoanerInfoCard: View {
+    let loaner: Workshop.Loaner
+    private func day(_ d: Date?) -> String { d.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: loaner.device.isEmpty ? "Leihgerät" : loaner.device).font(.headline)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+                row("Service-Nummer", loaner.serviceNumber)
+                row("Seriennummer", loaner.serial)
+                row("Kunde", loaner.borrowerName)
+                row("Telefon", loaner.borrowerPhone)
+                row("Verliehen", day(loaner.lentAt))
+                row("Rückgabe bis", day(loaner.dueAt))
+                row("Zurück am", day(loaner.returnedAt))
+            }
+            if !loaner.note.isEmpty {
+                Divider()
+                Text(verbatim: loaner.note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }.padding(14)
+    }
+    @ViewBuilder private func row(_ label: String, _ value: String) -> some View {
+        if !value.isEmpty {
+            GridRow {
+                Text(verbatim: label).font(.caption).foregroundStyle(.secondary).gridColumnAlignment(.leading)
+                Text(verbatim: value).font(.callout.weight(.medium))
+            }
+        }
     }
 }
 

@@ -11,6 +11,7 @@ public enum Workshop {
         public var collectionId: String
         public var device: String
         public var serial: String
+        public var serviceNumber: String
         public var borrowerName: String
         public var borrowerPhone: String
         public var lentAt: Date?
@@ -21,21 +22,21 @@ public enum Workshop {
         public var note: String
         public var locationId: String
 
-        public init(id: String = "", collectionId: String = "", device: String = "", serial: String = "", borrowerName: String = "",
+        public init(id: String = "", collectionId: String = "", device: String = "", serial: String = "", serviceNumber: String = "", borrowerName: String = "",
                     borrowerPhone: String = "", lentAt: Date? = Date(), dueAt: Date? = nil, returnedAt: Date? = nil, documents: [String] = [], note: String = "", locationId: String = "") {
-            self.id = id; self.collectionId = collectionId; self.device = device; self.serial = serial; self.borrowerName = borrowerName
+            self.id = id; self.collectionId = collectionId; self.device = device; self.serial = serial; self.serviceNumber = serviceNumber; self.borrowerName = borrowerName
             self.borrowerPhone = borrowerPhone; self.lentAt = lentAt; self.dueAt = dueAt; self.returnedAt = returnedAt
             self.documents = documents; self.note = note; self.locationId = locationId
         }
         enum CodingKeys: String, CodingKey {
             case locationId = "location"
-            case id, collectionId, device, serial, borrowerName = "borrower_name", borrowerPhone = "borrower_phone"
+            case id, collectionId, device, serial, serviceNumber = "service_number", borrowerName = "borrower_name", borrowerPhone = "borrower_phone"
             case lentAt = "lent_at", dueAt = "due_at", returnedAt = "returned_at", documents = "document", note
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
-            collectionId = c.string(.collectionId); device = c.string(.device); serial = c.string(.serial)
+            collectionId = c.string(.collectionId); device = c.string(.device); serial = c.string(.serial); serviceNumber = c.string(.serviceNumber)
             borrowerName = c.string(.borrowerName); borrowerPhone = c.string(.borrowerPhone); note = c.string(.note); locationId = c.string(.locationId)
             lentAt = Workshop.date(c.string(.lentAt)); dueAt = Workshop.date(c.string(.dueAt)); returnedAt = Workshop.date(c.string(.returnedAt))
             // A single-file field comes back as a string, a multi-file field as a list.
@@ -53,7 +54,7 @@ public enum Workshop {
             return calendar.startOfDay(for: now) > calendar.startOfDay(for: dueAt)
         }
         public var fields: [String: Any] {
-            ["device": device.trimmed, "serial": serial.trimmed, "borrower_name": borrowerName.trimmed, "borrower_phone": borrowerPhone.trimmed,
+            ["device": device.trimmed, "serial": serial.trimmed, "service_number": serviceNumber.trimmed, "borrower_name": borrowerName.trimmed, "borrower_phone": borrowerPhone.trimmed,
              "lent_at": Workshop.string(lentAt), "due_at": Workshop.string(dueAt), "returned_at": Workshop.string(returnedAt), "note": note.trimmed]
         }
     }

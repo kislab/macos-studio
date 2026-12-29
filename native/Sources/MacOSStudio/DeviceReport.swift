@@ -67,15 +67,15 @@ import UniformTypeIdentifiers
         exportURL(page, fileName: fileName) != nil
     }
 
-    /// Like `export`, but returns the written file URL (for attaching it afterwards).
-    /// `paginated`: render the content across as many A4 pages as it needs instead of a single fixed page.
+    /// Like `export`, but returns the written file URL (for attaching it afterwards). Reports always render onto the
+    /// shop's pre-printed letterhead (content in the white middle band), across as many A4 pages as the content needs.
     private static func exportURL<Page: View>(_ page: Page, fileName: String, paginated: Bool = false) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
         panel.nameFieldStringValue = fileName
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         do {
-            if paginated { try renderPaginated(page, to: url) } else { try render(page, to: url) }
+            try renderLetterhead(page, to: url)
             NSWorkspace.shared.open(url)
             return url
         } catch {
@@ -86,6 +86,10 @@ import UniformTypeIdentifiers
     }
 
     static let size = CGSize(width: 595, height: 842)      // A4 in points
+
+    /// Margins that keep every printed page clear of the shop's pre-printed compu-store letterhead – the logo/address
+    /// header at the top and the dark contact band at the bottom. Applied on EVERY page, so multi-page reports fit too.
+    static let letterheadTop: CGFloat = 190, letterheadBottom: CGFloat = 104, letterheadSide: CGFloat = 48
 
     private static func render<Page: View>(_ page: Page, to url: URL) throws {
         let renderer = ImageRenderer(content: page.frame(width: size.width, height: size.height).environment(\.colorScheme, .light))
@@ -117,6 +121,37 @@ import UniformTypeIdentifiers
                 context.clip(to: CGRect(origin: .zero, size: size))
                 // content top sits at y = natural.height (flipped); bring slice i to the top of the page
                 context.translateBy(x: 0, y: size.height - natural.height + CGFloat(i) * size.height)
+                draw(context)
+                context.restoreGState()
+                context.endPDFPage()
+            }
+        }
+        context.closePDF()
+    }
+
+    /// Renders a report onto the shop's pre-printed letterhead: content sits in the white middle band (side/top/bottom
+    /// margins), the printed header and footer bands stay free – on EVERY page, so multi-page reports fit too. The page
+    /// draws NO own logo or footer. Content flows across as many A4 pages as it needs.
+    private static func renderLetterhead<Page: View>(_ page: Page, to url: URL) throws {
+        let contentW = size.width - 2 * letterheadSide
+        let usableH = size.height - letterheadTop - letterheadBottom
+        let renderer = ImageRenderer(content: page.frame(width: contentW, alignment: .topLeading).environment(\.colorScheme, .light))
+        renderer.isOpaque = true
+        var natural = CGSize(width: contentW, height: usableH)
+        renderer.render { measured, _ in natural = measured }
+        let pageCount = max(1, Int((natural.height / usableH).rounded(.up)))
+        var box = CGRect(origin: .zero, size: size)
+        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
+        renderer.render { _, draw in
+            for i in 0..<pageCount {
+                context.beginPDFPage(nil)
+                context.saveGState()
+                context.setFillColor(CGColor(gray: 1, alpha: 1))
+                context.fill(CGRect(origin: .zero, size: size))
+                // keep the printed header/footer bands free: draw only inside the white middle band
+                context.clip(to: CGRect(x: letterheadSide, y: letterheadBottom, width: contentW, height: usableH))
+                // content top sits at y = natural.height (flipped); bring slice i's top to the band's top (H - top)
+                context.translateBy(x: letterheadSide, y: size.height - letterheadTop - natural.height + CGFloat(i) * usableH)
                 draw(context)
                 context.restoreGState()
                 context.endPDFPage()
@@ -188,21 +223,17 @@ struct ReportJobSheet: View {
 
 // MARK: Shared report parts
 
+/// Report title block. No OS Studio logo or name: reports print onto the shop's pre-printed letterhead, which
+/// already carries the compu-store logo and address at the top.
 private struct ReportHeader: View {
     let title: String
     let created: Date
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: title).font(.system(size: 24, weight: .bold))
-                Text(verbatim: created.formatted(date: .long, time: .shortened)).font(.system(size: 11)).foregroundStyle(.gray)
-            }
-            Spacer()
-            HStack(spacing: 8) {
-                Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 28, height: 28)
-                Text(verbatim: "OS Studio").font(.system(size: 13, weight: .semibold))
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: title).font(.system(size: 22, weight: .bold))
+            Text(verbatim: created.formatted(date: .long, time: .shortened)).font(.system(size: 10)).foregroundStyle(.gray)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 6)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.gray.opacity(0.3)).frame(height: 1) }
     }
@@ -315,13 +346,9 @@ struct CheckReportPage: View {
                 }
             }
             if check.kind == .erase { Text("Durchgeführt mit OSStudio Revive. Geprüft wurde durch Zurücklesen der Festplatte.").font(.system(size: 10)).foregroundStyle(.gray) }
-            Spacer(minLength: 0)
-            ReportNotes()
-            ReportFooter()
+            ReportNotes().padding(.top, 10)
         }
-        .padding(40)
-        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.black)
     }
     @ViewBuilder private var result: some View {
@@ -366,13 +393,9 @@ struct RescueReportPage: View {
                 Text("Unsere Empfehlung").font(.system(size: 13, weight: .semibold))
                 ForEach(advice, id: \.self) { Text(verbatim: "•  " + $0).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true) }
             }
-            Spacer(minLength: 0)
-            ReportNotes()
-            ReportFooter()
+            ReportNotes().padding(.top, 10)
         }
-        .padding(40)
-        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.black)
     }
     private var health: some View {
@@ -426,13 +449,9 @@ private struct ReportPage: View {
             deviceBlock
             findMyBlock
             workBlock
-            Spacer(minLength: 0)
-            ReportNotes()
-            ReportFooter()
+            ReportNotes().padding(.top, 10)
         }
-        .padding(40)
-        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.black)
     }
 
@@ -572,13 +591,10 @@ struct SoftwareCheckReportPage: View {
                 Text("Ergebnis der Prüfung").font(.system(size: 13, weight: .semibold))
                 ForEach(report.groups, id: \.self) { group in groupBlock(group) }
             }
-            ReportNotes().padding(.top, 6)
-            ReportFooter()
+            ReportNotes().padding(.top, 10)
         }
-        .padding(40)
-        // Height grows with the content; the report is written across as many A4 pages as needed.
-        .frame(width: DeviceReport.size.width, alignment: .topLeading)
-        .background(Color.white)
+        // Height grows with the content; the report is written across as many A4 pages as needed, all on the letterhead.
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.black)
     }
 
@@ -670,6 +686,7 @@ struct LoanerContractPage: View {
                 Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 4) {
                     row("Gerät", loaner.device.isEmpty ? "–" : loaner.device)
                     row("Seriennummer", loaner.serial.isEmpty ? "–" : loaner.serial)
+                    if !loaner.serviceNumber.isEmpty { row("Service-Nummer", loaner.serviceNumber) }
                     row("Ausgeliehen am", date(loaner.lentAt))
                     row("Rückgabe bis", date(loaner.dueAt))
                     if !loaner.note.isEmpty { row("Bemerkung", loaner.note) }
@@ -759,13 +776,9 @@ private struct MacReportPage: View {
                 statusBox(ok == false ? "exclamationmark.triangle.fill" : "internaldrive", ok == false ? .red : ok == true ? .green : .gray,
                           MacHealthView.driveTitle(drive), drive.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) })
             }
-            Spacer(minLength: 0)
-            ReportNotes()
-            ReportFooter()
+            ReportNotes().padding(.top, 10)
         }
-        .padding(40)
-        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(Color.black)
     }
 }

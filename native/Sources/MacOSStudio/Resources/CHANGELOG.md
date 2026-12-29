@@ -1,3 +1,13 @@
+Version 1.38.0
+
+• Alle druckbaren Berichte (Geräte-, Mac-, Software-, Rettungs- und Datenrettungs-Bericht) sind jetzt für das compu-store-Briefpapier gemacht – Inhalt im weißen Mittelbereich, der vorgedruckte Logo-Kopf oben und das Fußband unten bleiben frei, auch über mehrere Seiten. Kein eigenes OS-Studio-Logo mehr im PDF.
+
+• Leihgeräte: Neues Feld „Service-Nummer" (z. B. die Reparatur-/Service-Nr.) – es steht in der Liste, im Schnell-Info und im Leihvertrag.
+
+• Leihgeräte: Pro Zeile ein Info-Knopf (ⓘ), der alle Angaben zur Leihe auf einen Blick zeigt.
+
+• Leihgeräte: Gerät, Seriennummer, Kunde und Telefon sind jetzt Pflicht, bevor du eine Leihe sichern kannst.
+
 Version 1.37.0
 
 • Software-Probleme: Wenn du „Mac freigeben" drückst, zeigt OS Studio das jetzt sofort an – die Prüfung steht auf „Freigegeben" und der Freigeben-Knopf verschwindet. Vorher sah es so aus, als würde sich nichts ändern.

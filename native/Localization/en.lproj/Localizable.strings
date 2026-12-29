@@ -995,6 +995,8 @@
 "Leihgeräte" = "Loaners";
 "Leihvertrag erstellen" = "Create Loan Agreement";
 "Genaue Logs zu diesem Test anzeigen" = "Show detailed logs for this test";
+"Service-Nummer" = "Service number";
+"Pflicht: Gerät, Seriennummer, Kunde und Telefon ausfüllen." = "Required: fill in device, serial number, customer and phone.";
 "Freigegeben" = "Released";
 "Freigegeben – der Mac kann zurück" = "Released – the Mac can go back";
 "Leihvertrag hinzufügen …" = "Add Loan Agreement …";
