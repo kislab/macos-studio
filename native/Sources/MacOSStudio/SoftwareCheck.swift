@@ -36,7 +36,7 @@ import StudioCore
 
     /// The one short command the customer runs. Fetches the read-only script from osstudio.shop; it then talks only
     /// to the workshop database. Same for everyone – assignment and order number happen here in OS Studio.
-    let command = "curl -fsSL osstudio.shop/p | bash"
+    let command = "curl -fsSL https://osstudio.shop/p | bash"
 
     @Published private(set) var sessions: [Workshop.SoftwareCheck] = []
     /// The server has no software_checks collection yet (its update has not been installed).

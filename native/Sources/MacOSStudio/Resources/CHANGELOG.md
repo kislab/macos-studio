@@ -1,3 +1,7 @@
+Version 1.32.2
+
+• Software-Probleme: Der kopierbare Befehl für den Kunden nutzt jetzt „https://“. Dadurch kann es nicht mehr passieren, dass statt des Skripts eine Fehlerseite im Terminal landet (Umleitung http→https).
+
 Version 1.32.1
 
 • Software-Probleme: Wartende und bereits geprüfte Macs lassen sich jetzt direkt in OS Studio entfernen – auch solche, die noch keinem Standort zugeordnet sind.
