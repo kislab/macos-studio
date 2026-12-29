@@ -996,6 +996,15 @@
 "Leihvertrag erstellen" = "Create Loan Agreement";
 "Genaue Logs zu diesem Test anzeigen" = "Show detailed logs for this test";
 "Service-Nummer" = "Service number";
+"1 Woche" = "1 week";
+"2 Wochen" = "2 weeks";
+"1 Monat" = "1 month";
+"ohne Frist" = "no deadline";
+"Zeitraum" = "Period";
+"Pflicht" = "Required";
+"Name" = "Name";
+"optional" = "optional";
+"Vorschau aktualisiert sich beim Tippen" = "Preview updates as you type";
 "Leihvertrag" = "Loan agreement";
 "Serie" = "Serial";
 "Service" = "Service";

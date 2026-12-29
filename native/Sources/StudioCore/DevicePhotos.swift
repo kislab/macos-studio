@@ -38,8 +38,14 @@ public enum DevicePhotos {
 
     /// Apple's English heading for a model identifier, derived from the app's German device name.
     public static func heading(for identifier: String) -> String? {
-        let name = DeviceNames.name(for: identifier)
-        guard !name.contains("-Modell"), !identifier.hasPrefix("iPod") else { return nil }
+        guard !identifier.hasPrefix("iPod") else { return nil }
+        return heading(fromName: DeviceNames.name(for: identifier))
+    }
+
+    /// Like `heading(for:)`, but takes a device *name* directly (e.g. a free-text "iPhone 13" or
+    /// "iPad Air (5. Generation)") instead of an identifier — used for loaner devices typed by hand.
+    public static func heading(fromName name: String) -> String? {
+        guard !name.contains("-Modell"), !name.lowercased().hasPrefix("ipod") else { return nil }
         func ordinal(_ n: Int) -> String {
             let suffix = (11...13).contains(n % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th"
             return "\(n)\(suffix)"

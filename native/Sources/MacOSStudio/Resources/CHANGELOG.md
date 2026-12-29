@@ -1,3 +1,13 @@
+Version 1.40.0
+
+• Leihgeräte-Karte überarbeitet: gerahmtes Modellfoto des Geräts, großer „Zurückgeben“-Knopf in Blau und größere Schaltflächen. Fehlende Modellfotos (z. B. iPhone SE oder Mac) werden jetzt zuverlässig gefunden bzw. mit Symbol dargestellt.
+
+• Modellfotos werden jetzt auch für frei eingetippte Gerätenamen angezeigt (vorher nur bei erkannten Geräten).
+
+• Neues Formular zum Verleihen: übersichtlicher Aufbau mit Foto-Kopf und Abschnitten (Gerät, Kunde, Zeitraum), Pflichtfelder direkt markiert.
+
+• „Rückgabe bis“ mit Schnellwahl: 1 Woche, 2 Wochen, 1 Monat oder ohne Frist – neue Leihen sind automatisch auf zwei Wochen vorbelegt.
+
 Version 1.39.0
 
 • Leihgeräte neu gestaltet: Jede Leihe ist jetzt eine Karte mit dem echten Modellfoto des Geräts (automatisch zum Gerätenamen, z. B. iPhone XR). Gibt es kein Foto (z. B. Mac), kommt ein passendes Geräte-Symbol.

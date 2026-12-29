@@ -463,7 +463,7 @@ struct WorkshopView: View {
             }
         }
         .sheet(isPresented: $creatingStick) { RescueStickSheet(studio: studio, store: store) }
-        .sheet(item: $editLoaner) { loaner in LoanerEditor(loaner: loaner) { saved in Task { await store.save(saved) } } }
+        .sheet(item: $editLoaner) { loaner in LoanerEditor(loaner: loaner, photos: photos) { saved in Task { await store.save(saved) } } }
         .sheet(item: $editNote) { note in NoteEditor(note: note, model: currentModel ?? "") { saved in Task { await store.save(saved) } } }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button("Löschen", role: .destructive) { confirmDelete?(); confirmDelete = nil }
@@ -611,24 +611,27 @@ struct WorkshopView: View {
         let overdue = loaner.isOverdue()
         let status: (text: LocalizedStringKey, color: Color) =
             !loaner.isOpen ? ("zurück", .green) : overdue ? ("überfällig", .red) : ("verliehen", .accentColor)
-        return HStack(spacing: 0) {
-            // Hero panel: the real model photo, or a device glyph when none is cached yet.
+        return HStack(spacing: 14) {
+            // Framed photo tile on white, so the device stands out. Fallback: a device glyph.
             ZStack {
-                status.color.opacity(0.12)
                 if let image = modelPhoto(loaner.device) {
-                    Image(nsImage: image).resizable().scaledToFit().padding(10)
+                    Color.white
+                    Image(nsImage: image).resizable().scaledToFit().padding(8)
                 } else {
-                    Image(systemName: Self.deviceGlyph(loaner.device)).font(.system(size: 42, weight: .light)).foregroundStyle(status.color)
+                    LinearGradient(colors: [status.color.opacity(0.18), status.color.opacity(0.05)], startPoint: .top, endPoint: .bottom)
+                    Image(systemName: Self.deviceGlyph(loaner.device)).font(.system(size: 40, weight: .light)).foregroundStyle(status.color)
                 }
             }
-            .frame(width: 108).frame(maxHeight: .infinity)
+            .frame(width: 104, height: 104)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(nsColor: .separatorColor).opacity(0.6)))
 
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(loaner.device.isEmpty ? String(localized: "Leihgerät") : loaner.device)
-                        .font(.system(size: 16, weight: .semibold))
-                    Text(status.text).font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 2).background(status.color, in: Capsule())
+                        .font(.title3.weight(.semibold))
+                    Text(status.text).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 4).background(status.color, in: Capsule())
                     Spacer(minLength: 4)
                     LoanerInfoButton(loaner: loaner)
                     Menu {
@@ -650,41 +653,41 @@ struct WorkshopView: View {
                         fact(overdue ? "überfällig" : "bis", due.formatted(date: .abbreviated, time: .omitted), overdue ? .red : nil)
                     }
                 }
-                HStack(spacing: 8) {
-                    Button(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen") { Task { await store.markReturned(loaner, loaner.isOpen) } }
-                        .controlSize(.small)
+                HStack(spacing: 10) {
+                    Button { Task { await store.markReturned(loaner, loaner.isOpen) } } label: {
+                        Label(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen", systemImage: "arrow.uturn.left")
+                    }.buttonStyle(.borderedProminent)
                     ForEach(loaner.documents, id: \.self) { name in
                         Menu {
                             Button("Öffnen") { Task { await store.open(name, of: loaner) } }
                             Button("Entfernen …", role: .destructive) { ask(String(localized: "Dokument entfernen?")) { Task { await store.detach(name, from: loaner) } } }
                         } label: { Label(Self.displayName(name), systemImage: "doc.text") } primaryAction: { Task { await store.open(name, of: loaner) } }
-                            .menuStyle(.borderedButton).controlSize(.small).fixedSize()
+                            .menuStyle(.borderedButton).fixedSize()
                     }
                     Button { Task { await store.makeContract(loaner) } } label: { Label("Leihvertrag", systemImage: "doc.badge.plus") }
-                        .controlSize(.small)
                         .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
                     Button { pickDocuments(for: loaner) } label: { Label(loaner.documents.isEmpty ? "Vertrag/Foto …" : "Dokument …", systemImage: "paperclip") }
-                        .controlSize(.small)
                         .help("PDF oder Foto, z. B. den unterschriebenen Leihvertrag oder das Übergabeprotokoll")
                     if !loaner.note.isEmpty { Text(loaner.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
+                .controlSize(.large)
             }
-            .padding(.vertical, 12).padding(.horizontal, 14)
             Spacer(minLength: 0)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(overdue ? Color.red.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.5)))
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .padding(14)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(overdue ? Color.red.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.5)))
     }
 
-    /// The official model photo for a loaner's free-text device name ("iPhone XR (weiß)" → Apple's iPhone XR photo).
+    /// The official model photo for a loaner's free-text device name ("iPhone XR (weiß)" → Apple's iPhone XR photo;
+    /// "iPhone SE" → the newest cached SE generation).
     private func modelPhoto(_ device: String) -> NSImage? {
         let base = device.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
-        return photos.image(for: base) ?? (base == device ? nil : photos.image(for: device))
+        return photos.bestImage(for: base) ?? (base == device ? nil : photos.bestImage(for: device))
     }
 
-    private static func deviceGlyph(_ device: String) -> String {
+    static func deviceGlyph(_ device: String) -> String {
         let d = device.lowercased()
         if d.contains("ipad") { return "ipad" }
         if d.contains("imac") { return "desktopcomputer" }
@@ -771,34 +774,82 @@ struct WorkshopView: View {
 
 // MARK: Editors
 
-private struct LoanerEditor: View {
+struct LoanerEditor: View {
     @State var loaner: Workshop.Loaner
+    var photos: DevicePhotoStore
     let save: (Workshop.Loaner) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    private var hasDue: Binding<Bool> {
-        Binding(get: { loaner.dueAt != nil }, set: { loaner.dueAt = $0 ? (loaner.dueAt ?? Calendar.current.date(byAdding: .day, value: 7, to: Date())) : nil })
-    }
     /// Name, phone and serial are required (plus the device), so a loan can always be identified and the borrower reached.
     private var valid: Bool {
         [loaner.device, loaner.serial, loaner.borrowerName, loaner.borrowerPhone].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+    private func filled(_ s: String) -> Bool { !s.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var lentBase: Date { loaner.lentAt ?? Date() }
+    private func setDue(_ days: Int?) { loaner.dueAt = days.map { Calendar.current.date(byAdding: .day, value: $0, to: lentBase)! } }
+    private func dueIs(_ days: Int?) -> Bool {
+        guard let days else { return loaner.dueAt == nil }
+        guard let due = loaner.dueAt, let target = Calendar.current.date(byAdding: .day, value: days, to: lentBase) else { return false }
+        return Calendar.current.isDate(due, inSameDayAs: target)
+    }
+    private func headerPhoto() -> NSImage? {
+        let base = loaner.device.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return base.isEmpty ? nil : photos.bestImage(for: base)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(loaner.id.isEmpty ? "Leihgerät verleihen" : "Leihe bearbeiten").font(.title2.bold())
-            Form {
-                TextField(text: $loaner.device, prompt: Text("z. B. Leih-iPhone 13 (weiß)")) { Text("Gerät") }
-                TextField("Seriennummer", text: $loaner.serial)
-                TextField(text: $loaner.serviceNumber, prompt: Text(verbatim: "z. B. Reparatur-/Service-Nr.")) { Text("Service-Nummer") }
-                TextField("Kunde", text: $loaner.borrowerName)
-                TextField("Telefon", text: $loaner.borrowerPhone)
-                DatePicker("Verliehen am", selection: Binding(get: { loaner.lentAt ?? Date() }, set: { loaner.lentAt = $0 }), displayedComponents: .date)
-                Toggle("Rückgabe bis", isOn: hasDue)
-                if let due = loaner.dueAt {
-                    DatePicker("Rückgabe bis", selection: Binding(get: { due }, set: { loaner.dueAt = $0 }), displayedComponents: .date).labelsHidden()
+        VStack(alignment: .leading, spacing: 16) {
+            // Kopf mit Live-Foto des Geräts
+            HStack(spacing: 14) {
+                ZStack {
+                    if let img = headerPhoto() { Color.white; Image(nsImage: img).resizable().scaledToFit().padding(6) }
+                    else { LinearGradient(colors: [Color.accentColor.opacity(0.18), Color.accentColor.opacity(0.05)], startPoint: .top, endPoint: .bottom)
+                           Image(systemName: WorkshopView.deviceGlyph(loaner.device)).font(.system(size: 28, weight: .light)).foregroundStyle(Color.accentColor) }
                 }
-                TextField("Notiz", text: $loaner.note, axis: .vertical).lineLimit(2...4)
+                .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(nsColor: .separatorColor).opacity(0.6)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(loaner.id.isEmpty ? "Leihgerät verleihen" : "Leihe bearbeiten").font(.title2.bold())
+                    (filled(loaner.device) ? Text(verbatim: loaner.device) : Text("Vorschau aktualisiert sich beim Tippen"))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
             }
+
+            group("laptopcomputer", "Gerät", .accentColor) {
+                labeled("Gerät", required: true, ok: filled(loaner.device)) {
+                    TextField(text: $loaner.device, prompt: Text("z. B. Leih-iPhone 13 (weiß)")) { Text(verbatim: "") }
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    labeled("Seriennummer", required: true, ok: filled(loaner.serial)) { TextField(text: $loaner.serial, prompt: Text("Seriennummer")) { Text(verbatim: "") } }
+                    labeled("Service-Nummer") { TextField(text: $loaner.serviceNumber, prompt: Text(verbatim: "Reparatur-/Service-Nr.")) { Text(verbatim: "") } }
+                }
+            }
+            group("person", "Kunde", .green) {
+                HStack(alignment: .top, spacing: 10) {
+                    labeled("Kunde", required: true, ok: filled(loaner.borrowerName)) { TextField(text: $loaner.borrowerName, prompt: Text("Name")) { Text(verbatim: "") } }
+                    labeled("Telefon", required: true, ok: filled(loaner.borrowerPhone)) { TextField(text: $loaner.borrowerPhone, prompt: Text("Telefon")) { Text(verbatim: "") } }
+                }
+            }
+            group("calendar", "Zeitraum", .orange) {
+                HStack(alignment: .top, spacing: 10) {
+                    labeled("Verliehen am") {
+                        DatePicker(selection: Binding(get: { loaner.lentAt ?? Date() }, set: { loaner.lentAt = $0 }), displayedComponents: .date) { Text(verbatim: "") }.labelsHidden()
+                    }
+                    labeled("Rückgabe bis") {
+                        if loaner.dueAt != nil {
+                            DatePicker(selection: Binding(get: { loaner.dueAt ?? lentBase }, set: { loaner.dueAt = $0 }), displayedComponents: .date) { Text(verbatim: "") }.labelsHidden()
+                        } else {
+                            Text("ohne Frist").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    preset("1 Woche", 7); preset("2 Wochen", 14); preset("1 Monat", 30); preset("ohne Frist", nil)
+                }
+            }
+            labeled("Notiz") { TextField(text: $loaner.note, prompt: Text("optional"), axis: .vertical) { Text(verbatim: "") }.lineLimit(2...4) }
+
             Text(valid ? "Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an."
                        : "Pflicht: Gerät, Seriennummer, Kunde und Telefon ausfüllen.")
                 .font(.caption).foregroundStyle(valid ? Color.secondary : Color.orange)
@@ -807,9 +858,38 @@ private struct LoanerEditor: View {
                 Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Sichern") { save(loaner); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     .disabled(!valid)
-            }
+            }.controlSize(.large)
         }
-        .padding(20).frame(width: 460)
+        .padding(22).frame(width: 540)
+        .onAppear { if loaner.id.isEmpty && loaner.dueAt == nil { setDue(14) } }   // optimaler Default: 2 Wochen
+    }
+
+    @ViewBuilder private func group<V: View>(_ icon: String, _ title: LocalizedStringKey, _ color: Color, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label { Text(title).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: icon).foregroundStyle(color) }
+            content()
+        }
+    }
+    @ViewBuilder private func labeled<V: View>(_ label: LocalizedStringKey, required: Bool = false, ok: Bool = false, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                if required {
+                    if ok { Image(systemName: "checkmark.circle.fill").font(.caption2).foregroundStyle(.green) }
+                    else { Text("Pflicht").font(.caption2).foregroundStyle(.orange) }
+                }
+            }
+            content()
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(nsColor: .separatorColor).opacity(0.7)))
+        }
+    }
+    @ViewBuilder private func preset(_ label: LocalizedStringKey, _ days: Int?) -> some View {
+        if dueIs(days) { Button(label) { setDue(days) }.buttonStyle(.borderedProminent).controlSize(.small) }
+        else { Button(label) { setDue(days) }.buttonStyle(.bordered).controlSize(.small) }
     }
 }
 

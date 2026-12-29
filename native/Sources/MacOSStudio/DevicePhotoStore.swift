@@ -37,6 +37,30 @@ import StudioCore
 
     func image(for identifier: String) -> NSImage? {
         guard enabled, let heading = DevicePhotos.heading(for: identifier), let file = index[heading] else { return nil }
+        return load(file)
+    }
+
+    /// Resolves a device *name* typed by hand (e.g. a loaner's "iPhone 13 (weiß)") to its official photo.
+    /// Tries the name directly, then the identifier path, then falls back to the newest matching
+    /// generation — so a free-text "iPhone SE" still shows the latest cached SE photo.
+    func bestImage(for name: String) -> NSImage? {
+        guard enabled else { return nil }
+        let headings = [DevicePhotos.heading(fromName: name), DevicePhotos.heading(for: name)].compactMap { $0 }
+        for heading in headings {
+            if let file = index[heading] { return load(file) }
+        }
+        func generation(_ key: String) -> Int {
+            guard let r = key.range(of: #"\((\d+)(?:st|nd|rd|th) generation\)"#, options: .regularExpression) else { return 0 }
+            return Int(key[r].drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0
+        }
+        for heading in headings {
+            if let key = index.keys.filter({ $0.hasPrefix(heading + " (") }).max(by: { generation($0) < generation($1) }),
+               let file = index[key] { return load(file) }
+        }
+        return nil
+    }
+
+    private func load(_ file: String) -> NSImage? {
         if let cached = images[file] { return cached }
         guard let image = NSImage(contentsOf: folder.appendingPathComponent(file)) else { return nil }
         images[file] = image
