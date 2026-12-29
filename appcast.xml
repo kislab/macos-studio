@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.36.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.36.0 — Leihvertrag aufs Briefpapier</h3>
-<ul><li><b>Leihvertrag passt aufs compu-store-Briefpapier:</b> Der automatisch erstellte Leihvertrag setzt den Inhalt jetzt in den weißen Mittelbereich und lässt oben den vorgedruckten Logo-/Adresskopf und unten das dunkle Fußband frei – er bringt kein eigenes Logo mehr mit. So kann er direkt auf das echte Briefpapier gedruckt werden.</li><li><b>Komplette Verleiher-Adresse je Standort:</b> Beim Verleiher steht jetzt die vollständige Store-Adresse samt Telefon, abhängig vom angemeldeten Standort (Erlangen: Hauptstraße 28; Nürnberg: Theresienstraße 9).</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 127.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.36.0 — loan agreement on the letterhead</h3>
-<ul><li><b>Loan agreement fits the compu store letterhead:</b> the auto-generated loan agreement now places its content in the white middle area and leaves the pre-printed logo/address header at the top and the dark contact band at the bottom free — it no longer draws its own logo. So it can be printed straight onto the real letterhead paper.</li><li><b>Full lender address per location:</b> the lender block now shows the complete store address with phone, depending on the signed-in location (Erlangen: Hauptstraße 28; Nürnberg: Theresienstraße 9).</li></ul>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 127.</p>]]></description>
-      <sparkle:version>127</sparkle:version>
-      <sparkle:shortVersionString>1.36.0</sparkle:shortVersionString>
+      <title>OS Studio 1.37.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.37.0 — „Mac freigeben&quot; aktualisiert sofort</h3>
+<ul><li><b>Software-Probleme:</b> Beim „Mac freigeben&quot; ändert sich die Ansicht in OS Studio jetzt sofort sichtbar – die Prüfung bekommt den Status „Freigegeben&quot;, und statt des Freigeben-Knopfs steht „Freigegeben – der Mac kann zurück&quot;. Vorher sah es aus, als würde der Klick nichts tun.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 128.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.37.0 — “release the Mac” updates instantly</h3>
+<ul><li><b>Software checks:</b> pressing “Release the Mac” now updates the OS Studio view right away — the check gets the status “Released”, and the release button is replaced by “Released – the Mac can go back”. Before, the click looked like it did nothing.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 128.</p>]]></description>
+      <sparkle:version>128</sparkle:version>
+      <sparkle:shortVersionString>1.37.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.36.0/OS-Studio-1.36.0-Universal.zip" sparkle:edSignature="SM1qPVVceucsupkGbVWDUTcjQWM8lMvaYPnXYBzbACQdYtqc5Gzc+IN17bFFmQdNHojX2VU9K59EDuVkQSu5AQ==" length="157006478" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.37.0/OS-Studio-1.37.0-Universal.zip" sparkle:edSignature="ALS79B5KH+uZ9rutIVXsVCbz9lSkMwP5wvhKtDEhs/U6YhjKj6RUmdI0w0eT+7eEx6nS5/dylRegJnACPwaHBA==" length="157011276" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: k+yoiKajED6CkJha3m5xGWv/1Nbfjd/G0u8eJASqNNs7fyMYV2UOSOm+WbE9unaZfChU9hjplJFDeubKBVuPCw==
-length: 2721
+edSignature: wKQonRfXs1UCXkytYo5gUy4JkY6kESRL8RnY8hX+TX+jt3f31fz+5PHFKabU+rsZSDqSN/5X4LqL7uieRhfhAQ==
+length: 2208
 -->
