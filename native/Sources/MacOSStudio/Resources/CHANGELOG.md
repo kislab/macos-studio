@@ -1,3 +1,9 @@
+Version 1.32.1
+
+• Software-Probleme: Wartende und bereits geprüfte Macs lassen sich jetzt direkt in OS Studio entfernen – auch solche, die noch keinem Standort zugeordnet sind.
+
+• Kunden-Terminal: Das Prüfskript meldet sich beim Start deutlich („Das Checkup-Skript wird ausgeführt – einen Moment bitte“) und zeigt während der Prüfung jeden Bereich als Fortschritt an, statt still zu laufen.
+
 Version 1.32.0
 
 • Software-Probleme ganz neu: kein Kabel mehr nötig. Der Kunde führt auf seinem Mac einen kurzen Befehl aus (von osstudio.shop), der Mac meldet sich in OS Studio an und wartet – von selbst passiert nichts.

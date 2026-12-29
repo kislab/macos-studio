@@ -23,6 +23,8 @@ fact() { printf '%s\t%s\n' "$(jesc "$1")" "$(jesc "$2")" >>"$FACTS"; }
 # result: <group> <level good|warn|bad|info> <name> <text>
 res() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$(jesc "$3")" "$(jesc "$4")" >>"$RES"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# a short progress line for the customer's terminal
+step() { printf '  • %s …\n' "$1"; }
 # pull a top-level "key":"value" string out of a flat PocketBase JSON record
 jget() { printf '%s' "$1" | sed -n 's/.*"'"$2"'":"\([^"]*\)".*/\1/p' | head -1; }
 # Run a command with a hard time limit (macOS has no `timeout`): print its stdout, never hang the whole check.
@@ -42,8 +44,12 @@ NAME="$(scutil --get ComputerName 2>/dev/null)"
 MACHINE="${HUMAN:-$MODEL}"
 
 # ================= register and wait for the workshop to start the diagnosis =================
-printf 'OS Studio – Software-Prüfung\n'
-printf 'Dieser Mac meldet sich bei der Werkstatt an … '
+printf '\n'
+printf '  OS Studio · Checkup\n'
+printf '  Das Checkup-Skript wird ausgeführt – einen Moment bitte.\n'
+printf '  Es wird nur gelesen, nichts verändert; nichts wird installiert.\n'
+printf '\n'
+printf 'Verbinde mit der Werkstatt … '
 REG="$(curl -fsS --max-time 25 -X POST -H 'Content-Type: application/json' \
   --data "{\"state\":\"waiting\",\"location\":\"\",\"token\":\"$TOKEN\",\"title\":\"\",\"machine\":\"$(jesc "$MACHINE")\",\"serial\":\"$(jesc "$SERIAL")\",\"macos\":\"$(jesc "$MACOS")\"}" \
   "$API" 2>/dev/null)"
@@ -74,7 +80,8 @@ TESTS="$(jget "$REC" tests)"
 # which modules to run: "all"/empty = everything, else a comma list of group numbers 1…7
 want() { case "$TESTS" in ""|all|ALL) return 0;; esac; case ",$TESTS," in *",$1,"*) return 0;; esac; return 1; }
 
-printf '\nDie Werkstatt hat die Prüfung gestartet. Sie läuft jetzt …\n'
+printf '\nDie Werkstatt hat die Prüfung gestartet. Die ausgewählten Bereiche werden jetzt geprüft.\n'
+printf 'Das dauert meist ein bis zwei Minuten – bitte warten:\n\n'
 
 # The customer's password is needed only for the deeper checks (file-system check, panic logs, profiles).
 # Everything else runs as the logged-in user. Without a password those few checks are simply skipped.
@@ -90,6 +97,7 @@ fact "macOS" "$MACOS"
 # ================= 1) Festplatte & Speicher =================
 if want 1; then
 G="Festplatte & Speicher"
+step "$G"
 ROOTINFO="$(diskutil info -plist / 2>/dev/null)"
 # free space
 read -r CAP USED AVAIL PCT < <(df -k / 2>/dev/null | awk 'NR==2{printf "%s %s %s %s", $2,$3,$4,$5}')
@@ -140,6 +148,7 @@ fi
 # ================= 2) System & Updates =================
 if want 2; then
 G="System & Updates"
+step "$G"
 SIP="$(csrutil status 2>/dev/null | sed 's/.*status: //; s/\.$//')"
 case "$SIP" in enabled) res "$G" good "Systemschutz (SIP)" "Eingeschaltet.";; disabled) res "$G" warn "Systemschutz (SIP)" "Ausgeschaltet – normalerweise sollte SIP an sein.";; "") : ;; *) res "$G" info "Systemschutz (SIP)" "$SIP";; esac
 SSV="$(csrutil authenticated-root status 2>/dev/null | sed 's/.*status: //; s/\.$//')"
@@ -167,6 +176,7 @@ fi
 # ================= 3) Leistung & Hardware =================
 if want 3; then
 G="Leistung & Hardware"
+step "$G"
 # battery (laptops): condition + cycles + max capacity
 PWR="$(system_profiler SPPowerDataType 2>/dev/null)"
 if echo "$PWR" | grep -qi 'Cycle Count'; then
@@ -207,6 +217,7 @@ fi
 # ================= 4) Apps & Schadsoftware =================
 if want 4; then
 G="Apps & Schadsoftware"
+step "$G"
 GK="$(spctl --status 2>/dev/null)"
 echo "$GK" | grep -qi 'assessments enabled' && res "$G" good "Gatekeeper" "Eingeschaltet – nur geprüfte Programme dürfen starten."
 echo "$GK" | grep -qi 'assessments disabled' && res "$G" warn "Gatekeeper" "Ausgeschaltet – der Mac lässt ungeprüfte Programme zu."
@@ -237,6 +248,7 @@ fi
 # ================= 5) Dienste & Logs =================
 if want 5; then
 G="Dienste & Logs"
+step "$G"
 # third-party launch items (outside Apple)
 LA=$(find /Library/LaunchAgents /Library/LaunchDaemons -maxdepth 1 -type f 2>/dev/null | grep -ivE '/com\.apple\.' | wc -l | tr -d ' ')
 res "$G" info "Hintergrund-Dienste" "${LA} Dienst(e) von anderen Herstellern laufen beim Start mit."
@@ -264,6 +276,7 @@ fi
 if want 6; then
 # Everything a technician should check before giving a Mac back to the customer. Read-only.
 G="Sicherheit vor Übergabe"
+step "$G"
 # Firewall (should be on before handover)
 FW="$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null | grep -oE 'State = [0-9]' | grep -oE '[0-9]$')"
 [ -n "$FW" ] || FW="$(defaults read /Library/Preferences/com.apple.alf globalstate 2>/dev/null || $SUDO defaults read /Library/Preferences/com.apple.alf globalstate 2>/dev/null)"
@@ -300,6 +313,7 @@ fi
 if want 7; then
 # Traces that advertising/unwanted software leaves in the network settings. Read-only.
 G="Netzwerk & Werbe-Spuren"
+step "$G"
 # /etc/hosts – adware often redirects domains here
 HOSTS="$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hosts 2>/dev/null | grep -viE '127\.0\.0\.1[[:space:]]+localhost|::1[[:space:]]+localhost|255\.255\.255\.255[[:space:]]+broadcasthost|fe80::1%lo0' | grep -E '^[[:space:]]*[0-9a-fA-F.:]')"
 NHOSTS="$(printf '%s\n' "$HOSTS" | grep -c . )"

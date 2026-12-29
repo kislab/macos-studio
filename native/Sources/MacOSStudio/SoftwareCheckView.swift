@@ -99,8 +99,13 @@ struct SoftwareCheckView: View {
                             Text(verbatim: profile(session)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button { Task { await store.assign(session) } } label: { Label("Zu \(store.userName) zuordnen", systemImage: "mappin.and.ellipse") }
-                            .buttonStyle(.borderedProminent).disabled(store.busy)
+                        if session.isDone { statusChip(session) }
+                        if !session.isDone {
+                            Button { Task { await store.assign(session) } } label: { Label("Zu \(store.userName) zuordnen", systemImage: "mappin.and.ellipse") }
+                                .buttonStyle(.borderedProminent).disabled(store.busy)
+                        }
+                        Button(role: .destructive) { Task { await store.delete(session) } } label: { Image(systemName: "trash") }
+                            .help(Text("Entfernen")).disabled(store.busy)
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
                 }
@@ -186,6 +191,8 @@ struct SoftwareCheckView: View {
                     Label("Diagnose starten", systemImage: "play.fill")
                 }.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.busy || selection(session.id).isEmpty)
                 Button("Zuordnung aufheben") { Task { await store.unassign(session) } }.disabled(store.busy)
+                Spacer()
+                Button(role: .destructive) { Task { await store.delete(session) } } label: { Label("Entfernen", systemImage: "trash") }.disabled(store.busy)
             }
         }
     }

@@ -50,7 +50,8 @@ import StudioCore
     var locationId: String { workshop.locationId }
 
     /// Macs that have registered and are not yet taken by a location – visible to everyone.
-    var waiting: [Workshop.SoftwareCheck] { sessions.filter { $0.isFree && !$0.isDone } }
+    /// Includes stray finished records (e.g. from tests) so they can be removed here.
+    var waiting: [Workshop.SoftwareCheck] { sessions.filter { $0.isFree } }
     /// This location's own checks (being run, finished, or kept at an order).
     var mine: [Workshop.SoftwareCheck] { sessions.filter { $0.locationId == locationId && !locationId.isEmpty } }
 
@@ -111,9 +112,13 @@ import StudioCore
             self.replace(saved)
         }
     }
-    /// Removes the record entirely (own records only).
+    /// Removes the record entirely. A free (unassigned) record is taken for this location first,
+    /// because only a record that belongs to the location may be deleted.
     func delete(_ s: Workshop.SoftwareCheck) async {
         await change { client in
+            if s.isFree && !self.locationId.isEmpty {
+                let _: Workshop.SoftwareCheck = try await client.save(.softwareChecks, id: s.id, fields: ["location": self.locationId])
+            }
             try await client.delete(.softwareChecks, id: s.id)
             self.sessions.removeAll { $0.id == s.id }
         }
