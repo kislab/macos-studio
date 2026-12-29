@@ -1,3 +1,9 @@
+Version 1.36.0
+
+• Leihgeräte: Der Leihvertrag ist jetzt für das compu-store-Briefpapier gemacht – Inhalt im weißen Mittelbereich, der vorgedruckte Logo-Kopf oben und das Fußband unten bleiben frei (kein eigenes Logo im PDF).
+
+• Beim Verleiher steht jetzt die komplette Store-Adresse mit Telefon – passend zum Standort (Erlangen bzw. Nürnberg).
+
 Version 1.35.0
 
 • Software-Probleme: Jedes Prüfergebnis hat jetzt ein Log-Symbol. Ein Klick zeigt dem Techniker die genaue Roh-Ausgabe zu genau diesem Test – in Monospace, scrollbar und mit „Kopieren”. Die Logs sind nur in der Werkstatt sichtbar, nicht auf dem Kundenmac und nicht im PDF.

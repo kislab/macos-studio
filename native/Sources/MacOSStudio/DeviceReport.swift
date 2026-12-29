@@ -622,6 +622,27 @@ struct LoanerContractPage: View {
 
     private func date(_ d: Date?) -> String { d.map { $0.formatted(date: .long, time: .omitted) } ?? "–" }
 
+    // The contract is meant to be printed onto the pre-printed compu store letterhead. So it draws NO own logo
+    // and NO footer, and leaves the top (printed logo + address header) and the bottom (dark contact band) free.
+    // Adjust these if the content ever collides with the letterhead.
+    private let topInset: CGFloat = 190   // clear the printed header (logo + address block)
+    private let bottomInset: CGFloat = 104 // clear the dark footer band
+    private let sideInset: CGFloat = 48
+
+    /// Full postal address of the lending store, by location (= workshop.userName / the signed-in location).
+    /// Hardcoded on the shop's request; the letterhead itself only shows the Regensburg head office.
+    /// Returns the lines shown under "Verleiher". Unknown location → just the store name, so nothing is invented.
+    static func storeAddress(for location: String) -> [String] {
+        let name = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Standortname (wie in OS Studio angemeldet) → komplette Store-Adresse + Telefon.
+        let map: [String: [String]] = [
+            "Erlangen": ["compustore PC GmbH", "Hauptstraße 28", "91054 Erlangen", "Tel. 09131 5309966"],
+            "Nürnberg": ["compustore PC GmbH", "Theresienstraße 9", "90403 Nürnberg", "Tel. 0911 2350660"],
+        ]
+        if let addr = map[name] { return addr }
+        return name.isEmpty ? ["compu store:"] : ["compu store: \(name)"]
+    }
+
     private let terms = [
         "Das Leihgerät bleibt Eigentum des Verleihers und wird nur vorübergehend überlassen.",
         "Der Entleiher behandelt das Gerät sorgfältig und gibt es spätestens zum vereinbarten Rückgabedatum vollständig und im überlassenen Zustand zurück.",
@@ -632,11 +653,15 @@ struct LoanerContractPage: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ReportHeader(title: "Leihvertrag", created: created)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "Leihvertrag").font(.system(size: 20, weight: .bold))
+                Text(verbatim: "Erstellt am \(created.formatted(date: .long, time: .omitted))")
+                    .font(.system(size: 9)).foregroundStyle(.gray)
+            }
 
             HStack(alignment: .top, spacing: 24) {
-                party("Verleiher", [shop.isEmpty ? "Werkstatt" : shop])
+                party("Verleiher", Self.storeAddress(for: shop))
                 party("Entleiher", [loaner.borrowerName, loaner.borrowerPhone].filter { !$0.isEmpty })
             }
 
@@ -661,16 +686,15 @@ struct LoanerContractPage: View {
                 }
             }
 
-            Spacer(minLength: 24)
+            Spacer(minLength: 20)
 
             HStack(alignment: .bottom, spacing: 36) {
                 signature("Ort, Datum")
                 signature("Unterschrift Entleiher")
                 signature("Unterschrift Verleiher")
             }
-            ReportFooter()
         }
-        .padding(40)
+        .padding(EdgeInsets(top: topInset, leading: sideInset, bottom: bottomInset, trailing: sideInset))
         .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
         .background(Color.white)
         .foregroundStyle(Color.black)
