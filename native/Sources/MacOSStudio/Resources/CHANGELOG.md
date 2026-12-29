@@ -1,3 +1,11 @@
+Version 1.33.1
+
+• Software-Probleme: Das Passwort des Kunden wird jetzt gleich am Anfang abgefragt – noch bevor das Vollbild-Fenster aufgeht.
+
+• Das Vollbild-Fenster zeigt während der Prüfung einen Ladebalken mit Prozentanzeige.
+
+• Sobald die Werkstatt den Mac einem Standort zuweist, steht im Fenster „Zugewiesen zu <Standort> – einen Moment bitte“. (Dafür einmal die Datenbank-Erweiterung einspielen.)
+
 Version 1.33.0
 
 • Software-Probleme: Auf dem Kundenmac geht jetzt sofort ein Vollbild-Fenster im OS-Studio-Look auf. Es zeigt live den Stand – angemeldet, Prüfung läuft, fertig – und ganz am Ende „Dieser Mac ist sauber“. Es wird kein Befund angezeigt (die bleiben in der Werkstatt). Das Fenster wird einmalig vom Server geladen; nichts wird dauerhaft installiert.

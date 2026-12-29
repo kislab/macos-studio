@@ -29,14 +29,27 @@ let MODULES: [Int: String] = [
     4: "Apps & Schadsoftware", 5: "Dienste & Logs", 6: "Sicherheit vor Übergabe", 7: "Netzwerk & Werbe-Spuren",
 ]
 
-struct Record: Decodable { var state = ""; var tests = "" }
+struct Record: Decodable { var state = ""; var tests = ""; var assigned = "" }
 
 final class Model: ObservableObject {
     @Published var phase: Phase = .connecting
     @Published var modules: [String] = []
+    @Published var assignedTo: String = ""       // workshop location name once a location has taken this Mac
+    @Published var progress: Double = 0          // 0…1 for the loading bar while the check runs
     private let id: String, token: String
     private var timer: Timer?
+    private var progTimer: Timer?
     private var misses = 0
+
+    // The check has no per-step report, so the bar fills steadily toward ~95 % over ~100 s and jumps to 100 % when done.
+    private func startProgress() {
+        guard progTimer == nil else { return }
+        progTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.progress < 0.95 { self.progress = min(0.95, self.progress + 0.01) }
+        }
+    }
+    private func finishProgress() { progTimer?.invalidate(); progTimer = nil; progress = 1 }
 
     init(id: String, token: String) {
         self.id = id; self.token = token
@@ -65,13 +78,15 @@ final class Model: ObservableObject {
     }
 
     private func apply(_ r: Record) {
+        assignedTo = r.assigned.trimmingCharacters(in: .whitespaces)
         switch r.state {
         case "waiting": if phase == .connecting || phase == .failed { phase = .waiting }
         case "running":
             modules = Self.names(r.tests)
             phase = .running
-        case "done": phase = .done
-        case "ended": phase = .ended; timer?.invalidate(); timer = nil
+            startProgress()
+        case "done": phase = .done; finishProgress()
+        case "ended": phase = .ended; finishProgress(); timer?.invalidate(); timer = nil
         default: break
         }
     }
@@ -122,9 +137,15 @@ struct RootView: View {
             case .waiting:
                 Shell {
                     Logo()
-                    Text(verbatim: "Angemeldet bei der Werkstatt").font(.system(size: 30, weight: .bold)).foregroundStyle(Palette.text)
-                    Text(verbatim: "Dieser Mac ist angemeldet. Bitte dieses Fenster offen lassen – die Werkstatt startet die Prüfung gleich.")
-                        .font(.system(size: 17)).foregroundStyle(Palette.sub)
+                    if model.assignedTo.isEmpty {
+                        Text(verbatim: "Angemeldet bei der Werkstatt").font(.system(size: 30, weight: .bold)).foregroundStyle(Palette.text)
+                        Text(verbatim: "Dieser Mac ist angemeldet. Bitte dieses Fenster offen lassen – die Werkstatt startet die Prüfung gleich.")
+                            .font(.system(size: 17)).foregroundStyle(Palette.sub)
+                    } else {
+                        Text(verbatim: "Zugewiesen zu \(model.assignedTo)").font(.system(size: 30, weight: .bold)).foregroundStyle(Palette.text)
+                        Text(verbatim: "Einen Moment bitte – die Prüfung wird gleich gestartet. Bitte dieses Fenster offen lassen.")
+                            .font(.system(size: 17)).foregroundStyle(Palette.sub)
+                    }
                     ProgressView().controlSize(.large).padding(.top, 4)
                 }
             case .running:
@@ -145,7 +166,13 @@ struct RootView: View {
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.line))
-                    ProgressView().controlSize(.large).padding(.top, 2)
+                    VStack(spacing: 7) {
+                        ProgressView(value: model.progress)
+                            .progressViewStyle(.linear)
+                            .tint(Palette.accent)
+                            .frame(maxWidth: 380)
+                        Text(verbatim: "\(Int(model.progress * 100)) %").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.sub)
+                    }.padding(.top, 2)
                 }
             case .done:
                 Shell {

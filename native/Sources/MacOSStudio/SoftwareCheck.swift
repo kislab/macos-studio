@@ -85,14 +85,15 @@ import StudioCore
     /// Takes a waiting Mac for this location.
     func assign(_ s: Workshop.SoftwareCheck) async {
         await change { client in
-            let saved: Workshop.SoftwareCheck = try await client.save(.softwareChecks, id: s.id, fields: ["location": self.locationId])
+            // Also store the location's display name, so the customer's window can show "Zugewiesen zu <Ort>".
+            let saved: Workshop.SoftwareCheck = try await client.save(.softwareChecks, id: s.id, fields: ["location": self.locationId, "assigned": self.userName])
             self.replace(saved)
         }
     }
     /// Gives a taken Mac back (visible to all locations again).
     func unassign(_ s: Workshop.SoftwareCheck) async {
         await change { client in
-            let saved: Workshop.SoftwareCheck = try await client.save(.softwareChecks, id: s.id, fields: ["location": ""])
+            let saved: Workshop.SoftwareCheck = try await client.save(.softwareChecks, id: s.id, fields: ["location": "", "assigned": ""])
             self.replace(saved)
         }
     }

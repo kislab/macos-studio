@@ -61,6 +61,19 @@ fi
 printf 'angemeldet.\n'
 printf 'Bitte dieses Fenster offen lassen. Die Werkstatt startet die Prüfung gleich …\n'
 
+# ---- ask for the password up front, BEFORE the window opens, so the deeper read-only checks can run.
+# A native dialog; without it only the few deep checks are skipped. The keep-alive loop holds sudo during the wait.
+SUDO=""
+PW="$(/usr/bin/osascript \
+  -e 'display dialog "Für die vollständige Prüfung einmal das Passwort dieses Macs eingeben. Es wird nur gelesen, nichts verändert. Ohne Passwort werden einige Tiefen-Prüfungen übersprungen." with title "OS Studio · Checkup" default answer "" with hidden answer with icon note buttons {"Überspringen","OK"} default button "OK" cancel button "Überspringen"' \
+  -e 'text returned of result' 2>/dev/null)"
+if [ -n "$PW" ] && printf '%s\n' "$PW" | /usr/bin/sudo -S -p '' -v 2>/dev/null; then
+  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
+elif sudo -n -v 2>/dev/null; then
+  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
+fi
+unset PW
+
 # ---- open the native full-screen status window (OS Studio look). It is a small, signed universal program
 # downloaded from the latest release; it only displays the live state of this record (via its token) and never
 # shows the findings. Best-effort: if the download or GUI fails, the terminal still shows everything.
@@ -94,20 +107,7 @@ want() { case "$TESTS" in ""|all|ALL) return 0;; esac; case ",$TESTS," in *",$1,
 
 printf '\nDie Werkstatt hat die Prüfung gestartet. Die ausgewählten Bereiche werden jetzt geprüft.\n'
 printf 'Das dauert meist ein bis zwei Minuten – bitte warten:\n\n'
-
-# The customer's password is needed only for the deeper checks (file-system check, panic logs, profiles).
-# Everything else runs as the logged-in user. Without a password those few checks are simply skipped.
-# Ask via a native password dialog, so it also works while the full-screen status window covers the terminal.
-SUDO=""
-PW="$(/usr/bin/osascript \
-  -e 'display dialog "Für die vollständige Prüfung einmal das Passwort dieses Macs eingeben. Es wird nur gelesen, nichts verändert. Ohne Passwort werden einige Tiefen-Prüfungen übersprungen." with title "OS Studio · Checkup" default answer "" with hidden answer with icon note buttons {"Überspringen","OK"} default button "OK" cancel button "Überspringen"' \
-  -e 'text returned of result' 2>/dev/null)"
-if [ -n "$PW" ] && printf '%s\n' "$PW" | /usr/bin/sudo -S -p '' -v 2>/dev/null; then
-  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
-elif sudo -n -v 2>/dev/null; then
-  SUDO="sudo"; ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) & KEEP=$!
-fi
-unset PW
+# Das Passwort (für die wenigen Tiefen-Prüfungen) wurde bereits ganz oben vor dem Fenster abgefragt → $SUDO.
 
 fact "Rechner" "$MACHINE"
 fact "Chip / Prozessor" "${CHIP:-unbekannt}${CORES:+ · $CORES Kerne}"
