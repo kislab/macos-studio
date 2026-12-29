@@ -183,17 +183,15 @@ struct RootView: View {
                     ProgressView().controlSize(.large).padding(.top, 4)
                 }
             case .ended:
+                // "Mac freigeben": the Mac is handed back. No progress bar and no button – just the clean message,
+                // then the window closes itself after a short moment so nobody has to click anything.
                 Shell {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.green)
                     Text(verbatim: "Abgeschlossen – dieser Mac ist sauber").font(.system(size: 28, weight: .bold)).foregroundStyle(Palette.text)
-                    Text(verbatim: "Es wurde nichts installiert und alle temporären Dateien sind entfernt. Du kannst dieses Fenster jetzt schließen.")
+                    Text(verbatim: "Es wurde nichts installiert und alle temporären Dateien sind entfernt. Das Fenster schließt sich gleich von selbst.")
                         .font(.system(size: 17)).foregroundStyle(Palette.sub)
-                    Button(action: onClose) {
-                        Text(verbatim: "Schließen").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 26).padding(.vertical, 11)
-                            .background(Palette.accent, in: RoundedRectangle(cornerRadius: 10))
-                    }.buttonStyle(.plain).padding(.top, 6)
                 }
+                .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { onClose() } }
             case .failed:
                 Shell {
                     Image(systemName: "wifi.exclamationmark").font(.system(size: 56)).foregroundStyle(.orange)

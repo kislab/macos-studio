@@ -45,6 +45,22 @@ import UniformTypeIdentifiers
         return url
     }
 
+    /// Builds a loan agreement PDF straight from a loaner's data (shop, borrower, device, dates), for the shop to
+    /// print and have signed. Written to a temporary file and returned, so the caller can attach it to the record
+    /// and open it for printing. No Save dialog – one click creates it. nil only when the render failed.
+    static func loanerContract(_ loaner: Workshop.Loaner, shop: String) -> URL? {
+        let page = LoanerContractPage(loaner: loaner, shop: shop, created: Date())
+        // Plain German strings (no String(localized:)) – a German contract for the shop, not a localized UI string.
+        let base = [loaner.borrowerName, loaner.device].first { !$0.isEmpty } ?? "Leihvertrag"
+        let name = "Leihvertrag \(base.replacingOccurrences(of: "/", with: "-")).pdf"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try render(page, to: url); return url }
+        catch {
+            let alert = NSAlert(); alert.messageText = "Leihvertrag konnte nicht erstellt werden"
+            alert.informativeText = error.localizedDescription; alert.runModal(); return nil
+        }
+    }
+
     /// Asks where to save, writes the PDF and opens it. false = cancelled or failed.
     @discardableResult
     private static func export<Page: View>(_ page: Page, fileName: String) -> Bool {
@@ -594,6 +610,90 @@ struct SoftwareCheckReportPage: View {
                     .font(.system(size: 9)).foregroundStyle(.gray).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// A4 loan agreement ("Leihvertrag") built from a loaner record, for the shop to print and have signed.
+/// German only (a contract for the German shop), so every piece of text is verbatim and not localized.
+struct LoanerContractPage: View {
+    let loaner: Workshop.Loaner
+    let shop: String
+    let created: Date
+
+    private func date(_ d: Date?) -> String { d.map { $0.formatted(date: .long, time: .omitted) } ?? "–" }
+
+    private let terms = [
+        "Das Leihgerät bleibt Eigentum des Verleihers und wird nur vorübergehend überlassen.",
+        "Der Entleiher behandelt das Gerät sorgfältig und gibt es spätestens zum vereinbarten Rückgabedatum vollständig und im überlassenen Zustand zurück.",
+        "Für Verlust, Diebstahl oder Beschädigung des Geräts während der Leihzeit haftet der Entleiher.",
+        "Das Gerät wird nicht an Dritte weitergegeben.",
+        "Der Entleiher sichert seine Daten selbst; für Datenverlust wird nicht gehaftet.",
+        "Die angegebenen Daten des Entleihers werden nur zur Abwicklung dieser Leihe verwendet.",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ReportHeader(title: "Leihvertrag", created: created)
+
+            HStack(alignment: .top, spacing: 24) {
+                party("Verleiher", [shop.isEmpty ? "Werkstatt" : shop])
+                party("Entleiher", [loaner.borrowerName, loaner.borrowerPhone].filter { !$0.isEmpty })
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "Leihgerät").font(.system(size: 13, weight: .semibold))
+                Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    row("Gerät", loaner.device.isEmpty ? "–" : loaner.device)
+                    row("Seriennummer", loaner.serial.isEmpty ? "–" : loaner.serial)
+                    row("Ausgeliehen am", date(loaner.lentAt))
+                    row("Rückgabe bis", date(loaner.dueAt))
+                    if !loaner.note.isEmpty { row("Bemerkung", loaner.note) }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: "Bedingungen").font(.system(size: 13, weight: .semibold))
+                ForEach(terms.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: "\(i + 1).").foregroundStyle(.gray).frame(width: 16, alignment: .trailing)
+                        Text(verbatim: terms[i]).fixedSize(horizontal: false, vertical: true)
+                    }.font(.system(size: 10.5))
+                }
+            }
+
+            Spacer(minLength: 24)
+
+            HStack(alignment: .bottom, spacing: 36) {
+                signature("Ort, Datum")
+                signature("Unterschrift Entleiher")
+                signature("Unterschrift Verleiher")
+            }
+            ReportFooter()
+        }
+        .padding(40)
+        .frame(width: DeviceReport.size.width, height: DeviceReport.size.height, alignment: .topLeading)
+        .background(Color.white)
+        .foregroundStyle(Color.black)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(verbatim: label).foregroundStyle(.gray)
+            Text(verbatim: value).fontWeight(.medium)
+        }.font(.system(size: 11))
+    }
+    private func party(_ title: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.gray)
+            if lines.isEmpty { Text(verbatim: "–").font(.system(size: 13)) }
+            else { ForEach(lines, id: \.self) { Text(verbatim: $0).font(.system(size: 13, weight: .medium)) } }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func signature(_ caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Color.gray.opacity(0.5)).frame(height: 1)
+            Text(verbatim: caption).font(.system(size: 9)).foregroundStyle(.gray)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

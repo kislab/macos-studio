@@ -368,6 +368,12 @@ enum WorkshopKeychain {
             }
         }
     }
+    /// Builds the loan agreement PDF from the loaner's data, attaches a copy to the record and opens it for printing.
+    func makeContract(_ loaner: Workshop.Loaner) async {
+        guard let url = DeviceReport.loanerContract(loaner, shop: userName) else { return }
+        await attach([url], to: loaner)
+        NSWorkspace.shared.open(url)
+    }
     func detach(_ fileName: String, from loaner: Workshop.Loaner) async {
         await change { client in
             let saved: Workshop.Loaner = try await client.detach(.loaners, id: loaner.id, field: "document", fileName: fileName)
@@ -622,6 +628,7 @@ struct WorkshopView: View {
                 }
                 Button(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen") { Task { await store.markReturned(loaner, loaner.isOpen) } }
                 Menu {
+                    Button("Leihvertrag erstellen") { Task { await store.makeContract(loaner) } }
                     Button("Dokument hinzufügen …") { pickDocuments(for: loaner) }
                     Button("Bearbeiten …") { editLoaner = loaner }
                     Button("Löschen …", role: .destructive) { ask(String(localized: "Leihe „\(loaner.device)“ löschen?")) { Task { await store.delete(loaner) } } }
@@ -635,6 +642,10 @@ struct WorkshopView: View {
                     } label: { Label(Self.displayName(name), systemImage: "doc.text") } primaryAction: { Task { await store.open(name, of: loaner) } }
                         .menuStyle(.borderedButton).fixedSize()
                 }
+                Button { Task { await store.makeContract(loaner) } } label: {
+                    Label("Leihvertrag erstellen", systemImage: "doc.badge.plus")
+                }
+                .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
                 Button { pickDocuments(for: loaner) } label: {
                     Label(loaner.documents.isEmpty ? "Leihvertrag hinzufügen …" : "Dokument …", systemImage: "paperclip")
                 }

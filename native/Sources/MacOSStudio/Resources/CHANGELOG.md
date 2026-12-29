@@ -1,3 +1,9 @@
+Version 1.34.0
+
+• Leihgeräte: Mit „Leihvertrag erstellen“ wird jetzt aus den erfassten Daten (Standort, Entleiher, Gerät, Daten) automatisch ein fertiger Leihvertrag als PDF erzeugt – zum Ausdrucken und Unterschreiben. Er wird gleich an die Leihe angehängt und zum Drucken geöffnet.
+
+• Software-Probleme: Wenn die Werkstatt den Mac freigibt, schließt sich das Fenster auf dem Kundenmac jetzt von selbst – ohne Ladebalken und ohne Schließen-Knopf.
+
 Version 1.33.1
 
 • Software-Probleme: Das Passwort des Kunden wird jetzt gleich am Anfang abgefragt – noch bevor das Vollbild-Fenster aufgeht.
