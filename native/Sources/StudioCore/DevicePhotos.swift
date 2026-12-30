@@ -56,7 +56,10 @@ public enum DevicePhotos {
             return (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: name).map { String(name[$0]) } }
         }
         var heading = name
-        if let m = capture(#"^(iPhone SE|iPad|iPad Air|iPad mini) \((\d+)\. Generation\)$"#), let n = Int(m[1]) {
+        // Year-named iPhone SE generations: 2016 → 1st, 2020 → 2nd, 2022 → 3rd (written "iPhone SE 2020" or "iPhone SE (2020)").
+        if let m = capture(#"^iPhone SE \(?(\d{4})\)?$"#), let year = Int(m[0]), let gen = [2016: 1, 2020: 2, 2022: 3][year] {
+            heading = "iPhone SE (\(ordinal(gen)) generation)"
+        } else if let m = capture(#"^(iPhone SE|iPad|iPad Air|iPad mini) \((\d+)\. Generation\)$"#), let n = Int(m[1]) {
             heading = "\(m[0]) (\(ordinal(n)) generation)"
         } else if let m = capture(#"^(iPad Pro|iPad Air) \((\d+(?:,\d)?)", (M\d+)\)$"#) {
             heading = "\(m[0]) \(m[1].replacingOccurrences(of: ",", with: "."))-inch (\(m[2]))"

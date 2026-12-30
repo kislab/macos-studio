@@ -354,6 +354,10 @@ final class CoreTests {
         XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone 13"), "iphone 13")
         XCTAssertEqual(DevicePhotos.heading(fromName: "iPad Air (5. Generation)"), "ipad air (5th generation)")
         XCTAssertNil(DevicePhotos.heading(fromName: "iPhone-Modell iPhone SE"))
+        // Year-named iPhone SE generations map to the exact generation.
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone SE 2020"), "iphone se (2nd generation)")
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone SE 2016"), "iphone se (1st generation)")
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone SE (2022)"), "iphone se (3rd generation)")
     }
     func testFirmwareCatalog() throws {
         func restore(_ url: String, _ version: String, _ build: String, _ sha: String? = nil) -> [String: Any] {

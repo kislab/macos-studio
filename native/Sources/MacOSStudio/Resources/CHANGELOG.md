@@ -1,3 +1,7 @@
+Version 1.42.0
+
+• Modellfoto: „iPhone SE" mit Jahresangabe zeigt jetzt die passende Generation – „iPhone SE 2016" die 1., „2020" die 2. und „2022" die 3. Generation. Ohne Angabe weiterhin die neueste.
+
 Version 1.41.0
 
 • Leihgeräte-Karte zeigt jetzt wieder, seit wann ein Gerät verliehen ist.
