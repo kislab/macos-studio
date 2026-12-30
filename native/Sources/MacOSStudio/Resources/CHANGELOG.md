@@ -1,3 +1,13 @@
+Version 1.41.0
+
+• Leihgeräte-Karte zeigt jetzt wieder, seit wann ein Gerät verliehen ist.
+
+• Schlauere Knöpfe: Gibt es noch keinen Leihvertrag, erstellt „Leihvertrag“ ihn; ist schon einer da, heißt der Knopf „Vertrag drucken“ und öffnet den vorhandenen – mit Zusatzmenü zum Neu-Erstellen oder Entfernen.
+
+• Beim Verleihen öffnet „Sichern & drucken“ den Leihvertrag direkt zum Ausdrucken und Unterschreiben.
+
+• Modellfotos für frei eingetippte Namen deutlich verbessert – auch „iPhone SE“, „Leih-iPhone SE“ oder mit Zusatz wie Jahr werden jetzt zuverlässig gefunden.
+
 Version 1.40.0
 
 • Leihgeräte-Karte überarbeitet: gerahmtes Modellfoto des Geräts, großer „Zurückgeben“-Knopf in Blau und größere Schaltflächen. Fehlende Modellfotos (z. B. iPhone SE oder Mac) werden jetzt zuverlässig gefunden bzw. mit Symbol dargestellt.

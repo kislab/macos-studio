@@ -344,11 +344,20 @@ enum WorkshopKeychain {
         return f
     }
 
-    func save(_ loaner: Workshop.Loaner) async {
+    @discardableResult
+    func save(_ loaner: Workshop.Loaner) async -> Workshop.Loaner? {
+        var result: Workshop.Loaner?
         await change { client in
             let saved: Workshop.Loaner = try await client.save(.loaners, id: loaner.id, fields: owned(loaner.fields, new: loaner.id.isEmpty))
             if let index = loaners.firstIndex(where: { $0.id == saved.id }) { loaners[index] = saved } else { loaners.insert(saved, at: 0) }
+            result = saved
         }
+        return result
+    }
+    /// Saves the loan and then builds, attaches and opens the loan agreement for printing – one step when lending a device.
+    func saveAndContract(_ loaner: Workshop.Loaner) async {
+        guard let saved = await save(loaner) else { return }
+        await makeContract(saved)
     }
     func markReturned(_ loaner: Workshop.Loaner, _ returned: Bool) async {
         var copy = loaner
@@ -463,7 +472,11 @@ struct WorkshopView: View {
             }
         }
         .sheet(isPresented: $creatingStick) { RescueStickSheet(studio: studio, store: store) }
-        .sheet(item: $editLoaner) { loaner in LoanerEditor(loaner: loaner, photos: photos) { saved in Task { await store.save(saved) } } }
+        .sheet(item: $editLoaner) { loaner in
+            LoanerEditor(loaner: loaner, photos: photos) { saved, printContract in
+                Task { if printContract { await store.saveAndContract(saved) } else { await store.save(saved) } }
+            }
+        }
         .sheet(item: $editNote) { note in NoteEditor(note: note, model: currentModel ?? "") { saved in Task { await store.save(saved) } } }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button("Löschen", role: .destructive) { confirmDelete?(); confirmDelete = nil }
@@ -611,6 +624,9 @@ struct WorkshopView: View {
         let overdue = loaner.isOverdue()
         let status: (text: LocalizedStringKey, color: Color) =
             !loaner.isOpen ? ("zurück", .green) : overdue ? ("überfällig", .red) : ("verliehen", .accentColor)
+        // The loan agreement OS Studio generated carries "Leihvertrag" in its file name; keep it apart from other scans/photos.
+        let contractDoc = loaner.documents.first { $0.localizedCaseInsensitiveContains("Leihvertrag") }
+        let otherDocs = loaner.documents.filter { $0 != contractDoc }
         return HStack(spacing: 14) {
             // Framed photo tile on white, so the device stands out. Fallback: a device glyph.
             ZStack {
@@ -645,6 +661,7 @@ struct WorkshopView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
+                    if let lent = loaner.lentAt { fact("seit", lent.formatted(date: .abbreviated, time: .omitted)) }
                     if !loaner.serviceNumber.isEmpty { fact("Service", loaner.serviceNumber) }
                     if !loaner.serial.isEmpty { fact("Serie", loaner.serial) }
                     if let returned = loaner.returnedAt {
@@ -657,15 +674,26 @@ struct WorkshopView: View {
                     Button { Task { await store.markReturned(loaner, loaner.isOpen) } } label: {
                         Label(loaner.isOpen ? "Zurückgegeben" : "Wieder verliehen", systemImage: "arrow.uturn.left")
                     }.buttonStyle(.borderedProminent)
-                    ForEach(loaner.documents, id: \.self) { name in
+                    // Smart contract button: a loan agreement already exists → print it; none yet → create it.
+                    if let contract = contractDoc {
+                        Menu {
+                            Button("Drucken …") { Task { await store.open(contract, of: loaner) } }
+                            Button("Neu erstellen …") { Task { await store.makeContract(loaner) } }
+                            Button("Entfernen …", role: .destructive) { ask(String(localized: "Dokument entfernen?")) { Task { await store.detach(contract, from: loaner) } } }
+                        } label: { Label("Vertrag drucken", systemImage: "printer") } primaryAction: { Task { await store.open(contract, of: loaner) } }
+                            .menuStyle(.borderedButton).fixedSize()
+                    } else {
+                        Button { Task { await store.makeContract(loaner) } } label: { Label("Leihvertrag", systemImage: "doc.badge.plus") }
+                            .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
+                    }
+                    // Other attached documents (signed agreement, handover record, photos …).
+                    ForEach(otherDocs, id: \.self) { name in
                         Menu {
                             Button("Öffnen") { Task { await store.open(name, of: loaner) } }
                             Button("Entfernen …", role: .destructive) { ask(String(localized: "Dokument entfernen?")) { Task { await store.detach(name, from: loaner) } } }
                         } label: { Label(Self.displayName(name), systemImage: "doc.text") } primaryAction: { Task { await store.open(name, of: loaner) } }
                             .menuStyle(.borderedButton).fixedSize()
                     }
-                    Button { Task { await store.makeContract(loaner) } } label: { Label("Leihvertrag", systemImage: "doc.badge.plus") }
-                        .help(Text(verbatim: "Erstellt den Leihvertrag aus den Daten – zum Ausdrucken und Unterschreiben – und hängt ihn an die Leihe an"))
                     Button { pickDocuments(for: loaner) } label: { Label(loaner.documents.isEmpty ? "Vertrag/Foto …" : "Dokument …", systemImage: "paperclip") }
                         .help("PDF oder Foto, z. B. den unterschriebenen Leihvertrag oder das Übergabeprotokoll")
                     if !loaner.note.isEmpty { Text(loaner.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -681,11 +709,7 @@ struct WorkshopView: View {
 
     /// The official model photo for a loaner's free-text device name ("iPhone XR (weiß)" → Apple's iPhone XR photo;
     /// "iPhone SE" → the newest cached SE generation).
-    private func modelPhoto(_ device: String) -> NSImage? {
-        let base = device.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        return photos.bestImage(for: base) ?? (base == device ? nil : photos.bestImage(for: device))
-    }
+    private func modelPhoto(_ device: String) -> NSImage? { photos.bestImage(for: device) }
 
     static func deviceGlyph(_ device: String) -> String {
         let d = device.lowercased()
@@ -777,8 +801,12 @@ struct WorkshopView: View {
 struct LoanerEditor: View {
     @State var loaner: Workshop.Loaner
     var photos: DevicePhotoStore
-    let save: (Workshop.Loaner) -> Void
+    /// Second argument: also build and open the loan agreement for printing right after saving (new loans).
+    let save: (Workshop.Loaner, Bool) -> Void
     @Environment(\.dismiss) private var dismiss
+    private var isNew: Bool { loaner.id.isEmpty }
+    /// A loan agreement OS Studio made is already attached (its file name carries "Leihvertrag").
+    private var hasContract: Bool { loaner.documents.contains { $0.localizedCaseInsensitiveContains("Leihvertrag") } }
 
     /// Name, phone and serial are required (plus the device), so a loan can always be identified and the borrower reached.
     private var valid: Bool {
@@ -793,8 +821,7 @@ struct LoanerEditor: View {
         return Calendar.current.isDate(due, inSameDayAs: target)
     }
     private func headerPhoto() -> NSImage? {
-        let base = loaner.device.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        return base.isEmpty ? nil : photos.bestImage(for: base)
+        loaner.device.trimmingCharacters(in: .whitespaces).isEmpty ? nil : photos.bestImage(for: loaner.device)
     }
 
     var body: some View {
@@ -809,7 +836,7 @@ struct LoanerEditor: View {
                 .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(nsColor: .separatorColor).opacity(0.6)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(loaner.id.isEmpty ? "Leihgerät verleihen" : "Leihe bearbeiten").font(.title2.bold())
+                    Text(isNew ? "Leihgerät verleihen" : "Leihe bearbeiten").font(.title2.bold())
                     (filled(loaner.device) ? Text(verbatim: loaner.device) : Text("Vorschau aktualisiert sich beim Tippen"))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -850,18 +877,26 @@ struct LoanerEditor: View {
             }
             labeled("Notiz") { TextField(text: $loaner.note, prompt: Text("optional"), axis: .vertical) { Text(verbatim: "") }.lineLimit(2...4) }
 
-            Text(valid ? "Den unterschriebenen Leihvertrag hängst du nach dem Sichern über „Leihvertrag hinzufügen …“ an."
+            Text(valid ? (hasContract ? "Der Leihvertrag ist angehängt – „Drucken“ findest du auf der Karte."
+                                      : "„Sichern & drucken“ sichert die Leihe und öffnet den Leihvertrag zum Ausdrucken und Unterschreiben.")
                        : "Pflicht: Gerät, Seriennummer, Kunde und Telefon ausfüllen.")
                 .font(.caption).foregroundStyle(valid ? Color.secondary : Color.orange)
             HStack {
                 Spacer()
                 Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Sichern") { save(loaner); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                    .disabled(!valid)
+                // No agreement yet (new loan or an older one without a contract) → offer to save and print it in one step.
+                if hasContract {
+                    Button("Sichern") { save(loaner, false); dismiss() }
+                        .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(!valid)
+                } else {
+                    Button("Nur sichern") { save(loaner, false); dismiss() }.disabled(!valid)
+                    Button("Sichern & drucken") { save(loaner, true); dismiss() }
+                        .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(!valid)
+                }
             }.controlSize(.large)
         }
         .padding(22).frame(width: 540)
-        .onAppear { if loaner.id.isEmpty && loaner.dueAt == nil { setDue(14) } }   // optimaler Default: 2 Wochen
+        .onAppear { if isNew && loaner.dueAt == nil { setDue(14) } }   // optimaler Default: 2 Wochen
     }
 
     @ViewBuilder private func group<V: View>(_ icon: String, _ title: LocalizedStringKey, _ color: Color, @ViewBuilder _ content: () -> V) -> some View {

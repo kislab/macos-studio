@@ -1056,6 +1056,15 @@
 "z. B. Leih-iPhone 13 (weiß)" = "e.g. Loaner iPhone 13 (white)";
 "zurück am %@" = "returned on %@";
 "überfällig seit %@" = "overdue since %@";
+
+/* 1.41.0: loaner card – lent-since chip, smart contract button, save & print */
+"seit" = "since";
+"Vertrag drucken" = "Print contract";
+"Neu erstellen …" = "Recreate …";
+"Nur sichern" = "Save only";
+"Sichern & drucken" = "Save & print";
+"„Sichern & drucken“ sichert die Leihe und öffnet den Leihvertrag zum Ausdrucken und Unterschreiben." = "“Save & print” saves the loan and opens the loan agreement to print and sign.";
+"Der Leihvertrag ist angehängt – „Drucken“ findest du auf der Karte." = "The loan agreement is attached — you'll find “Print” on the card.";
 "Benutzer" = "User";
 "z. B. Erlangen" = "e.g. Erlangen";
 "Benutzer ist der Standort, z. B. Erlangen oder Nürnberg." = "The user is the location, e.g. Erlangen or Nürnberg.";

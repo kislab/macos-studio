@@ -40,24 +40,60 @@ import StudioCore
         return load(file)
     }
 
-    /// Resolves a device *name* typed by hand (e.g. a loaner's "iPhone 13 (weiß)") to its official photo.
-    /// Tries the name directly, then the identifier path, then falls back to the newest matching
-    /// generation — so a free-text "iPhone SE" still shows the latest cached SE photo.
-    func bestImage(for name: String) -> NSImage? {
+    /// Resolves a device *name* typed by hand (e.g. a loaner's "Leih-iPhone SE (weiß)") to its official photo.
+    /// Loaner names are free text, so this is forgiving: it tries the name as-is, then without the loaner prefix
+    /// and any parenthetical, then the newest matching generation, and finally any model whose name appears in the
+    /// typed text — so "iPhone SE", "Leih-iPhone SE" and "iPhone SE 2020" all land on the latest cached SE photo.
+    func bestImage(for rawName: String) -> NSImage? {
         guard enabled else { return nil }
-        let headings = [DevicePhotos.heading(fromName: name), DevicePhotos.heading(for: name)].compactMap { $0 }
-        for heading in headings {
-            if let file = index[heading] { return load(file) }
+        var candidates: [String] = []
+        func add(_ text: String) {
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty, !candidates.contains(trimmed) { candidates.append(trimmed) }
         }
-        func generation(_ key: String) -> Int {
-            guard let r = key.range(of: #"\((\d+)(?:st|nd|rd|th) generation\)"#, options: .regularExpression) else { return 0 }
-            return Int(key[r].drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0
+        add(rawName)
+        let noParens = rawName.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+        add(noParens)
+        add(noParens.replacingOccurrences(of: #"^\s*(Leih-?|Leihgerät)[- ]*"#, with: "", options: [.regularExpression, .caseInsensitive]))
+
+        for name in candidates {
+            let headings = [DevicePhotos.heading(fromName: name), DevicePhotos.heading(for: name)].compactMap { $0 }
+            for heading in headings where index[heading] != nil { return load(index[heading]!) }
+            for heading in headings {
+                if let key = index.keys.filter({ $0.hasPrefix(heading + " (") }).max(by: { generation($0) < generation($1) }),
+                   let file = index[key] { return load(file) }
+            }
         }
-        for heading in headings {
-            if let key = index.keys.filter({ $0.hasPrefix(heading + " (") }).max(by: { generation($0) < generation($1) }),
-               let file = index[key] { return load(file) }
-        }
+        if let file = fuzzyFile(for: candidates.last ?? rawName) { return load(file) }
         return nil
+    }
+
+    /// Generation number inside an index key, e.g. "iphone se (3rd generation)" → 3 (0 when there is none).
+    private func generation(_ key: String) -> Int {
+        guard let r = key.range(of: #"\((\d+)(?:st|nd|rd|th) generation\)"#, options: .regularExpression) else { return 0 }
+        return Int(key[r].drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0
+    }
+
+    /// Last resort: the model name of an index key (its part before " (", e.g. "iphone se") appears as whole words
+    /// inside the typed device name. Picks the longest such model, then its newest generation.
+    private func fuzzyFile(for name: String) -> String? {
+        let haystack = DevicePhotos.normalize(name)
+        guard !haystack.isEmpty else { return nil }
+        func core(_ key: String) -> String {
+            guard let r = key.range(of: " (") else { return key }
+            return String(key[..<r.lowerBound])
+        }
+        func contained(_ core: String) -> Bool {
+            guard !core.isEmpty, let r = haystack.range(of: core) else { return false }
+            let startsOnBoundary = r.lowerBound == haystack.startIndex || haystack[haystack.index(before: r.lowerBound)] == " "
+            let endsOnBoundary = r.upperBound == haystack.endIndex || haystack[r.upperBound] == " "
+            return startsOnBoundary && endsOnBoundary
+        }
+        guard let best = index.keys.filter({ contained(core($0)) }).max(by: {
+            let (a, b) = (core($0), core($1))
+            return a.count != b.count ? a.count < b.count : generation($0) < generation($1)
+        }) else { return nil }
+        return index[best]
     }
 
     private func load(_ file: String) -> NSImage? {

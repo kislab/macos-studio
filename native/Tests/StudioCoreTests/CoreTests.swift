@@ -349,6 +349,11 @@ final class CoreTests {
         XCTAssertEqual(DevicePhotos.heading(for: "iPad13,18"), "ipad (10th generation)")
         XCTAssertEqual(DevicePhotos.heading(for: "iPhone19,4"), "iphone duo")
         XCTAssertNil(DevicePhotos.heading(for: "iPod9,1"))
+        // Free-text loaner names (typed by hand) resolve without going through DeviceNames.
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone SE"), "iphone se")
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPhone 13"), "iphone 13")
+        XCTAssertEqual(DevicePhotos.heading(fromName: "iPad Air (5. Generation)"), "ipad air (5th generation)")
+        XCTAssertNil(DevicePhotos.heading(fromName: "iPhone-Modell iPhone SE"))
     }
     func testFirmwareCatalog() throws {
         func restore(_ url: String, _ version: String, _ build: String, _ sha: String? = nil) -> [String: Any] {
