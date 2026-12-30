@@ -1,3 +1,9 @@
+Version 1.43.0
+
+• Neue Navigation unten: Das schwebende Dock ist einer durchgehenden Funktionsleiste aus Liquid Glass gewichen. Alle Bereiche liegen gut lesbar mit Beschriftung nebeneinander, der aktive Bereich hebt sich als blaue Glas-Pille hervor.
+
+• Hinweise direkt an der Kachel: angeschlossenes Gerät (grüner Punkt), fällige Leihgeräte, neue Chrome-Updates und ein verfügbares App-Update werden an der jeweiligen Kachel angezeigt.
+
 Version 1.42.0
 
 • Modellfoto: „iPhone SE" mit Jahresangabe zeigt jetzt die passende Generation – „iPhone SE 2016" die 1., „2020" die 2. und „2022" die 3. Generation. Ohne Angabe weiterhin die neueste.

@@ -186,19 +186,10 @@ struct StudioView: View {
     @ObservedObject private var share = FirmwareShare.shared
     @ObservedObject private var chromeExtensions = ChromeExtensionStore.shared
     @ObservedObject private var workshop = WorkshopStore.shared
-    /// Name of the dock symbol under the pointer; nil shows the open page's name.
-    @State private var dockHover: String?
-    /// Lets the highlighted symbol flow from one page to the next like liquid (macOS 26+).
+    /// Lets the active-tab glass flow from one page to the next like liquid (macOS 26+).
     @Namespace private var dockGlass
     var body: some View {
-        ZStack(alignment: .bottom) {
-            detail
-            VStack(spacing: 8) {
-                dockLabel
-                dock
-            }
-            .padding(.bottom, 14)
-        }
+        navLayout
         .tint(.blue)
         .task { await photos.refresh() }   // Apple's device photos, cached locally; loaded once at launch
         .alert("Hinweis", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil; model.privacyPane = nil } })) {
@@ -245,7 +236,128 @@ struct StudioView: View {
             Text("Alle Daten auf „\(model.disk?.name ?? "")“ (\(model.disk?.mount ?? ""), \(String(format: "%.1f", (model.disk?.bytes ?? 0) / 1e9)) GB) werden gelöscht. APFS wird bei einem Container mit genau einem Volume automatisch als Mac OS Extended vorbereitet. Danach öffnet sich Terminal: Dort das Mac-Passwort eingeben, der Installer wird anschließend geschrieben.")
         }
     }
-    /// Opens the default mail app with recipient and subject prefilled; app and macOS version help with replies.
+    private var navGroups: [(String, [(Destination, String, String)])] {
+        [(String(localized: "Mac & macOS"), [(.home, String(localized: "Übersicht"), "house"),
+            (.download, String(localized: "Installer laden"), "arrow.down.circle"),
+            (.local, String(localized: "Installer lokal"), "internaldrive"),
+            (.findMac, String(localized: "Mac suchen"), "laptopcomputer"),
+            (.usb, String(localized: "USB erstellen"), "externaldrive"),
+            (.macHealth, String(localized: "Mac-Zustand"), "heart.text.square")]),
+         (String(localized: "iPhone & iPad"), [(.device, String(localized: "Gerät"), "iphone"),
+            (.firmware, String(localized: "Firmware laden"), "arrow.down.app"),
+            (.flasher, String(localized: "Flasher (IPSW)"), "bolt")]),
+         (String(localized: "Werkzeuge"), [(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle"),
+            (.tweaks, "MacTweaks", "wrench.and.screwdriver"),
+            (.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension"),
+            (.workshop, String(localized: "Werkstatt"), "shippingbox"),
+            (.history, String(localized: "Verlauf"), "clock.arrow.circlepath")]),
+         ("App", [(.settings, String(localized: "Einstellungen"), "gearshape")])]
+    }
+    /// Hauptlayout: Seite oben, dauerhafte Liquid-Glass-Navigationsleiste unten.
+    private var navLayout: some View {
+        VStack(spacing: 0) {
+            detail
+            LiquidGlassGroup(spacing: 8) {
+                HStack(spacing: 0) {
+                    GeometryReader { geo in
+                        // Tile-Breite dynamisch: so passen immer alle Funktionen ohne Scrollen ins Fenster.
+                        let spacing: CGFloat = 6
+                        let tileCount = CGFloat(navGroups.reduce(0) { $0 + $1.1.count })
+                        let dividerCount = CGFloat(navGroups.count - 1)
+                        let overhead = 20 + dividerCount * 9 + (tileCount + dividerCount - 1) * spacing
+                        let tw = min(72, max(44, (geo.size.width - overhead) / tileCount))
+                        HStack(alignment: .center, spacing: spacing) {
+                            ForEach(Array(navGroups.enumerated()), id: \.offset) { idx, group in
+                                ForEach(group.1, id: \.1) { page in bottomTile(page.0, page.1, page.2, width: tw) }
+                                if idx < navGroups.count - 1 {
+                                    RoundedRectangle(cornerRadius: 1).fill(Color.primary.opacity(0.07))
+                                        .frame(width: 1, height: 26).padding(.horizontal, 4)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(width: geo.size.width, height: 72, alignment: .center)
+                    }
+                    // Feste Zone rechts, damit „Licensed by kislab" nie eine Kachel überdeckt
+                    Spacer(minLength: 0).frame(width: 118)
+                }
+                .frame(height: 72)
+                .navBarGlass()
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [Color.primary.opacity(0.10), Color.primary.opacity(0.03)],
+                               startPoint: .top, endPoint: .bottom).frame(height: 1)
+            }
+        }
+    }
+    private func bottomTile(_ target: Destination, _ title: String, _ symbol: String, width: CGFloat) -> some View {
+        let active = isActive(target)
+        return Button { go(target) } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 17, weight: active ? .semibold : .regular))
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(height: 20)
+                    .overlay(alignment: .topTrailing) { tileBadge(target) }
+                Text(bottomLabel(title)).font(.system(size: 11, weight: active ? .medium : .regular))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: width, height: 56)
+            .background {
+                if active { activePill }
+            }
+            .foregroundStyle(active ? Color.white : Color.secondary)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+    // Aktiver Tab: Liquid-Glass-Pille (macOS 26), sonst gefülltes Blau
+    @ViewBuilder private var activePill: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        if #available(macOS 26, *) {
+            shape.fill(.clear)
+                .glassEffect(.regular.tint(.accentColor).interactive(), in: shape)
+                .glassEffectID("navActive", in: dockGlass)
+        } else {
+            shape.fill(Color.accentColor)
+                .shadow(color: Color.accentColor.opacity(0.35), radius: 5, y: 2)
+        }
+    }
+    // Kurze Beschriftungen für die untere Leiste, damit nichts abschneidet
+    private func bottomLabel(_ title: String) -> String {
+        if title.contains("Installer lokal") { return "Lokal" }
+        if title.contains("Installer") { return "Installer" }
+        if title.contains("Wiederherstellung") || title.contains("DFU") { return "DFU" }
+        if title.contains("Chrome") { return "Chrome" }
+        if title.contains("Firmware") { return "Firmware" }
+        if title.contains("Flasher") { return "Flasher" }
+        if title.contains("Mac-Zustand") || title.contains("Zustand") { return "Zustand" }
+        if title.contains("Mac suchen") { return "Mac" }
+        if title.contains("USB erstellen") { return "USB" }
+        return title
+    }
+    // Hinweis-Badge an der Kachel: Gerät angeschlossen, Werkstatt fällig, neue Chrome-Updates, Update verfügbar.
+    private func navBadge(_ t: Destination) -> (String, Color)? {
+        switch t {
+        case .device: return deviceBadge
+        case .workshop: return workshopBadge
+        case .chrome: return chromeExtensions.unseenUpdates.isEmpty ? nil : (String(localized: "Neu"), .orange)
+        case .settings: return updates.availableVersion != nil ? ("●", .blue) : nil
+        default: return nil
+        }
+    }
+    @ViewBuilder private func tileBadge(_ t: Destination) -> some View {
+        if let b = navBadge(t) {
+            if b.0 == "●" {
+                Circle().fill(b.1).frame(width: 7, height: 7)
+                    .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor).opacity(0.6), lineWidth: 1))
+                    .offset(x: 6, y: -1)
+            } else {
+                Text(b.0).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(b.1, in: Capsule())
+                    .offset(x: 11, y: -3)
+            }
+        }
+    }
     static func sendFeedback() {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -278,75 +390,8 @@ struct StudioView: View {
             if !model.activeTitle.isEmpty { activity }
         }
         .padding(.horizontal, 28).padding(.top, 28)
-        .dockRoom(96)   // room for the dock and its label; lists still scroll underneath the glass
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
-    }
-    /// Floating dock at the bottom: one symbol per page, name on hover, groups split by thin lines.
-    private var dock: some View {
-        LiquidGlassGroup(spacing: 10) { dockRow }
-            .animation(.smooth(duration: 0.38), value: currentPageTitle)
-    }
-    private var dockRow: some View {
-        HStack(spacing: 2) {
-            dockItem(.home, String(localized: "Übersicht"), "house")
-            dockDivider
-            dockItem(.download, String(localized: "Installer laden"), "arrow.down.circle", count: model.installers.isEmpty ? nil : model.filteredInstallers.count)
-            dockItem(.local, String(localized: "Installer lokal"), "internaldrive", count: model.localItems.isEmpty ? nil : model.localItems.count)
-            dockItem(.findMac, String(localized: "Mac suchen"), "laptopcomputer")
-            dockItem(.usb, String(localized: "USB erstellen"), "externaldrive")
-            dockItem(.macHealth, String(localized: "Mac-Zustand"), "heart.text.square")
-            dockDivider
-            dockItem(.device, String(localized: "Gerät"), "iphone", badge: deviceBadge)
-            dockItem(.firmware, String(localized: "Firmware laden"), "arrow.down.app")
-            dockItem(.flasher, String(localized: "Flasher (IPSW)"), "bolt")
-            dockDivider
-            dockItem(.modes, String(localized: "DFU & Wiederherstellung"), "bolt.horizontal.circle")
-            dockItem(.tweaks, "MacTweaks", "wrench.and.screwdriver")
-            dockItem(.chrome, String(localized: "Chrome-Erweiterungen"), "puzzlepiece.extension",
-                     badge: chromeExtensions.unseenUpdates.isEmpty ? nil : (String(localized: "Neu"), .orange))
-            dockItem(.workshop, String(localized: "Werkstatt"), "shippingbox", badge: workshopBadge)
-            dockItem(.history, String(localized: "Verlauf"), "clock.arrow.circlepath")
-            dockDivider
-            if let version = updates.availableVersion {
-                DockButton(title: String(localized: "Update auf \(version) installieren"), symbol: "arrow.down.circle.fill", active: false,
-                           badge: ("●", .blue), glass: dockGlass, onHover: hover) { updates.check() }
-                    .disabled(!updates.canCheck || model.busy || model.loading || model.scanning || model.localScanning)
-            }
-            dockItem(.settings, String(localized: "Einstellungen"), "gearshape")
-            DockButton(title: String(localized: "Feedback senden …"), symbol: "envelope", active: false, glass: dockGlass, onHover: hover) { Self.sendFeedback() }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .liquidGlass(cornerRadius: 24)
-    }
-    /// Where you are: the open page's name, or the name of the symbol under the pointer.
-    private var dockLabel: some View {
-        Text(verbatim: dockHover ?? currentPageTitle)
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(Color.white)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.15)))
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
-            .animation(.easeOut(duration: 0.12), value: dockHover)
-            .allowsHitTesting(false)
-    }
-    private var dockPages: [(Destination, String)] {
-        [(.home, String(localized: "Übersicht")), (.download, String(localized: "Installer laden")), (.local, String(localized: "Installer lokal")),
-         (.findMac, String(localized: "Mac suchen")), (.usb, String(localized: "USB erstellen")), (.macHealth, String(localized: "Mac-Zustand")),
-         (.device, String(localized: "Gerät")), (.firmware, String(localized: "Firmware laden")), (.flasher, String(localized: "Flasher (IPSW)")),
-         (.modes, String(localized: "DFU & Wiederherstellung")), (.tweaks, "MacTweaks"), (.chrome, String(localized: "Chrome-Erweiterungen")),
-         (.workshop, String(localized: "Werkstatt")), (.history, String(localized: "Verlauf")), (.settings, String(localized: "Einstellungen"))]
-    }
-    private var currentPageTitle: String { dockPages.first { isActive($0.0) }?.1 ?? "OS Studio" }
-    private var dockDivider: some View {
-        Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 28).padding(.horizontal, 5)
-    }
-    private func hover(_ title: String, _ inside: Bool) {
-        if inside { dockHover = title } else if dockHover == title { dockHover = nil }
-    }
-    private func dockItem(_ target: Destination, _ title: String, _ symbol: String, count: Int? = nil, badge: (String, Color)? = nil) -> some View {
-        DockButton(title: title, symbol: symbol, active: isActive(target), count: count, badge: badge, glass: dockGlass, onHover: hover) { go(target) }
     }
     /// Opens a page: from the dock, the home page or other buttons.
     private func go(_ target: Destination) {
@@ -1080,85 +1125,14 @@ private struct LiquidGlassGroup<Content: View>: View {
 }
 
 private extension View {
-    /// Keeps content clear of the dock while scrolling content may slide under the glass (macOS 14+).
-    @ViewBuilder func dockRoom(_ height: CGFloat) -> some View {
-        if #available(macOS 14, *) { self.safeAreaPadding(.bottom, height) } else { self.padding(.bottom, height) }
-    }
-
-    /// The dock's body: a floating sheet of Liquid Glass.
-    @ViewBuilder func liquidGlass(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    /// Full-width bottom navigation bar: Liquid Glass on macOS 26, frosted material before.
+    @ViewBuilder func navBarGlass() -> some View {
         if #available(macOS 26, *) {
-            self.glassEffect(.regular, in: shape)
-                .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+            self.glassEffect(.regular, in: Rectangle())
         } else {
-            self.background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
-                .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
+            self.background(.bar)
         }
     }
 
-    /// Open page: a drop of tinted glass that flows to the next page; hover: a faint glass lens.
-    @ViewBuilder func dockHighlight(active: Bool, hovering: Bool, glass: Namespace.ID?) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        if #available(macOS 26, *), let glass {
-            if active {
-                self.glassEffect(.regular.tint(.accentColor).interactive(), in: shape).glassEffectID("active", in: glass)
-            } else if hovering {
-                self.glassEffect(.regular.interactive(), in: shape)
-            } else {
-                self
-            }
-        } else {
-            self.background(active ? Color.accentColor : Color.primary.opacity(hovering ? 0.08 : 0), in: shape)
-        }
-    }
 }
 
-/// One symbol in the dock: grows a little on hover like the macOS Dock, reports its name for the label above the dock,
-/// a dot below when its page is open, and a count or status badge in the corner.
-private struct DockButton: View {
-    let title: String
-    let symbol: String
-    let active: Bool
-    var count: Int? = nil
-    var badge: (String, Color)? = nil
-    var glass: Namespace.ID? = nil
-    var onHover: (String, Bool) -> Void = { _, _ in }
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: active ? .semibold : .regular))
-                    .foregroundStyle(active ? Color.white : Color.accentColor)
-                    .frame(width: 38, height: 38)
-                    .dockHighlight(active: active, hovering: hovering, glass: glass)
-                    .overlay(alignment: .topTrailing) { corner.offset(x: 4, y: -2) }
-                Circle().fill(active ? Color.accentColor : .clear).frame(width: 4, height: 4)
-            }
-            .scaleEffect(hovering ? 1.14 : 1, anchor: .bottom)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .zIndex(hovering ? 1 : 0)
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
-        .onHover { inside in hovering = inside; onHover(title, inside) }
-        .accessibilityLabel(Text(verbatim: title))
-    }
-
-    @ViewBuilder private var corner: some View {
-        if let badge {
-            if badge.0 == "●" { Circle().fill(badge.1).frame(width: 9, height: 9).overlay(Circle().strokeBorder(.background, lineWidth: 1.5)) }
-            else {
-                Text(verbatim: badge.0).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 4).padding(.vertical, 1).background(badge.1, in: Capsule())
-            }
-        } else if let count, count > 0 {
-            Text(verbatim: count > 99 ? "99+" : "\(count)").font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
-                .padding(.horizontal, 4).padding(.vertical, 1).background(Color(nsColor: .systemGray), in: Capsule())
-        }
-    }
-}
