@@ -7,20 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Signierte Updates für OS Studio</description>
     <language>de</language>
     <item>
-      <title>OS Studio 1.42.0</title>
-      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.42.0 — iPhone-SE-Fotos nach Jahr</h3>
-<ul><li><b>SE nach Jahr richtig zugeordnet:</b> Ein frei getipptes „iPhone SE&quot; mit Jahresangabe zeigt jetzt die passende Generation – „iPhone SE 2016&quot; die 1., „iPhone SE 2020&quot; die 2. und „iPhone SE 2022&quot; die 3. Generation. Ohne Angabe erscheint weiterhin die neueste Generation.</li></ul>
-<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 133.</p>]]></description>
-      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.42.0 — iPhone SE photos by year</h3>
-<ul><li><b>SE mapped correctly by year:</b> a hand-typed &quot;iPhone SE&quot; with a year now shows the matching generation — &quot;iPhone SE 2016&quot; the 1st, &quot;iPhone SE 2020&quot; the 2nd and &quot;iPhone SE 2022&quot; the 3rd generation. Without a year, the newest generation is shown as before.</li></ul>
-<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 133.</p>]]></description>
-      <sparkle:version>133</sparkle:version>
-      <sparkle:shortVersionString>1.42.0</sparkle:shortVersionString>
+      <title>OS Studio 1.43.0</title>
+      <description sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.43.0 — Neue Navigationsleiste mit Liquid Glass</h3>
+<ul><li><b>Durchgehende Funktionsleiste statt Dock:</b> Das schwebende Dock unten ist einer ruhigen, durchgehenden Leiste aus Liquid Glass gewichen. Alle Bereiche liegen gut lesbar mit Beschriftung nebeneinander, der aktive Bereich hebt sich als blaue Glas-Pille hervor und „fließt&quot; beim Wechsel mit.</li><li><b>Hinweise direkt an der Kachel:</b> angeschlossenes Gerät (grüner Punkt), fällige Leihgeräte, neue Chrome-Updates und ein verfügbares App-Update erscheinen jetzt direkt an der jeweiligen Kachel.</li></ul>
+<p>Universal für Intel und Apple Silicon, ab macOS 13. Build 134.</p>]]></description>
+      <description xml:lang="en" sparkle:descriptionFormat="html"><![CDATA[<h3>OS Studio 1.43.0 — New navigation bar with Liquid Glass</h3>
+<ul><li><b>A continuous function bar instead of the dock:</b> the floating dock at the bottom has been replaced by a calm, continuous Liquid Glass bar. Every area sits side by side with a clear label, the active area stands out as a blue glass pill and &quot;flows&quot; along when you switch.</li><li><b>Hints right on the tile:</b> a connected device (green dot), overdue loaners, new Chrome updates and an available app update now show directly on the matching tile.</li></ul>
+<p>Universal for Intel and Apple Silicon, macOS 13 or later. Build 134.</p>]]></description>
+      <sparkle:version>134</sparkle:version>
+      <sparkle:shortVersionString>1.43.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.42.0/OS-Studio-1.42.0-Universal.zip" sparkle:edSignature="OZSAdDyph6Vw7muyPWJiL8hQVFcy2JOqf2cYPgwQIHlc6fBeDrfhhoA5jpqWOrlxtZs0AXpsvYcqd678kD3LBA==" length="157181764" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/kislab/macos-studio/releases/download/v1.43.0/OS-Studio-1.43.0-Universal.zip" sparkle:edSignature="hYT7gB0Xo4KSVwx8mr4aM+e8gYZAgczHaFQAb9KrPar+DxmnL4+T2aIpHiBLDtEoDjIt8yl/A2Jt+Idjnh+5AA==" length="157110108" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Vt9is6Qnar6x6y6SE8L0yka9+9qoyE3o/dzXD45GFj9mGimLjZAu1OCDHAuHRlXoea0pXzF7t8HT0Bdy2tokCQ==
-length: 2203
+edSignature: 7GPI3k9mkTy43yWZNwlUaJ9lrMUjG+w9Hzar4Iq+3MhibI7107rXg4C2g9PCcSKA1AWVZnHMKyc2ImD9d9fnCA==
+length: 2600
 -->
