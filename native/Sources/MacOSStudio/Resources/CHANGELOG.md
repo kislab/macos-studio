@@ -1,3 +1,7 @@
+Version 1.43.1
+
+• Modellfoto: Ein „iPhone SE" ohne Jahres- oder Generationsangabe zeigt jetzt standardmäßig die 2. Generation (das Modell mit Home-Button) statt der neuesten. Angaben wie „iPhone SE 2022" bleiben unverändert.
+
 Version 1.43.0
 
 • Neue Navigation unten: Das schwebende Dock ist einer durchgehenden Funktionsleiste aus Liquid Glass gewichen. Alle Bereiche liegen gut lesbar mit Beschriftung nebeneinander, der aktive Bereich hebt sich als blaue Glas-Pille hervor.
